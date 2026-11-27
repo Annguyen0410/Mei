@@ -9,7 +9,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
-| R3 | IN_PROGRESS | `main` / `c03c63a` (data-integrity family) | AST 166 → 139 handlers; 4 new caplog tests; full suite green | Browser/session/UI families remain |
+| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8` (data + browser families) | AST 166 → 108 handlers; 8 new caplog tests; full suite green | UI/main-window + core remainder remain |
 | R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
@@ -123,6 +123,20 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 2 — R3 browser family (COMPLETE; global sweep continues)
+
+- Commit: **`ee8baa8` — `Log browser failures that used to vanish silently`**.
+- Scope: `browser/tab_manager.py` (16), `browser/browser_page.py` (13), `browser/adblock.py` (2)
+  — all **31/31** pass-only handlers now log. Warnings: crash-reload failure, hibernation stop
+  failure, favicon-cache write failure, remembered-permission persistence failure, legacy
+  Chrome-shim removal failure, page-policy script install/remove failure. Debug: cosmetic row
+  labels, palette fallback, optional Qt accessor reads, temp cleanup.
+- New tests: `tests/test_error_surfacing_browser.py` (4 caplog tests: policy-script removal,
+  pref fallback, filter-cache cleanup, privacy-pref reload keeps settings).
+- Targeted command: `... pytest tests/test_error_surfacing_browser.py tests/test_adblock.py tests/test_adblock_subscriptions.py tests/test_browser_tab_desk.py tests/test_hibernation_policy.py tests/test_hardening_2026.py tests/test_new_tab_security.py -q` → **72 passed, 14 subtests passed**.
+- Full suite → **3411 passed, 56 skipped, 1531 subtests passed, 1 warning; 185.24 s**. Full ruff
+  → **PASS**. AST recount: **108 pass-only handlers in 29 files** (from 139/32).
 
 ## Phase 1 — R14 part 1 and R16 hygiene
 

@@ -9,7 +9,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
-| R3 | PENDING | — | Baseline AST inventory: 166 pass-only handlers in 40 files | — |
+| R3 | IN_PROGRESS | `main` / `c03c63a` (data-integrity family) | AST 166 → 139 handlers; 4 new caplog tests; full suite green | Browser/session/UI families remain |
 | R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
@@ -107,6 +107,22 @@ No baseline gate failed. No code changes were made during Phase 0.
    `Mei-1.0.3.0-web_support.zip`, and downloaded `update.json` declares version 1.0.3.0
    with a non-empty signature/key id accepted by `update_signature.verify_manifest`.
    `gh` was not installed in this session; these commands are for the credentialed maintainer.
+
+## Phase 2 — R3 data-integrity family (COMPLETE; global sweep continues)
+
+- Commit: **`c03c63a` — `Surface data integrity failures instead of swallowing them`**.
+- Scope: storage_utils, storage_health, migration_journal, backup_service, restore_service,
+  encrypted_backup_service, update_service and integrity_service. **27/27** pass-only handlers
+  in this family now log or make the benign fallback explicit; failed journal writes and
+  backup/rollback artifact preservation are never silently accepted.
+- New caplog regressions in `tests/test_data_integrity_services.py::TestFailureLogging`:
+  atomic temp cleanup, failed-backup preservation, encrypted plaintext-temp cleanup and update
+  progress callback. All four failed on the old code and pass now; arbitrary callback details
+  are not logged.
+- Targeted command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest tests/test_data_integrity_services.py tests/test_data_integrity_closure.py tests/test_matrix_storage.py tests/test_profile_storage_safety.py tests/test_backup_export.py tests/test_update_identity.py tests/test_update_signature.py -q --no-header` → **203 passed, 2 skipped, 15 subtests passed** after correcting the test marker assertion.
+- Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
+- Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
+  166 in 40; R3 remains IN_PROGRESS.
 
 ## Phase 1 — R14 part 1 and R16 hygiene
 

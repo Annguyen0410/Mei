@@ -1,0 +1,109 @@
+# DEBT MANDATE WORKLOG
+
+Started: 2026-11-27
+Source of truth for mandate progress. Each session reads this file before the required architecture/security reading.
+
+## Registry status
+
+| ID | Status | Branch / commits | Regression tests / evidence | Human action |
+|---|---|---|---|---|
+| R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
+| R2 | PENDING | — | — | — |
+| R3 | PENDING | — | Baseline AST inventory: 166 pass-only handlers in 40 files | — |
+| R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
+| R5 | PENDING | — | — | — |
+| R6 | PENDING | — | — | — |
+| R7 | PENDING | — | — | — |
+| R8 | PENDING | — | — | — |
+| R9 | PENDING | — | — | — |
+| R10 | PENDING | — | — | — |
+| R11 | PENDING | — | — | — |
+| R12 | PENDING | — | — | — |
+| R13 | PENDING | — | — | — |
+| R14 | PENDING | — | — | — |
+| R15 | PENDING | — | — | — |
+| R16 | PENDING | — | — | — |
+
+## Phase 0 — baseline (COMPLETE)
+
+- Original working tree: `main`, `27825da`, clean and tracking `origin/main`.
+- Baseline clone: `C:/Users/nguye/AppData/Local/Temp/mei-baseline-27825da`, detached at `27825da`; fresh `.venv` created there. No application code edited.
+- Runtime: Python 3.11.9; PyQt6/PyQt6-WebEngine 6.11.0; pytest 9.2.0; hypothesis 6.170.22; ruff 0.17.6; cryptography 50.0.2; Node 26.13.0.
+- Installation command (from the original checkout):
+  `git clone --no-hardlinks "D:/Code folder/WEBAPP - New browser/new browser" "C:/Users/nguye/AppData/Local/Temp/mei-baseline-27825da"`, then `git checkout --detach 27825da`, then `.../.venv/Scripts/python.exe -m venv .venv`, then `./.venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev]" ruff`.
+
+| Gate | Exact command (from baseline clone) | Result |
+|---|---|---|
+| Full suite | `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` | PASS: 3399 passed, 57 skipped, 1531 subtests passed, 1 warning; 168.70 s |
+| Ruff | `./.venv/Scripts/python.exe -m ruff check --select F401,F811,F841,F821 litebrowser tests tools` | PASS: all checks passed |
+| Engine report | `./.venv/Scripts/python.exe tools/engine_report.py` | PASS: Qt 6.11.0, Chromium 140.0.7339.225 |
+| Engine security | `./.venv/Scripts/python.exe tools/check_engine_security.py` | PASS: security version 146, floor 146 |
+| JS | `node --test tests/js/*.test.js` | PASS: 4 files, 4 pass, 0 fail |
+
+Baseline inventory was measured by parsing every `litebrowser/**/*.py` with `ast` and counting `ExceptHandler` nodes whose only body statement is `Pass`:
+
+- **166 pass-only exception handlers in 40 files**, versus the mandate's stated 150 in 36. The AST measure includes same-line and multiline handlers and is the authoritative before/after metric for R3.
+- **273 `except Exception` handlers**, versus the mandate's stated 274.
+- Hottest files: `window.py` 35; `tab_manager.py` 16; `personal_window.py` 15; `browser_page.py` 13; `app_shell.py` 8; `restore_service.py` 7; `encrypted_backup_service.py` and `shell/pages.py` 6 each.
+- `QT5_ALLOWLIST`: **26** entries.
+- Full suite log also retained in the disposable clone as `baseline-pytest.log`; ruff, engine and JS output in corresponding `baseline-*.log` files.
+
+No baseline gate failed. No code changes were made during Phase 0.
+
+## Phase 1 — R1 release channel truth (code FIXED; live newest publish BLOCKED)
+
+- Code/ADR/docs commit: **`b25512f` — `Make stable releases use one signed pipeline`**.
+- Decision: ADR-0007 allows a stable executable/installer to be unsigned by Authenticode,
+  with an explicit SmartScreen warning, while stable publication still fails closed without
+  a pinned-key-verifiable Ed25519 manifest. Manual release-UI uploads are unsupported.
+- Publisher invariants added: re-runs repair `name = Mei <full tag version>`; direct/re-run
+  publication cannot mark a suffixed tag stable; a public release requires a companion
+  folder and leaves exactly one web_support ZIP; publishing a new ZIP deletes older versions.
+- Regression tests:
+  - `tests/test_publish_release.py::TestReleaseFlags`
+  - `tests/test_publish_release.py::TestPublishRefusals::test_a_release_without_its_web_support_zip_is_refused`
+  - `tests/test_publish_release.py::TestWebSupportAssetReconciliation`
+  - `tests/test_followup_safety.py::TestReleaseUploadGates::test_stable_workflow_warns_about_unsigned_windows_but_requires_manifest_signing`
+  - The four new publisher checks failed before implementation and passed afterward.
+- Targeted verification: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest tests/test_publish_release.py tests/test_followup_safety.py::TestReleaseUploadGates tests/test_critical_safety.py::TestReleasePreflight tests/test_release_artifacts.py tests/test_release_hardening.py -q --no-header` → **96 passed, 1 skipped, 31 subtests passed**.
+- Full verification: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3403 passed, 56 skipped, 1531 subtests passed, 1 warning; 197.32 s**.
+- Ruff: `./.venv/Scripts/python.exe -m ruff check --select F401,F811,F841,F821 litebrowser tests tools` → **PASS**.
+- Real-build dry run: `./.venv/Scripts/python.exe tools/publish_release.py --tag v1.0.3.0 --exe dist/Mei.exe --installer dist/MeiSetup.exe --web-support web_support --dry-run` → **PASS**; generated the 1.0.3.0 manifest/body and one ZIP plan, uploaded nothing.
+
+### Live channel evidence
+
+- Executed authenticated GitHub API repair on release **441330116** (`v1.0.1.0-alpha.2`):
+  PATCHed `name` to `Mei 1.0.1.0-alpha.2` and `prerelease` to `true`; deleted stale asset
+  **734506378 / `Mei-1.0.0.0-web_support.zip`**. A follow-up GET confirmed the name/flag and
+  exactly one remaining companion archive (`Mei-1.0.1.0-web_support.zip`).
+- After that repair, `releases/latest` resolves to release **426257733 / `v1.0.1.0`**, which
+  has one companion archive but its `update.json` is still version **1.0.1.0 and unsigned**.
+  It is therefore not the required current, authenticated channel.
+- **BLOCKED sub-step:** `MEI_UPDATE_KEY_ID` and `MEI_UPDATE_SIGNING_KEY` are not configured
+  in this environment. No stable 1.0.3.0 was published and no signing bypass was attempted.
+
+### Exact human action to finish R1
+
+1. In GitHub → Settings → Secrets and variables → Actions, configure the existing offline
+   Ed25519 pair as `MEI_UPDATE_KEY_ID` and `MEI_UPDATE_SIGNING_KEY`, following
+   `docs/RELEASE_SIGNING.md`. The public half must already be pinned by `b25512f`.
+2. Authenticode is optional under ADR-0007. Configure it if available; otherwise accept the
+   explicit unsigned-binary/SmartScreen warning. Do not hand-upload assets.
+3. Publish through the workflow:
+
+   ```bash
+   git tag v1.0.3.0 b25512f
+   git push origin v1.0.3.0
+   ```
+
+4. Wait for the tagged **Release** workflow to finish, then verify:
+
+   ```bash
+   gh release view v1.0.3.0 --repo Annguyen0410/Mei --json tagName,name,isPrerelease,assets
+   gh api repos/Annguyen0410/Mei/releases/latest
+   ```
+
+   Required: `tagName=v1.0.3.0`, `name=Mei 1.0.3.0`, `isPrerelease=false`, exactly one
+   `Mei-1.0.3.0-web_support.zip`, and downloaded `update.json` declares version 1.0.3.0
+   with a non-empty signature/key id accepted by `update_signature.verify_manifest`.
+   `gh` was not installed in this session; these commands are for the credentialed maintainer.

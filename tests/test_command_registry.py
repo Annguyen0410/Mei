@@ -96,9 +96,12 @@ class TestSurfacesAreGenerated(unittest.TestCase):
 
 class TestDispatchBranchesExist(unittest.TestCase):
     def test_every_registered_command_is_dispatched(self):
-        from litebrowser.ui import app_shell
+        from litebrowser.ui import app_shell, app_shell_omnibar
 
-        src = open(app_shell.__file__, encoding="utf-8-sig").read()
+        # The dispatch branches live in OmnibarMixin since the R4 split.
+        src = open(app_shell.__file__, encoding="utf-8-sig").read() + open(
+            app_shell_omnibar.__file__, encoding="utf-8-sig"
+        ).read()
         for cmd in commands.COMMANDS:
             with self.subTest(cmd=cmd.name):
                 self.assertIn(f'"{cmd.name}"', src, f"{cmd.name} registered but never dispatched in app_shell")

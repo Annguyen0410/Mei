@@ -39,6 +39,9 @@ from PyQt5.QtWidgets import (
 )
 
 from litebrowser.core import app_paths, app_version, prefs
+from litebrowser.core.log import get_logger
+
+_log = get_logger("app_shell")
 from litebrowser.services import (
     backup_scheduler,
     history_service,
@@ -495,8 +498,8 @@ class AppShell(QMainWindow):
                 else:
                     self.omnibar.setText(cmd)
                     self.handle_omnibar()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("shell palette action failed: %s", exc)
 
     def _refresh_search_icon(self):
         """Re-paint the omnibar search glyph in the current theme accent."""
@@ -505,8 +508,8 @@ class AppShell(QMainWindow):
 
             accent = theme.palette_tokens(prefs.resolved_auto_theme(self.profile_dir), prefs.get_accent(self.profile_dir))["ACCENT"]
             self._omnibar_search_action.setIcon(search_icon(accent))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not rebuild the search icon: %s", exc)
 
     def _on_omnibar_text_changed(self, text: str):
         """Typing in the omnibar drives the inline feature finder: every
@@ -639,8 +642,8 @@ class AppShell(QMainWindow):
             state["last_sync_at"] = int(time.time())
             life_service.save_sync_state(self.profile_dir, state)
             history_service.log_event(self.profile_dir, "account", "Local sync flush", "Pending changes cleared", {})
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not persist the sync state: %s", exc)
         # A cheap read-back makes the rail reflect the flush immediately.
         self._insight_cache = None
         self.refresh_shell()
@@ -1042,8 +1045,8 @@ class AppShell(QMainWindow):
             from litebrowser.ui.onboarding import show_onboarding
 
             show_onboarding(self)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("onboarding dialog failed to open: %s", exc)
         # Auto theme watch: refresh_shell re-evaluates resolved_auto_theme; a
         # cheap no-op when the palette is unchanged (signature-keyed re-polish).
         self._sync_auto_theme_timer()
@@ -1054,8 +1057,8 @@ class AppShell(QMainWindow):
         # an update is space-neutral instead of slowly eating the disk.
         try:
             update_service.cleanup_old_artifacts()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("old update artifacts could not be cleaned up: %s", exc)
         self.run_update_check(manual=False)
 
     def open_release_page(self, url: str | None = None):
@@ -1603,8 +1606,8 @@ class AppShell(QMainWindow):
                 if interceptor is not None:
                     try:
                         interceptor._reload_shield_state()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        _log.warning("could not refresh the distraction-shield state: %s", exc)
 
     def _flash_status(self, message: str):
         """Transient status-line feedback (mirrors SearchWindow's toast but
@@ -2145,8 +2148,8 @@ class AppShell(QMainWindow):
             try:
                 import ctypes
                 ctypes.windll.user32.UnregisterHotKey(None, self._hotkey_msg_id)
-            except (AttributeError, OSError):
-                pass
+            except (AttributeError, OSError) as exc:
+                _log.debug("could not unregister the global hotkey at shutdown: %s", exc)
         self._executor.shutdown(wait=False, cancel_futures=True)
 
     def quit_application(self):
@@ -2173,6 +2176,6 @@ class AppShell(QMainWindow):
         if tray is not None:
             try:
                 tray.hide()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("could not hide the tray icon at close: %s", exc)
         event.accept()

@@ -13,6 +13,7 @@ import pytest
 import litebrowser  # noqa: F401  activates the Qt compatibility shim
 from litebrowser.browser import adblock, browser_page
 from litebrowser.ui.main_window import window_tools
+from litebrowser.ui.shell import pages as shell_pages
 
 
 class _Script:
@@ -105,3 +106,15 @@ def test_background_relay_failure_is_logged_not_swallowed(caplog):
     assert "background task on the GUI thread failed" in caplog.text
     assert "ZeroDivisionError" in caplog.text, "the failure type is named even when the message is arbitrary"
     relay.deleteLater()
+
+
+def test_ui_version_probe_failure_is_logged(caplog):
+    # sys.modules[name] = None makes `from litebrowser.qt import ...` raise
+    # ImportError, exercising the diagnostics fallback without breaking Qt.
+    import sys
+
+    with _capture(caplog, shell_pages._log), mock.patch.dict(sys.modules, {"litebrowser.qt": None}):
+        info = shell_pages._ui_versions()
+    assert info == {}
+    assert "could not report the Qt binding version" in caplog.text
+    assert "could not report the Chromium version" in caplog.text

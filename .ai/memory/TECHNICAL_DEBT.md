@@ -6,10 +6,9 @@
    save-on-login is suspended (ADR-0006). Re-enabling needs an isolated-world bridge with a
    nonce/Origin-validated native channel; userscripts stay in the page world by design
    (documented, no secrets).
-2. **F-32 silent exception suppression.** Many UI/service paths use `except Exception: pass`.
-   Data-integrity/update (27), browser (31), core/service (14) and small-UI (20) sites are now
-   logged or explicit; 7 logging-infrastructure/shim sites are documented `# justified`. The
-   four large UI files (window, personal_window, app_shell, shell/pages) remain.
+2. **F-32 silent exception suppression.** ~~Many UI/service paths use `except Exception: pass`.~~
+   Closed 2026-11-27: 159 of 166 pass-only handlers log or are explicit; 7 logging-infrastructure
+   / import-time shim sites remain `# justified`. See `SECURITY_REGRESSION_MATRIX.md` F-32 rows.
 3. **Proxy/leak verification (Issue 18).** Leak test compares visible vs direct IP only.
    Add DNS and WebRTC checks or restate the guarantee in the UI.
 

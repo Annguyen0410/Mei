@@ -27,6 +27,9 @@ Every fixed finding has a test that fails if the fix is reverted. Node IDs are s
 | F-27 | In-progress event keeps the pause | `…::test_a_download_that_is_still_running_keeps_the_pause` |
 | URL policy | Normaliser accepts or refuses, never crashes | `…::TestUrlNormalisationInvariants::test_normalizer_accepts_or_refuses_but_never_crashes` |
 | F-30 | Subscription bounds test no longer depends on import order | `tests/test_adblock_subscriptions.py::TestBounds` |
+| F-32 | Atomic-write, backup/restore, encrypted-temp and update failures leave a log trace | `tests/test_data_integrity_services.py::TestFailureLogging` |
+| F-32 | Browser policy-script, pref-reload, favicon and relay failures leave a log trace | `tests/test_error_surfacing_browser.py` |
+| F-32 | Secret-store permission and notes-cleanup failures leave a log trace | `tests/test_error_surfacing_core.py` |
 | F-34 | No page-context credential-capture script or storage key remains | `tests/test_hardening_2026.py::TestPasswordCaptureRemoved::test_no_page_context_capture_script_remains` |
 | F-34 | Autofill keeps the secret out of `window` and `sessionStorage` | `…::test_autofill_keeps_credentials_out_of_page_scope` |
 

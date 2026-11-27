@@ -101,6 +101,9 @@ from litebrowser.qt import QtCore, QtGui, QtWidgets
 QGridLayout = QtWidgets.QGridLayout
 
 from litebrowser.core import app_paths, app_version, prefs
+from litebrowser.core.log import get_logger
+
+_log = get_logger("personal_window")
 from litebrowser.services import (
     focus_service,
     life_service,
@@ -4183,8 +4186,8 @@ class PersonalWindow(QMainWindow):
             desk = QColor(theme.palette().get("SURFACE_SUNK", "#b7b8b8"))
             if desk.isValid():
                 self.board_view.set_desk_color(desk.darker(104).name())
-        except (KeyError, RuntimeError, TypeError):
-            pass
+        except (KeyError, RuntimeError, TypeError) as exc:
+            _log.debug("could not paint the board desk colour: %s", exc)
         self.board_view.set_history_callbacks(self._board_snapshot, self._restore_board_snapshot)
         self.board_view.setEnabled(False)
         self.board_view.set_grid_visible(self.chk_board_grid.isChecked())
@@ -4920,8 +4923,8 @@ class PersonalWindow(QMainWindow):
                 ensure_chrome_compat_script(host_profile)
                 page = BrowserPage(host_profile, view, base_dir=self.base_dir)
                 view.setPage(page)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not build the site preview page policy: %s", exc)
         settings = view.settings()
         try:
             # This view shares the main browsing profile, so these two lines used
@@ -4935,22 +4938,22 @@ class PersonalWindow(QMainWindow):
             settings.setAttribute(QWebEngineSettings.ShowScrollBars, True)
             try:
                 settings.setAttribute(QWebEngineSettings.Accelerated2dCanvasEnabled, True)
-            except AttributeError:
-                pass
+            except AttributeError as exc:
+                _log.debug("site view 2D canvas setting unavailable: %s", exc)
             try:
                 settings.setAttribute(QWebEngineSettings.WebGLEnabled, True)
-            except AttributeError:
-                pass
+            except AttributeError as exc:
+                _log.debug("site view WebGL setting unavailable: %s", exc)
             try:
                 settings.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, True)
-            except AttributeError:
-                pass
+            except AttributeError as exc:
+                _log.debug("site view playback-gesture setting unavailable: %s", exc)
             try:
                 settings.setAttribute(QWebEngineSettings.DnsPrefetchEnabled, True)
-            except AttributeError:
-                pass
-        except Exception:
-            pass
+            except AttributeError as exc:
+                _log.debug("site view DNS-prefetch setting unavailable: %s", exc)
+        except Exception as exc:
+            _log.debug("site view settings object lacks the attribute: %s", exc)
         # Highlight-text-to-copy on the embedded preview too: install the
         # profile script so every future load in this view gets the helper,
         # then re-run it after each finished load in case this view runs on
@@ -4959,8 +4962,8 @@ class PersonalWindow(QMainWindow):
             page_profile = view.page().profile() if view.page() else None
             if page_profile is not None:
                 ensure_text_highlight_script(page_profile, prefs.get_text_highlight_enabled(self.base_dir), self.base_dir)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not install the site-preview page scripts: %s", exc)
         view.loadFinished.connect(self._on_site_view_loaded)
         view.setZoomFactor(0.95)
         return view
@@ -4975,8 +4978,8 @@ class PersonalWindow(QMainWindow):
             if self.site_view.page() is None:
                 return
             self.site_view.page().runJavaScript(build_text_highlight_js(True))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not arm text highlight on the site preview: %s", exc)
 
     def _host_browser_profile(self):
         """Return the main browser's QWebEngineProfile, or None if running standalone."""
@@ -5020,8 +5023,8 @@ class PersonalWindow(QMainWindow):
                 # Navigating to about:blank actually unloads the site.
                 page.triggerAction(_PersonalWebEnginePage.Stop)
                 page.setUrl(QUrl("about:blank"))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not stop the site preview page: %s", exc)
 
     def _preview_site_selection(self, current, _previous):
         if not current:
@@ -5106,8 +5109,8 @@ class PersonalWindow(QMainWindow):
                 if page is not None:
                     page.triggerAction(_PersonalWebEnginePage.Stop)
                     self.site_view.setUrl(QUrl("about:blank"))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not stop the site preview on demand: %s", exc)
         self._show_site_placeholder(
             "Preview paused",
             "The embedded preview is unloaded to save resources. Tick 'Live preview' to load it again.",
@@ -5145,8 +5148,8 @@ class PersonalWindow(QMainWindow):
         already_loaded = ""
         try:
             already_loaded = self._ensure_site_view().page().url().toString()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not read the current site-preview URL: %s", exc)
         if already_loaded == url:
             # Site is already rendered in the preview — read it straight away.
             self._on_site_ai_load_finished(True)
@@ -5160,16 +5163,16 @@ class PersonalWindow(QMainWindow):
         self._site_loaded_url = url
         try:
             site_view.loadFinished.disconnect(self._on_site_ai_load_finished)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("site AI loadFinished handler already disconnected: %s", exc)
         site_view.loadFinished.connect(self._on_site_ai_load_finished)
         site_view.setUrl(QUrl(url))
 
     def _on_site_ai_load_finished(self, _ok: bool):
         try:
             self._ensure_site_view().loadFinished.disconnect(self._on_site_ai_load_finished)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("site AI loadFinished handler already disconnected: %s", exc)
         shell = getattr(self, "_site_ai_shell", None)
         if not shell or not hasattr(shell, "ai_page"):
             return
@@ -5359,8 +5362,8 @@ class PersonalWindow(QMainWindow):
             save_errors.append(f"board save failed: {exc}")
         try:
             self._auto_save_set()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not persist the personal-window state: %s", exc)
         if save_errors:
             QMessageBox.warning(
                 self,

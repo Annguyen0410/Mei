@@ -38,6 +38,9 @@ from PyQt5.QtWidgets import (
 )
 
 from litebrowser.core import app_paths, app_version, prefs, storage_utils
+from litebrowser.core.log import get_logger
+
+_log = get_logger("shell_pages")
 from litebrowser.core import time_utils as _time_utils
 from litebrowser.services import (
     android_bridge_service,
@@ -77,16 +80,16 @@ def _ui_versions() -> dict:
         info["binding"] = str(getattr(QtCore, "__name__", "")).split(".")[0]
         info["qt"] = getattr(QtCore, "QT_VERSION_STR", "")
         info["pyqt"] = getattr(QtCore, "PYQT_VERSION_STR", "")
-    except Exception:  # noqa: BLE001 - diagnostics must never break the page
-        pass
+    except Exception as exc:  # noqa: BLE001 - diagnostics must never break the page
+        _log.debug("could not report the Qt binding version: %s", exc)
     try:
         from litebrowser.qt import QtWebEngineCore
 
         chromium = getattr(QtWebEngineCore, "qWebEngineChromiumVersion", None)
         if callable(chromium):
             info["chromium"] = chromium()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("could not report the Chromium version: %s", exc)
     return info
 
 
@@ -2440,8 +2443,8 @@ class SettingsPage(QWidget):
         try:
             theme_idx = self._theme_ids.index(theme_name)
             self.cmb_theme.setCurrentIndex(theme_idx)
-        except (ValueError, AttributeError):
-            pass
+        except (ValueError, AttributeError) as exc:
+            _log.debug("stored theme is not in the picker; leaving the selection unchanged: %s", exc)
         appearance = prefs_data.get("appearance_mode", "palette")
         self.cmb_appearance.setCurrentIndex(max(0, self.cmb_appearance.findData(appearance)))
         accent_id = accent if theme.valid_accent(accent) else "brass"
@@ -2735,18 +2738,18 @@ class SettingsPage(QWidget):
             profile = getattr(self.shell, "profile", None)
             if profile is not None:
                 facts["user_agent"] = profile.httpUserAgent()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("could not read the browser user agent for diagnostics: %s", exc)
         try:
             raw_profile = str(getattr(self.shell, "profile_dir", "")).replace(chr(92), "/")
             facts["profile"] = os.path.basename(raw_profile.rstrip("/"))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("could not read the profile path for diagnostics: %s", exc)
         try:
             from litebrowser.qt import QtWebEngineCore
             facts["qtwebengine"] = getattr(QtWebEngineCore, "QTWEBENGINE_VERSION_STR", "") or ""
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("could not read the QtWebEngine version for diagnostics: %s", exc)
         report = engine_diagnostics.collect(facts)
         box = QMessageBox(self)
         box.setWindowTitle("Browser diagnostics")

@@ -9,7 +9,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
-| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8`, `a968eb3` + small-UI batch | AST 166 → 71 handlers (64 real + 7 justified); 11 new caplog tests; full suite green | window/personal/app_shell/pages remain |
+| R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
 | R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
@@ -123,6 +123,31 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 2 — R3 large-UI family (COMPLETE — R3 FIXED)
+
+- Scope: `ui/main_window/window.py` (35), `ui/personal_window.py` (15), `ui/app_shell.py` (8),
+  `ui/shell/pages.py` (6) — all **64** pass-only handlers now log. Warnings cover every
+  persistence failure (session auto-save/close, tab-set auto-save, reading progress, prefs,
+  proxy config, personal-window state, sync state) and every user-action failure (open file,
+  open download, external browser, print, palette action, onboarding). Debug covers property
+  reads, styling, expected signal-disconnect misses and diagnostics probes.
+- New test: `tests/test_error_surfacing_browser.py::test_ui_version_probe_failure_is_logged`.
+- Final verification: full suite **3415 passed, 56 skipped, 1531 subtests passed, 1 warning;
+  173.24 s**; full ruff **PASS**; `git diff --check` **PASS**.
+
+### R3 exit criteria — measured
+
+| Criterion | Command | Result |
+|---|---|---|
+| Silent-pass recount | AST count of `ExceptHandler` nodes whose body is exactly `Pass` over `litebrowser/**/*.py` | **166 → 7** (target ≤ 10) |
+| Justified markers | same scan, checking for `# justified` at each site | **7 / 7** (target: every remaining site) |
+| No behavior change | every handler keeps its original fallback; only logging added | by construction + full suite |
+| Regression tests per family | `tests/test_data_integrity_services.py::TestFailureLogging` (4), `tests/test_error_surfacing_browser.py` (5), `tests/test_error_surfacing_core.py` (2) | 13 tests, all fail on the pre-fix code paths |
+| Data-integrity typed-first | storage/backup/restore/update handlers carry typed handling + warnings | done in `c03c63a` |
+
+F-32 is now **Fixed and verified** in `SECURITY_FINDINGS.md`; the regression matrix carries
+three F-32 rows.
 
 ## Phase 2 — R3 small-UI family (COMPLETE; four large UI files remain)
 

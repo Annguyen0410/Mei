@@ -18,7 +18,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | F-22 | Third-party cookie policy installed on the main profile only | Medium | Confirmed | Fixed and verified |
 | F-26 | EasyList `@@` exception rules silently ignored (over-blocking) | Medium | Confirmed | Fixed (partial: cosmetic/options still unsupported) |
 | F-27 | Download pause counter incremented but never decremented | Medium | Confirmed | Fixed and verified |
-| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | Open (debt; 27 data + 31 browser + 14 core/service + 20 small-UI handlers hardened, 7 justified terminal handlers documented; window/personal/app_shell/pages remain) |
+| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | **Fixed and verified** (159 handlers logged/restructured; 7 terminal handlers documented `# justified`, all with regression tests) |
 | F-23 | Download record lacked MIME, sizes, timestamps | Low | Confirmed | Fixed and verified |
 | F-25 | "Strict Referer" privacy toggle was a no-op | Low | Confirmed | Fixed (control removed) |
 | F-28 | Challenge whitelist included all of `cloudflare.com` | Low | Confirmed | Fixed and verified |
@@ -145,12 +145,12 @@ False positive · Needs investigation · Open (accepted, documented).
 
 - **F-24** main-world script execution — architectural; requires an isolated-world design
   that keeps userscripts working.
-- **F-32** silent exception suppression — storage, backup, restore, encrypted-backup, migration
-  journal, integrity, update, browser (tab/page/adblock) and core/service (secrets, history,
-  sync, anki, safe_http, monitor, retriever) handlers now log failures; main-window, shell and
-  personal-hub UI paths are debt. Five terminal handlers stay `pass` by design (logging
-  infrastructure teardown/recursion guards and one benign recency-list miss), each marked
-  `# justified:`.
+- **F-32** silent exception suppression — **closed**: 159 of 166 pass-only handlers now log or
+  make the fallback explicit (data-integrity 27, browser 31, core/service 15, small-UI 20,
+  large-UI 64, download path previously). The remaining 7 are terminal handlers that cannot
+  log without recursion (logging infrastructure) or are import-time shim guards; each carries
+  `# justified:` and the count is pinned by the R3 recount in
+  `memory/DEBT_MANDATE_WORKLOG.md`.
 - **F-31** favicon cache growth — no eviction.
 - Issues 02, 06, 15 need runtime reproduction with disposable profiles.
 

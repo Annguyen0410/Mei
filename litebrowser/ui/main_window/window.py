@@ -81,6 +81,9 @@ from litebrowser.browser.tab_manager import (
     TAB_WIDGET_ROLE,
 )
 from litebrowser.core import app_paths, prefs
+from litebrowser.core.log import get_logger
+
+_log = get_logger("window")
 from litebrowser.services import (
     extension_bridge,
     google_auth,
@@ -155,8 +158,8 @@ def _process_rss_mb():
         ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb)
         if ok:
             return int(counters.WorkingSetSize // (1024 * 1024))
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("could not read process RSS via ctypes: %s", exc)
     return None
 
 
@@ -707,8 +710,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         # page of this browser AND embedded previews that share the profile.
         try:
             ensure_text_highlight_script(self.profile, prefs.get_text_highlight_enabled(self.base_dir), self.base_dir)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not install the text-highlight script at startup: %s", exc)
         self.interceptor = adblock.TrackingBlocker(self, self.base_dir)
         self.interceptor.https_only = prefs.get_https_only(self.base_dir)
         self.interceptor.reload_filter_file()
@@ -836,8 +839,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 if payload:
                     tabs.append(payload)
             prefs.session_state_save(self.base_dir, {"tabs": tabs}, window_slot=self._session_slot())
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("session auto-save failed: %s", exc)
 
     def _session_slot(self):
         return self._window_slot_hint if self._window_slot_hint in ("primary", "secondary") else None
@@ -1186,8 +1189,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             prefs.set_allow_untrusted_local_files(self.base_dir, True)
             try:
                 self.tab_manager.add_tab(QUrl(url), "Local file", is_active=True)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not open the local file in a new tab: %s", exc)
 
         msg.button(QMessageBox.Yes).clicked.connect(_open)
         # Non-modal: an exec_() here would block the renderer IPC same as the
@@ -1206,8 +1209,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         # request interceptor; the UA above never invents a Chromium build.
         try:
             self._engine_user_agent = chrome_ua
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not read the engine user agent: %s", exc)
         if hasattr(profile, "setHttpAcceptLanguage"):
             # A hard-coded header made Mei claim en-US to every site no matter
             # who was using it. The stored value is validated before it reaches
@@ -1384,8 +1387,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 live_url = browser.url().toString()
                 if live_url and live_url != "about:blank":
                     url = live_url
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("live tab URL unreadable: %s", exc)
         return (url or "").strip()
 
     def copy_workspace_urls(self):
@@ -1448,16 +1451,16 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         if browser is not None:
             try:
                 hibernated = bool(browser.property("hibernated"))
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("tab hibernation flag unreadable for filtering: %s", exc)
         title = (metadata.get("title") or "").lower()
         url = (metadata.get("url") or "").lower()
         widget = item.data(Qt.UserRole)
         if not title and widget:
             try:
                 title = widget.text().lower()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("tab title unreadable for filtering: %s", exc)
         host = self._host_from_url(url)
         haystack = " ".join((title, url, host))
         for term in (part.strip().lower() for part in query.split() if part.strip()):
@@ -1747,8 +1750,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             if path and os.path.exists(path):
                 try:
                     os.startfile(path)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("could not open the downloaded file: %s", exc)
 
     def apply_styles(self):
         theme_name = prefs.resolved_auto_theme(self.base_dir)
@@ -1764,8 +1767,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         # the collapse/expand rail has a handle that is easy to grab.
         try:
             self.main_splitter.setStyleSheet("QSplitter::handle { width: 8px; }")
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not style the main splitter: %s", exc)
         self._apply_dynamic_background_overlay()
 
     def _load_ui_dynamic_background_pref(self):
@@ -1795,8 +1798,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             seen.add(id(profile))
             try:
                 profile.settings().setAttribute(QWebEngineSettings.AutoLoadImages, not enabled)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not apply the data-saver image setting: %s", exc)
 
     def _load_disable_webgl_pref(self):
         value = prefs.get_disable_webgl(self.base_dir)
@@ -1835,8 +1838,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 # only read at renderer creation, but this script kills the WebGL
                 # entry points on every page and works immediately after reload.
                 ensure_webgl_disable_script(profile, enabled)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not apply the WebGL-disable profile setting: %s", exc)
         # Apply to every open tab too (profile defaults don't affect live views),
         # then reload the current page so the change is visible right away.
         for browser in list(getattr(self, "browsers", []) or []):
@@ -1844,14 +1847,14 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 continue
             try:
                 browser.settings().setAttribute(QWebEngineSettings.WebGLEnabled, not enabled)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not apply the WebGL-disable tab setting: %s", exc)
         current = self.current_browser()
         if current is not None:
             try:
                 current.reload()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("could not reload the tab after the WebGL toggle: %s", exc)
 
     def _load_defer_background_pref(self):
         if not hasattr(self, "act_defer_background"):
@@ -1884,8 +1887,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             try:
                 if future.result() and getattr(self, "interceptor", None) is not None:
                     self.interceptor.reload_filter_file()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("filter subscription reload callback failed: %s", exc)
 
         future = self._executor.submit(_run)
         future.add_done_callback(lambda f: self._worker_relay.post(lambda: _done(f)))
@@ -1936,8 +1939,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             label = str(req.get("label") or "").strip() or url
             try:
                 self.add_new_tab(QUrl(url), label, is_active=True)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not open the queued external request in a tab: %s", exc)
 
     def _live_sleeping_counts(self):
         live = 0
@@ -2029,13 +2032,13 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 # Background tabs over the new limit hibernate on the next tick;
                 # also enforce immediately for instant feedback.
                 self.tab_manager._enforce_background_hibernation(active_index=self.tab_list.currentRow())
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not persist the max-live-tabs preference: %s", exc)
 
         try:
             limit_combo.setCurrentIndex(max(0, limit_combo.findData(current_limit)))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not select the current live-tab limit in the dashboard: %s", exc)
         limit_combo.currentIndexChanged.connect(_apply_limit)
         limit_row.addWidget(QLabel("Max live tabs:"))
         limit_row.addWidget(limit_combo, 1)
@@ -2433,8 +2436,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         def _store(pct):
             try:
                 life_service.set_reading_progress(self.base_dir, url, pct)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not store the reading progress: %s", exc)
 
         browser.page().runJavaScript(
             "(function(){var d=document.documentElement;"
@@ -2828,8 +2831,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 if bool(browser.property("audible")) != audible:
                     browser.setProperty("audible", audible)
                     changed = True
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("audio indicator state unreadable for a tab: %s", exc)
         if changed:
             self.tab_manager.refresh_row_state_labels()
 
@@ -2897,12 +2900,12 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         if self._sidebar_anim is not None:
             try:
                 self._sidebar_anim.valueChanged.disconnect()
-            except (TypeError, RuntimeError):
-                pass
+            except (TypeError, RuntimeError) as exc:
+                _log.debug("sidebar animation valueChanged already disconnected: %s", exc)
             try:
                 self._sidebar_anim.finished.disconnect()
-            except (TypeError, RuntimeError):
-                pass
+            except (TypeError, RuntimeError) as exc:
+                _log.debug("sidebar animation finished already disconnected: %s", exc)
             self._sidebar_anim.stop()
             self._sidebar_anim = None
 
@@ -3234,8 +3237,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         # Persist the user's choice so every window and future session uses it.
         try:
             prefs.set_search_engine(self.base_dir, self.search_engine.currentText())
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not persist the search-engine preference: %s", exc)
         # v6.5 UX: merely switching engines must not navigate the tab the user
         # is reading (v6.4 re-ran the last query and could yank them away).
         # The next new tab / search picks the new engine automatically.
@@ -3292,8 +3295,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 try:
                     subprocess.Popen([browser_path, url])
                     return
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("could not open the URL in an external browser: %s", exc)
         try:
             os.startfile(url)
         except Exception:
@@ -3308,8 +3311,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 cfg = json.load(f)
             if cfg.get("enabled", False):
                 self._set_proxy_from_config(cfg, prompt_restart=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not read the proxy configuration; proxy settings not applied: %s", exc)
 
     def _set_proxy_from_config(self, cfg, prompt_restart: bool = True):
         """Apply a proxy to BOTH Qt's QNetworkAccessManager and (via env var) the
@@ -3515,15 +3518,15 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         prefs.set_text_highlight_enabled(self.base_dir, checked)
         try:
             ensure_text_highlight_script(self.profile, checked, self.base_dir)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not toggle the text-highlight script: %s", exc)
         js = build_text_highlight_js(checked)
         for browser in self.browsers:
             if browser is not None and browser.page():
                 try:
                     browser.page().runJavaScript(js)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.debug("could not run the text-highlight update script on the page: %s", exc)
 
     def show_dev_tools(self):
         if not self.current_browser():
@@ -3569,8 +3572,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         try:
             from litebrowser.browser.browser_page import ensure_forced_dark_script
             ensure_forced_dark_script(self.profile, enabled, self.base_dir)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not apply the forced-dark script: %s", exc)
         js = self._dark_mode_js(enabled)
         for browser in self.browsers:
             if browser is not None and browser.page():
@@ -3647,8 +3650,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         try:
             self._switch_sidebar_panel(0)
             self._apply_workspace_filter()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not switch to the browser panel: %s", exc)
 
     def reopen_closed_window(self):
         """Reopen the most recently closed multi-tab window (from session state)."""
@@ -3729,8 +3732,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
             if browser is not None:
                 try:
                     hibernated = bool(browser.property("hibernated"))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.debug("tab state unreadable for the insight summary: %s", exc)
             if hibernated:
                 sleeping.append(meta.get("title") or meta.get("url") or f"Tab {i+1}")
         host.set_sleeping_tabs(sleeping)
@@ -3764,8 +3767,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 try:
                     page.print(printer, on_print_finished)
                     return
-                except TypeError:
-                    pass
+                except TypeError as exc:
+                    _log.warning("could not start printing the page: %s", exc)
             # Qt 6.8+ removed QWebEnginePage.print(): fall back to PDF-then-print
             # so the feature never breaks under the PyQt6 shim.
             if hasattr(page, "printToPdf"):
@@ -3992,8 +3995,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                     pending = browser.property("pending_url")
                     if pending:
                         url = pending.toString()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("live tab URL unreadable for session state: %s", exc)
         if not url or url in ("about:blank", "about:newtab"):
             return None
         workspace_id = item.data(Qt.UserRole + workspace_manager.WORKSPACE_ROLE) if item else self.current_workspace_id
@@ -4001,8 +4004,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         if browser is not None:
             try:
                 hibernated = bool(browser.property("hibernated"))
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("tab hibernation flag unreadable for session state: %s", exc)
         return {
             "kind": "tab",
             "url": url,
@@ -4040,8 +4043,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
                 self.remember_closed_window(tabs)
             # Auto snapshot tab set (listtab)
             self._auto_save_tab_set()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("session state could not be saved on close: %s", exc)
         finally:
             self.shutdown()
             event.accept()
@@ -4070,8 +4073,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, QMai
         title = time.strftime("Search auto %Y-%m-%d %H:%M")
         try:
             tab_sets.add_tab_set(self.base_dir, "search", title, tabs)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not auto-save the search tab set: %s", exc)
 
     def save_current_tab_set(self):
         from PyQt5.QtWidgets import QInputDialog

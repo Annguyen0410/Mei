@@ -42,7 +42,6 @@ from litebrowser.core.log import get_logger
 _log = get_logger("app_shell")
 from litebrowser.services import (
     backup_scheduler,
-    history_service,
     life_service,
     personal_service,
     security,
@@ -54,6 +53,7 @@ from litebrowser.ui.app_shell_monitors import PageMonitorMixin
 from litebrowser.ui.app_shell_ai import AiAskMixin
 from litebrowser.ui.app_shell_routines import RoutinesMixin
 from litebrowser.ui.app_shell_state import WindowStateMixin
+from litebrowser.ui.app_shell_sync import SyncMixin
 from litebrowser.ui.app_shell_update import UpdateHandlingMixin
 from litebrowser.ui.main_window import SearchWindow
 from litebrowser.ui.personal_window import PersonalWindow
@@ -66,7 +66,7 @@ from litebrowser.ui.shell.pages import (
 )
 
 
-class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMixin, RoutinesMixin, QMainWindow):
+class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMixin, RoutinesMixin, SyncMixin, QMainWindow):
     update_checked = pyqtSignal(object, bool)
     update_progress = pyqtSignal(int, int)
     update_downloaded = pyqtSignal(object, object)
@@ -631,25 +631,6 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         else:
             self.lbl_status.setText("No café focus pour running. Try /focus 25")
 
-    def _run_sync_now(self):
-        """Flush the local change ledger: reset the pending counter and stamp the time.
-
-        There is no remote backend in this build -- "sync" here means committing the
-        profile's local state to disk and clearing the pending-changes counter that the
-        rail displays, so the user gets honest feedback instead of a dead button.
-        """
-        try:
-            state = life_service.load_sync_state(self.profile_dir)
-            state["pending_changes"] = 0
-            state["last_sync_at"] = int(time.time())
-            life_service.save_sync_state(self.profile_dir, state)
-            history_service.log_event(self.profile_dir, "account", "Local sync flush", "Pending changes cleared", {})
-        except Exception as exc:
-            _log.warning("could not persist the sync state: %s", exc)
-        # A cheap read-back makes the rail reflect the flush immediately.
-        self._insight_cache = None
-        self.refresh_shell()
-
     def toggle_insights(self):
         self._insights_user_toggled = True
         self.insights.setVisible(not self.insights.isVisible())
@@ -1119,21 +1100,6 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
     def _normalize_omnibar_cmd(self, text: str):
         return text.lower().strip()
-
-    def _sync_now_worker(self, profile_dir, endpoint, token):
-        from litebrowser.services import sync_service
-
-        try:
-            ok, msg = sync_service.sync_now(profile_dir, endpoint, token)
-        except Exception as exc:
-            ok, msg = False, f"Sync failed: {exc}"
-        self.sync_finished.emit(bool(ok), str(msg))
-
-    def _show_sync_result(self, ok: bool, msg: str):
-        if self._closing:
-            return
-        self.lbl_status_context.setText(f"Last sync: {time.strftime('%H:%M:%S')}")
-        QMessageBox.information(self, "Sync", msg)
 
     def _theme_status_text(self) -> str:
         """Theme + accent in one indicator — they belong together and the pair

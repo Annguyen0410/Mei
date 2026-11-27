@@ -27,9 +27,13 @@ class TestOmnibarCommandContracts(unittest.TestCase):
         self.assertNotIn('"/task"', src.split("def quick_task_dialog")[0])
 
     def test_shell_has_no_duplicate_sync_button_callables(self):
-        from litebrowser.ui.app_shell import AppShell
+        import inspect
 
-        src = __import__("inspect").getsource(AppShell)
+        from litebrowser.ui.app_shell import AppShell
+        from litebrowser.ui.app_shell_sync import SyncMixin
+
+        # The sync handlers live in the mixin since the R4 split; scan both.
+        src = inspect.getsource(AppShell) + inspect.getsource(SyncMixin)
         # Sync button must actually run a state flush, not just navigate.
         self.assertIn("_run_sync_now", src)
         self.assertNotIn('switch_workspace("settings")  # sync button', src)

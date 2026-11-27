@@ -306,7 +306,7 @@ class TestChartCardsAreOneSurface(_ThemeFollowHost):
         """
         import time as _time
 
-        from litebrowser.ui.shell import pages as _pages
+        from litebrowser.ui.shell import home_page as _home
         from litebrowser.ui.shell.pages import _WeekActivityChart
 
         prefs.set_accent(self.base, "rose")
@@ -319,7 +319,7 @@ class TestChartCardsAreOneSurface(_ThemeFollowHost):
             self.assertNotEqual(day_palette[token].lower(), night_palette[token].lower(), token)
 
         # Every palette the widget asks for while painting, in order.
-        real_tokens = _pages._chart_tokens
+        real_tokens = _home._chart_tokens
         asked: list[dict] = []
 
         def recording_tokens(page):
@@ -327,7 +327,7 @@ class TestChartCardsAreOneSurface(_ThemeFollowHost):
             asked.append(tokens)
             return tokens
 
-        _pages._chart_tokens = recording_tokens
+        _home._chart_tokens = recording_tokens
         page = types.SimpleNamespace(shell=types.SimpleNamespace(profile_dir=self.base))
         previous = _app.styleSheet()
         root = QtWidgets.QWidget()
@@ -359,7 +359,7 @@ class TestChartCardsAreOneSurface(_ThemeFollowHost):
                 _app.processEvents()
                 by_night = self._canvas_colours(root)
         finally:
-            _pages._chart_tokens = real_tokens
+            _home._chart_tokens = real_tokens
             root.close()
             _app.setStyleSheet(previous)
 

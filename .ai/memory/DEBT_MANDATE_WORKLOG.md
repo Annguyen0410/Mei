@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | IN_PROGRESS | `main` / + pages characterization commit (step §7.1) | `tests/test_pages_characterization.py` pins identity/signatures/round-trip/layout; full suite green | Extraction commits for shell/pages.py next, then app_shell, personal_window, window |
+| R4 | IN_PROGRESS | `main` / `a835f6d`, `ef4e33d`, `ebf6229`, `460f693` | pages DONE: 3392 → facade 22 lines + 5 modules; QT5_ALLOWLIST 26 → 25 | app_shell, personal_window, window remain |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
@@ -123,6 +123,44 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 3 — R4 decomposition: `shell/pages.py` DONE (4 extraction commits)
+
+Protocol §7.1–7.6 executed end to end on the first god file:
+
+| Commit | Content |
+|---|---|
+| `bf11f03` | Characterization tests alone (`tests/test_pages_characterization.py`) |
+| `a835f6d` | `shell/_page_support.py` (7 shared helpers) + `shell/history_page.py` |
+| `ef4e33d` | `shell/library_page.py` |
+| `ebf6229` | `shell/home_page.py` (HomeDashboardPage + 3 chart widgets) |
+| `460f693` | `shell/settings_page.py`; `pages.py` becomes the 22-line facade |
+
+Key discoveries (rules for the remaining splits):
+
+1. **New split modules import Qt through `litebrowser.qt`**, never `PyQt5` directly —
+   `tests/test_qt_facade.py` lets `QT5_ALLOWLIST` only shrink. `pages.py` dropped out of the
+   allowlist (25 entries) as part of the split.
+2. **The facade preserves the old module surface**, including the names white-box tests
+   monkeypatch (`QMessageBox`, `QFileDialog`, `QDesktopServices`, `google_auth`) — same
+   objects, so patches keep intercepting. Future facades (app_shell, personal_window,
+   window) must do the same.
+3. **Source-scan test rows follow the moved code** (`test_promoted_api`,
+   `test_study_reminders`): path-only edits, assertions unchanged.
+4. **Monkeypatch targets follow the moved globals** (`test_theme_follows_shell` now patches
+   `home_page._chart_tokens`): target-only edits, assertion logic unchanged.
+5. `tests/test_english_interfaces.py` string lint now scans all six shell page modules.
+
+Verification after each commit: full suite green (final: **3421 passed, 56 skipped, 1550
+subtests passed, 1 warning; 194.66 s**), ruff **PASS**, `git diff --check` **PASS**,
+`ALLOWED_ORPHANS` empty throughout.
+
+### R4 remaining (same protocol: characterize first, one extraction = one commit)
+
+1. `ui/app_shell.py` (2178) → `app_shell.py` stays the `AppShell` owner per §7.2; split out
+   update-handling / diagnostics / page-monitor wiring.
+2. `ui/personal_window.py` (5397, 14 widget classes) → `ui/personal/` or sibling modules.
+3. `ui/main_window/window.py` (4197) → mixin files `window_core`/`window_tabsets`/`window_ai`.
 
 ## Phase 3 — R4 decomposition started (§7.1 characterization first)
 

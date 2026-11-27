@@ -1,77 +1,68 @@
 # Current state
 
-As of 2026-11-14, branch `security/overhaul-autofill-bridge-hardening` (head `8af5d5b`, base
-`main` at `a74ec98`) is **committed and pushed**: `a51ecc8` (hardening), `8af5d5b` (Qt 5.15
-job removed). Ahead 2 / behind 0, CI run #115 green. **Not merged** — security sign-off still
-pending one stabilization round (autofill GET + gesture, doc sync).
+Verified on 2026-11-27 against local `main`; the former
+`security/overhaul-autofill-bridge-hardening` work is already merged. The current debt-mandate
+ledger is `DEBT_MANDATE_WORKLOG.md`; do not treat this snapshot as evidence that unfinished
+Registry items are complete.
 
 ## Environment (verified)
 
 | Item | Value |
 |---|---|
-| OS | Windows (win32), bash shell |
+| OS / shell | Windows / Git Bash |
 | Python | 3.11.9 |
 | App engine | PyQt6 6.11.0 / Qt 6.11.0 / Chromium 140.0.7339.225 |
-| Legacy engine | PyQt5 5.15.11 / Qt 5.15.2 — installed locally, **not shipped, not tested** (CI job removed) |
-| Qt security stream | 146 (floor 146 — `tools/check_engine_security.py` passes) |
-| cryptography | 50.0.2 (floor raised to 48.0.1) |
-| Test tooling | pytest, hypothesis (property test added) |
-| Disk | C: 30 GB free, D: 566 GB free |
+| Legacy engine | PyQt5 is shimmed onto PyQt6 by `qt_compat`; real Qt 5 is not shipped or tested |
+| Qt security stream | 146 (floor 146; `tools/check_engine_security.py` passes) |
+| cryptography | 50.0.2 in the fresh baseline venv; declared floor 48.0.1 |
+| Fresh-baseline test tooling | pytest 9.2.0, hypothesis 6.170.22, ruff 0.17.6 |
 
-## Test status
+## Verification snapshot
 
-- Baseline before changes: **3356 passed, 56 skipped, 0 failed** (147 s).
-- Last full suite in this workspace (before push): **3395 passed, 56 skipped, 0 failed,
-  1531 subtests** (189.96 s).
-- CI run #115 on `8af5d5b`: **3400 passed, 51 skipped**, 1 DeprecationWarning.
-- Targeted suites after the autofill round: password-manager + hardening green (see §H of the
-  engineering report).
-- Known skipped tests are platform/engine dependent, unchanged by this work.
+- Fresh-clone/venv baseline at `27825da`: **3399 passed, 57 skipped, 1531 subtests passed**,
+  one DeprecationWarning; ruff, engine gates and all four JavaScript test files passed.
+- After R1 (`b25512f`): **3403 passed, 56 skipped, 1531 subtests passed**, one known warning;
+  ruff passed. The one additional skip is the existing environment-dependent web_support test,
+  not a removed or skipped regression test.
+- Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
+  150/36 estimate missed valid same-line or otherwise differently shaped handlers.
+- `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,
+  personal_window 5397 and window 4197 lines.
 
-## What changed (code)
+## Security and feature state carried on main
 
-0. Page-context credential capture removed; save-on-login suspended (ADR-0006).
-1. Private-tab downloads no longer persist (download list + activity history).
-2. Cookie policy applied to every profile, including private ones.
-3. Client Hints restricted to the exact sign-in origins.
-4. Challenge whitelist narrowed off whole registrable domains.
-5. EasyList `@@` exception rules implemented (blocked minus allowed).
-6. Download records carry MIME, sizes, start/finish timestamps.
-7. Download hibernation-pause counter decrements exactly once.
-8. Dead "strict Referer" control removed; engine already enforces the behaviour.
-9. `cryptography` floor raised to 48.0.1; CI installs `hypothesis`.
-10. Test-order dependency fixed in `test_adblock_subscriptions.py`.
+- Page-context credential capture is removed and save-on-login remains suspended (ADR-0006).
+  Autofill requires `Ctrl+Shift+L`, an exact allowed origin and a POST-only form.
+- Private downloads do not persist; cookie policy covers every profile including OTR;
+  Client Hints exemptions are limited to exact sign-in hosts; challenge exceptions are narrow.
+- EasyList supports domain rules and `@@` exceptions, not cosmetic filters, `$` options or
+  regular-expression rules.
+- Downloads carry MIME/size/timestamp metadata and release their hibernation pause exactly once.
+- Secret storage, backup/sync exclusions, bounded extension ZIP import and manifest-signature
+  verification remain enforced by their regression tests.
+- The Android bridge retains F-35 residual risk: plaintext LAN HTTP, one long-lived token and
+  optional replay headers for 1.x clients. Device identity, revocation and the documented 2.0
+  enforcement path are still mandate work, not completed controls.
 
-## Client bridges (reviewed 2026-11-14)
+## Debt-mandate progress
 
-- Android bridge: strong input/network-scope validation; optional replay layer shipped
-  (timestamp + nonce, 300 s window, single use, `X-Mei-Replay` response header). Plaintext LAN
-  HTTP, one long-lived token, no per-device identity or revocation → **F-35 is accepted
-  residual risk**, stated in the docs and the bridge UI. Enforcing the pair (and signing
-  requests) waits for the MeiRemote client that sends the headers.
-- Extension: local-only token, MV3 CSP, no ambient content scripts; **F-36 fixed**
-  (`host_permissions: []`, `activeTab` + `scripting`, optional bridge origin requested only at
-  pairing) and **F-37 fixed** (member/total/ratio caps, real decompressed bytes). Not
-  runtime-tested in a real Chrome/Opera GX session — code review only.
+### R1 — code fixed; newest live publish blocked at a required signing input
 
-## Stabilization round (2026-11-14, pending merge)
+Commit `b25512f` adds ADR-0007 and one publishing path: stable releases require a verifiable
+Ed25519 manifest, Authenticode is optional with an explicit SmartScreen warning, re-runs repair
+the full tag-version title, suffixed tags cannot be marked stable and exactly one companion
+`web_support` ZIP survives reconciliation. Manual GitHub UI publication is unsupported.
 
-1. **Autofill GET (F-40)** — fixed: only a POST form on the exact matched origin is filled;
-   `formmethod` overrides are refused. A GET submission would have put the password in the
-   URL (history, Referer, server log).
-2. **Autofill timing (F-40)** — fixed: `on_load_finished` no longer injects the script and no
-   longer prompts for the master password. It only arms an offer and shows a toast; the fill
-   happens on `Ctrl+Shift+L` (`fill_saved_login`), which re-checks the origin before filling.
-3. **Docs** — this file, `../security/SECURITY_FINDINGS.md` and
-   `../MEI_ENGINEERING_OVERHAUL_REPORT.md` now describe the pushed state, not the pre-push one.
-4. **F-35** — recorded as intentional residual risk (loopback default) instead of "open".
-5. Still missing: a pull request, and GUI/pairing smoke testing (no desktop GUI in Freebuff).
+The live `v1.0.1.0-alpha.2` release was repaired and verified as `Mei 1.0.1.0-alpha.2`,
+`prerelease=true`, with only its 1.0.1.0 companion ZIP. `releases/latest` subsequently points
+to `v1.0.1.0`, whose manifest is still unsigned and old. Publishing 1.0.3.0 through the fixed
+workflow is blocked until the maintainer configures `MEI_UPDATE_KEY_ID` and
+`MEI_UPDATE_SIGNING_KEY`; the exact tag/push and verification commands are in the worklog.
 
-## What did not change
+### Still pending
 
-Engine pin, Qt façade, storage formats, backup allowlist, password vault format (v2), proxy
-startup flags, AI behaviour, vault encryption and manual entries. No data migration was
-required: every new JSON field is additive and read with `.get`.
-
-Autofill behaviour *did* change (F-40): it is no longer automatic on page load, it refuses GET
-forms, and it is triggered by `Ctrl+Shift+L`. The stored data is untouched.
+R2–R15 except the initial R14 truth sweep remain pending. In particular, the updater still does
+not replace `web_support`; silent handlers, god files, favicon eviction, isolated credential
+capture, bridge device identity, lifecycle runtime tests, CI/dependency updates and parked
+features must not be described as finished. R16 needed no archive repack in R1 because neither
+`Extensions/` source nor `web_support/` source changed.

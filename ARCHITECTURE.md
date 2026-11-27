@@ -238,7 +238,7 @@ access violation instead of a traceback.
 | Rename "sync-ready" → local snapshot | ✅ Done (5.1) | honest UI |
 | Merge Guide/Control Center | ✅ Ready | only one `show_browser_control_center` |
 | Password manager export/import | ⏳ Not yet | depends on `cryptography` |
-| Update channel ownership (P0) | ✅ Done | `core/product.py` + product-tagged metadata + verified install/rollback |
+| Update channel ownership (P0) | ✅ Done | `core/product.py` + product-tagged metadata + verified install/rollback; Ed25519 required, Authenticode optional (ADR-0007) |
 | Serverless self-update + old-build cleanup | ✅ Done | `<exe dir>/update/` channel + `cleanup_old_artifacts()` |
 | Single chain manifest (P1) | ✅ Done | `litebrowser/data/chain.json` → `core/app_paths.py` |
 | Command registry (P2) | ✅ Done | `core/commands.py`, every surface generated |
@@ -265,22 +265,22 @@ access violation instead of a traceback.
 | Background work relay for pages | ✅ Done | `AppShell.run_in_background` + `background_done` signal (Google sign-in, token refresh) |
 | Loop memoization (perf) | ✅ Done | `study_flow._memoized`: 1 s TTL + store signature, `reset_flow_cache()` for writers |
 | Tab Groups drag-drop + Split view | ⏳ Not yet | needs GUI testing (pure Qt UI) |
-| Chromium engine upgrade (PyQt6-WebEngine 6.9/6.10) | ⏳ Not yet | big migration, needs GUI regression |
+| Chromium engine upgrade | ✅ Done (6.11) | PyQt6-WebEngine 6.11.0 / Chromium 140.0.7339.225; security stream 146 gated |
 
 ---
 
 ## 6. Quick checks
 
-```bat
-cd /d "D:\Code folder\new browser\new browser"
+Run these commands from the repository root (the directory containing `pyproject.toml`):
 
+```bat
 REM full test suite (headless — no GPU/display needed)
 set QT_QPA_PLATFORM=offscreen
 set PYTHONDONTWRITEBYTECODE=1
 .venv\Scripts\python.exe -m pytest -p no:cacheprovider -q --no-header
 
 REM lint the layer rules
-.venv\Scripts\python.exe -m ruff check --select F401,F811,F841 litebrowser tests
+.venv\Scripts\python.exe -m ruff check --select F401,F811,F841,F821 litebrowser tests tools
 
 REM run the app
 .venv\Scripts\python.exe browser.py

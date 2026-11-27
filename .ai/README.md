@@ -4,9 +4,10 @@ This directory is the persistent knowledge base for humans and coding agents. It
 a future session does not have to rediscover the whole browser, and so a previous decision
 is not silently reversed.
 
-**The code is the source of truth.** Every statement here was checked against the working
-tree on 2026-11-14, at baseline commit `a74ec98` plus the changes listed in
-`memory/CHANGELOG.md`. If code and document disagree, investigate and update the document.
+**The code is the source of truth.** The map was established on 2026-11-14 and is updated
+with each structural change; dated audit/report documents retain the baseline they audited.
+The current-stack and verification snapshot lives in `memory/CURRENT_STATE.md`. If code and
+document disagree, investigate and update the document rather than copying an old count.
 
 ## Map
 

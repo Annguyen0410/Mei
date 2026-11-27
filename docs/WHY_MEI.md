@@ -126,16 +126,17 @@ the planner item and writes the line the brief reports tomorrow — no copy-past
 
 ## 6. Where Mei is genuinely weaker (so you can weigh it)
 
-- **Engine lineage.** Chromium parity is whatever `PyQt5/PyQt6-WebEngine` ships
-  (118–122 class), not current stable. New web platform features arrive late.
+- **Engine lineage.** The shipped engine is PyQt6-WebEngine 6.11.0 / Qt 6.11.0 /
+  Chromium 140.0.7339.225 (security stream 146). Chromium moves only when the pinned Qt
+  engine moves; Mei does not track Chrome's automatic update cadence.
 - **Ecosystem.** No Chrome Web Store, no mobile app, no team/collab features.
 - **Single profile, single machine.** Self-hosted sync exists and merges sanely, but it is
   one-way-at-a-time snapshot sync, not real-time multi-device CRDT.
 - **Distribution.** Built as a PyInstaller `--onefile` exe and published by a script
   (`tools/publish_release.py`): GitHub Release + a verified update channel, CI on every
-  push. Still **unsigned** (no code-signing certificate, so SmartScreen will warn) and still
-  a one-file build of ~170 MB plus a `web_support` folder beside it that the updater does
-  not replace.
+  push. Stable updates require an Ed25519-signed manifest; Authenticode is optional under
+  ADR-0007, so an unsigned binary can trigger SmartScreen. This is still a one-file build of
+  roughly 200 MB plus a `web_support` folder beside it that the updater does not replace.
 - **GUI test coverage.** Service-layer tests are extensive and headless; GUI tests are
   offscreen smoke tests on Windows. A real cross-platform UI regression suite is future work.
 

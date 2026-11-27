@@ -18,7 +18,10 @@ from PyQt5.QtWidgets import (
 from litebrowser.browser import browser_page, hibernation_policy
 from litebrowser.browser.adblock import TrackingBlocker
 from litebrowser.core import app_version, prefs
+from litebrowser.core.log import get_logger
 from litebrowser.services import workspace_manager
+
+_log = get_logger("tabs")
 
 TAB_WIDGET_ROLE = Qt.UserRole
 TAB_PINNED_ROLE = Qt.UserRole + 1
@@ -80,8 +83,8 @@ class DormantTabView(QWidget):
             hint.setAlignment(Qt.AlignCenter)
             hint.setStyleSheet("font-size: 11px; background: transparent;")
             lay.addWidget(hint)
-        except Exception:
-            pass
+        except Exception as exc:  # the placeholder still works when styling fails
+            _log.debug("could not style the hibernated placeholder: %s", exc)
 
 
 class TabMemoryTip(QLabel):
@@ -226,8 +229,8 @@ class TabListItemWidget(QWidget):
                 # how tab titles became invisible (dark text on a dark panel).
                 mode = prefs.resolved_auto_theme(base_dir)
                 accent = prefs.get_accent(base_dir)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("palette falls back to defaults; prefs read failed: %s", exc)
         from litebrowser.core import theme_data
         return theme_data._palette(mode, accent)
 
@@ -323,8 +326,8 @@ class TabManager:
         # lingers over the wrong row.
         try:
             self.tab_list.verticalScrollBar().valueChanged.connect(self.hide_tab_memory_tooltip)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not wire the tab-list scroll hook: %s", exc)
         from litebrowser.core import theme_data
         mode = prefs.resolved_auto_theme(self.base_dir) if self.base_dir else theme_data.DEFAULT_THEME
         self._pal = theme_data._palette(mode, prefs.get_accent(self.base_dir) if self.base_dir else None)
@@ -378,18 +381,18 @@ class TabManager:
         if private_profile is not None:
             try:
                 self._incognito_profiles.remove(private_profile)
-            except ValueError:
-                pass
+            except ValueError as exc:
+                _log.debug("incognito profile was already removed: %s", exc)
             try:
                 private_profile.deleteLater()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("could not dispose the incognito profile object: %s", exc)
 
         if private_interceptor is not None:
             try:
                 self.window._incognito_interceptors.remove(private_interceptor)
-            except (AttributeError, ValueError):
-                pass
+            except (AttributeError, ValueError) as exc:
+                _log.debug("incognito interceptor was already removed: %s", exc)
 
     def _build_browser(self, qurl, is_incognito=False):
         if is_incognito:
@@ -498,8 +501,8 @@ class TabManager:
         try:
             if int(browser.property("active_download_count") or 0) > 0:
                 return True
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as exc:
+            _log.debug("browser download counter unreadable; using the window counter: %s", exc)
         try:
             return int(getattr(self.window, "_active_download_count", 0) or 0) > 0
         except (TypeError, ValueError):
@@ -626,8 +629,8 @@ class TabManager:
             return
         try:
             item.setText("[Crashed] " + (self._metadata_for_item(item).get("title") or "Tab"))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not label the crashed tab row: %s", exc)
         status_bar = getattr(self.window, "lbl_status_context", None)
         if status_bar is not None:
             status_bar.setText(f"Tab crashed (code {code}) — reload to recover")
@@ -638,8 +641,8 @@ class TabManager:
                 browser.setUrl(QUrl(url))
             else:
                 browser.reload()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not reload the crashed tab (%s): %s", type(exc).__name__, exc)
 
     def _materialize_tab(self, index):
         """Recreate a renderer only when a dormant tab is actually selected."""
@@ -658,8 +661,8 @@ class TabManager:
             zoom = float(metadata.get("zoom") or 1.0)
             if zoom > 0 and abs(zoom - 1.0) > 0.001:
                 browser.setZoomFactor(zoom)
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as exc:
+            _log.debug("stored tab zoom is not a number; keeping 1.0: %s", exc)
         self._wire_browser(browser, item)
         placeholder = self.stack.widget(index)
         if placeholder is not None:
@@ -815,8 +818,8 @@ class TabManager:
                 if not pix.isNull():
                     pix.save(icon_path, "PNG")
                     metadata["icon"] = icon_path
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not cache the tab favicon (%s): %s", type(exc).__name__, exc)
             item.setData(TAB_META_ROLE, metadata)
         else:
             widget.set_icon("")
@@ -832,16 +835,16 @@ class TabManager:
         try:
             if browser is None or browser.property("hibernated"):
                 return "Zz"
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("tab hibernation state unreadable for the row label: %s", exc)
         if item.data(TAB_PINNED_ROLE):
             return "Pin"
         if browser is not None:
             try:
                 if bool(browser.property("audible")):
                     return "🔊"
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("tab audible state unreadable for the row label: %s", exc)
         return ""
 
     def refresh_row_state_labels(self):
@@ -872,8 +875,8 @@ class TabManager:
             if browser is not None:
                 try:
                     hibernated = bool(browser.property("hibernated"))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.debug("tab hibernation state unreadable for the counter: %s", exc)
             if hibernated:
                 sleeping += 1
             else:
@@ -901,8 +904,8 @@ class TabManager:
         if close_find is not None:
             try:
                 close_find()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("could not close the find bar on tab switch: %s", exc)
         self.stack.setCurrentWidget(browser)
         self.refresh_active_rows(i)
         pending = browser.property("pending_url")
@@ -986,8 +989,8 @@ class TabManager:
             return False
         try:
             browser.stop()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("could not stop the page before hibernation (%s): %s", type(exc).__name__, exc)
         row = self.tab_list.row(item)
         if row < 0 or row >= len(self.browsers):
             return

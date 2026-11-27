@@ -14,6 +14,9 @@ except ImportError:  # pragma: no cover - PyQt6 without shim
     from PyQt5.QtWebEngineCore import QWebEngineScript
 
 from litebrowser.core import prefs
+from litebrowser.core.log import get_logger
+
+_log = get_logger("browser_page")
 
 # The global Chrome-spoofing DocumentCreation script that used to live here
 # was removed: it rewrote navigator.webdriver / plugins / WebGL / userAgentData
@@ -82,8 +85,8 @@ def ensure_forced_dark_script(profile, enabled: bool, base_dir=None) -> None:
             # effective_force_dark_web, not the raw flag: pages follow the shell's
             # light/dark mode until the user sets the flag explicitly.
             enabled = prefs.effective_force_dark_web(base_dir) if enabled is None else enabled
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("forced-dark pref unreadable; using the caller's value: %s", exc)
     existing = None
     if hasattr(scripts, "findScript"):
         try:
@@ -96,14 +99,14 @@ def ensure_forced_dark_script(profile, enabled: bool, base_dir=None) -> None:
                 if s.name() == _FORCED_DARK_SCRIPT_NAME:
                     existing = s
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not scan profile scripts for %s: %s", _FORCED_DARK_SCRIPT_NAME, exc)
     if not enabled:
         if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
             try:
                 scripts.remove(existing)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not remove the forced-dark script: %s", exc)
         return
     if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
         return
@@ -180,14 +183,14 @@ def ensure_webgl_disable_script(profile, enabled: bool) -> None:
                 if s.name() == _WEBGL_DISABLE_SCRIPT_NAME:
                     existing = s
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not scan profile scripts for %s: %s", _WEBGL_DISABLE_SCRIPT_NAME, exc)
     if not enabled:
         if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
             try:
                 scripts.remove(existing)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not remove the WebGL-disable script: %s", exc)
         return
     if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
         return
@@ -370,8 +373,8 @@ def ensure_text_highlight_script(profile, enabled: bool, base_dir=None) -> None:
         try:
             from litebrowser.core import prefs
             enabled = prefs.get_text_highlight_enabled(base_dir) if enabled is None else enabled
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("text-highlight pref unreadable; using the caller's value: %s", exc)
     existing = None
     if hasattr(scripts, "findScript"):
         try:
@@ -384,14 +387,14 @@ def ensure_text_highlight_script(profile, enabled: bool, base_dir=None) -> None:
                 if s.name() == _TEXT_HIGHLIGHT_SCRIPT_NAME:
                     existing = s
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("could not scan profile scripts for %s: %s", _TEXT_HIGHLIGHT_SCRIPT_NAME, exc)
     if not enabled:
         if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
             try:
                 scripts.remove(existing)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not remove the text-highlight script: %s", exc)
         return
     if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
         return
@@ -430,8 +433,9 @@ def ensure_chrome_compat_script(profile, base_dir=None) -> None:
     if legacy is not None and not (hasattr(legacy, "isNull") and legacy.isNull()):
         try:
             scripts.remove(legacy)
-        except Exception:
-            pass
+        except Exception as exc:
+            # Stale script survival means the legacy spoofing script keeps running.
+            _log.warning("could not remove the legacy Chrome-shim script: %s", exc)
 
 
 class BrowserPage(QWebEnginePage):
@@ -454,8 +458,8 @@ class BrowserPage(QWebEnginePage):
                 from litebrowser.core import prefs as _prefs
                 ensure_forced_dark_script(profile, _prefs.effective_force_dark_web(self._base_dir), self._base_dir)
                 ensure_webgl_disable_script(profile, _prefs.get_disable_webgl(self._base_dir))
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("could not install the profile page-policy scripts: %s", exc)
         self.featurePermissionRequested.connect(self._on_permission_requested)
         # A refused local document is the user's to resolve, so tell the host
         # window instead of letting the navigation fail with no explanation.
@@ -463,8 +467,8 @@ class BrowserPage(QWebEnginePage):
             handler = getattr(self._host, "on_local_content_blocked", None)
             if callable(handler):
                 self.localContentBlocked.connect(handler)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("host cannot receive localContentBlocked notifications: %s", exc)
         # Seamless proxy authentication: Chromium asks the page for proxy
         # credentials at connection time; answer from the saved VPN config
         # instead of failing every request silently (v6.5 gap — SOCKS/HTTP
@@ -541,8 +545,8 @@ class BrowserPage(QWebEnginePage):
             if remember and not incognito:
                 try:
                     prefs.set_permission(self._base_dir, origin_str, feature_name, what)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("could not persist the remembered permission decision: %s", exc)
             msg.deleteLater()
 
         msg.button(QMessageBox.Yes).clicked.connect(lambda: _decide("allow", True))
@@ -618,8 +622,8 @@ class BrowserPage(QWebEnginePage):
             return super().acceptNavigationRequest(url, nav_type, is_main_frame)
         try:
             self.localContentBlocked.emit(target)
-        except Exception:  # noqa: BLE001 - a host without the signal still gets the block
-            pass
+        except Exception as exc:  # noqa: BLE001 - a host without the signal still gets the block
+            _log.debug("could not notify the host of blocked local content: %s", exc)
         return False
 
     def _feature_name(self, feature):

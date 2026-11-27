@@ -265,8 +265,8 @@ def _atomic_write_text(path, text):
         if os.path.exists(temporary):
             try:
                 os.remove(temporary)
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.debug("could not remove filter-cache temp %s: %s", temporary, exc)
 
 
 def _bounded_rules(text):
@@ -491,8 +491,10 @@ class TrackingBlocker(QWebEngineUrlRequestInterceptor):
             self.sign_in_compat = bool(prefs.get_chrome_compat_shim(self._base_dir))
             self.shield_always = bool(prefs.get_pref(self._base_dir, "shield_always_on", False))
             self._shield_custom = set(prefs.get_pref(self._base_dir, "shield_custom_hosts", []) or [])
-        except Exception:
-            pass
+        except Exception as exc:
+            # Keeps whatever flags were loaded before the failure; says so instead
+            # of quietly running with stale privacy settings.
+            _log.warning("could not reload privacy prefs; keeping current settings: %s", exc)
 
     def _reload_shield_state(self):
         """Shield is on when 'always' is set OR a focus pour is running —

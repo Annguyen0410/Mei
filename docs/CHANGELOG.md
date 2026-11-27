@@ -11,8 +11,10 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on `PyQ
 >
 > - **Data-integrity failures leave a trail.** Atomic-write cleanup, backup verification,
 >   rollback-journal, encrypted-temp and update download/progress failures now use typed,
->   redacted logging. Write and verification failures still propagate through the existing
->   error/recovery results; four caplog tests pin the formerly silent paths.
+>   redacted logging. Browser tab/page/adblock paths (crash reload, hibernation stop, permission
+>   persistence, policy scripts) log instead of swallowing. Write and verification failures still
+>   propagate through the existing error/recovery results; caplog tests pin the formerly silent
+>   paths.
 > - **The installer is back.** `MeiSetup.exe` could not be built: Inno Setup copies
 >   `dist\web_support`, and only `dist\Mei.exe` was ever produced, so the step failed
 >   with "No files found matching dist\web_support\*" and every release shipped

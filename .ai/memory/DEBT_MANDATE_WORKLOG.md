@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | IN_PROGRESS | `main` / `a835f6d`, `ef4e33d`, `ebf6229`, `460f693` | pages DONE: 3392 → facade 22 lines + 5 modules; QT5_ALLOWLIST 26 → 25 | app_shell, personal_window, window remain |
+| R4 | IN_PROGRESS | `main` / `a835f6d`, `ef4e33d`, `ebf6229`, `460f693`, `e9c6330` | pages DONE (facade 25 lines + 5 modules); app_shell characterized | app_shell/personal_window/window extractions remain |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
@@ -150,6 +150,13 @@ Key discoveries (rules for the remaining splits):
 4. **Monkeypatch targets follow the moved globals** (`test_theme_follows_shell` now patches
    `home_page._chart_tokens`): target-only edits, assertion logic unchanged.
 5. `tests/test_english_interfaces.py` string lint now scans all six shell page modules.
+6. **A full `AppShell` may only be built in a subprocess probe.** In-process construction
+   works but the interpreter teardown then segfaults ~50% of runs (QtWebEngine static
+   destruction race); the existing palette probe in `test_textselect_palette_sites` runs in
+   `subprocess.run([sys.executable, "-c", PROBE])` for exactly this reason. Runtime-behaviour
+   tests for shell/window classes must copy that shape; class-level identity checks (signals,
+   signatures) stay in-process. Also: the Chromium child-process launch hard-exits (code 127)
+   when the active `QApplication` argv is empty — probes create `QApplication(["mei-tests"])`.
 
 Verification after each commit: full suite green (final: **3421 passed, 56 skipped, 1550
 subtests passed, 1 warning; 194.66 s**), ruff **PASS**, `git diff --check` **PASS**,
@@ -157,8 +164,12 @@ subtests passed, 1 warning; 194.66 s**), ruff **PASS**, `git diff --check` **PAS
 
 ### R4 remaining (same protocol: characterize first, one extraction = one commit)
 
-1. `ui/app_shell.py` (2178) → `app_shell.py` stays the `AppShell` owner per §7.2; split out
-   update-handling / diagnostics / page-monitor wiring.
+1. `ui/app_shell.py` (2178) — characterization DONE (`e9c6330`:
+   `tests/test_appshell_characterization.py` pins the 7 signals, 19 public method signatures,
+   and run_in_background/switch_workspace behaviour via the subprocess probe; full suite
+   **3424 passed, 56 skipped, 1576 subtests passed**). Next: extraction commits for
+   update-handling / diagnostics / page-monitor wiring, `app_shell.py` stays the `AppShell`
+   owner per §7.2.
 2. `ui/personal_window.py` (5397, 14 widget classes) → `ui/personal/` or sibling modules.
 3. `ui/main_window/window.py` (4197) → mixin files `window_core`/`window_tabsets`/`window_ai`.
 

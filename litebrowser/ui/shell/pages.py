@@ -37,7 +37,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from litebrowser.core import app_paths, app_version, prefs, storage_utils
+from litebrowser.core import app_paths, app_version, prefs
 from litebrowser.core.log import get_logger
 
 _log = get_logger("shell_pages")
@@ -53,7 +53,6 @@ from litebrowser.services import (
     focus_service,
     flashcard_service,
     google_auth,
-    history_service,
     life_service,
     page_monitor,
     personal_service,
@@ -66,108 +65,16 @@ from litebrowser.ui import components, dialogs, theme
 from litebrowser.ui.dialogs.common import _stylesheet, ghost_button, menu_action, more_menu, primary_button, quiet_button
 
 
-def _ui_versions() -> dict:
-    """The component versions only the running GUI can answer.
-
-    Taken from the façade (``litebrowser.qt``) rather than a binding: which one is
-    active is decided by the compatibility shim, and a diagnostics bundle that
-    reports the wrong Qt is worse than one that reports none.
-    """
-    info: dict = {}
-    try:
-        from litebrowser.qt import QtCore
-
-        info["binding"] = str(getattr(QtCore, "__name__", "")).split(".")[0]
-        info["qt"] = getattr(QtCore, "QT_VERSION_STR", "")
-        info["pyqt"] = getattr(QtCore, "PYQT_VERSION_STR", "")
-    except Exception as exc:  # noqa: BLE001 - diagnostics must never break the page
-        _log.debug("could not report the Qt binding version: %s", exc)
-    try:
-        from litebrowser.qt import QtWebEngineCore
-
-        chromium = getattr(QtWebEngineCore, "qWebEngineChromiumVersion", None)
-        if callable(chromium):
-            info["chromium"] = chromium()
-    except Exception as exc:  # noqa: BLE001
-        _log.debug("could not report the Chromium version: %s", exc)
-    return info
-
-
-def _dedupe_library_items(items: list) -> list:
-    """First occurrence wins; same kind+id from search_everything vs retriever counts once.
-
-    Imperfect: same entity may appear under different ids (e.g. URL vs saved_page id).
-    """
-    seen: set[tuple[str, str]] = set()
-    out = []
-    for item in items:
-        key = (str(item.get("kind") or "").strip().lower(), str(item.get("id") or "").strip().lower())
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(item)
-    return out
-
-
-def _format_ts(ts_value: int) -> str:
-    """Backward-compatible alias; the canonical helper lives in core.time_utils."""
-    return _time_utils.format_ts(ts_value)
-
-
-def _repolish(widget) -> None:
-    """Re-apply the shell stylesheet after a dynamic object name change.
-
-    Qt resolves object-name selectors when a widget is polished, so a badge that
-    switches from ``BadgeAccent`` to ``Badge`` (or back) keeps its old paint until
-    it is unpolished and polished again.
-    """
-    style = widget.style()
-    style.unpolish(widget)
-    style.polish(widget)
-
-
-def _panel(title: str, subtitle: str = "", action: QPushButton | None = None) -> tuple[QFrame, QVBoxLayout]:
-    """Create a roomy, card-like section used by the calm secondary screens."""
-    card = QFrame()
-    card.setObjectName("SectionCard")
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 12, 14, 14)
-    layout.setSpacing(8)
-    layout.addWidget(components.section_header(title, subtitle, action))
-    return card, layout
-
-
-def _activity_item(kind: str, title: str, detail: str = "", meta: str = "") -> QListWidgetItem:
-    """Build a scan-friendly two-line list row while retaining normal list semantics."""
-    kind_label = (kind or "item").replace("-", " ").upper()
-    raw_heading = (title or "Untitled").strip()
-    raw_secondary = "  ·  ".join(part for part in (meta.strip(), detail.strip()) if part)
-    heading = raw_heading if len(raw_heading) <= 108 else raw_heading[:105].rstrip() + "..."
-    secondary = raw_secondary if len(raw_secondary) <= 168 else raw_secondary[:165].rstrip() + "..."
-    text = f"{kind_label}  {heading}"
-    if secondary:
-        text += f"\n{secondary}"
-    row = QListWidgetItem(text)
-    row.setToolTip("\n".join(part for part in (raw_heading, raw_secondary) if part))
-    row.setSizeHint(QSize(0, 54 if secondary else 34))
-    return row
-
-
-
-
-
-def _chart_tokens(page) -> dict:
-    """Palette for the profile hosting a hand-painted chart.
-
-    The dashboard belongs to the *active* profile, which is not always the
-    default one, and it has to paint with the accent the shell QSS around it is
-    already using — see ``theme.palette`` for why the accent default matters.
-    """
-    from litebrowser.ui import theme as _theme
-
-    base_dir = getattr(getattr(page, "shell", None), "profile_dir", None)
-    return _theme.palette(base_dir=base_dir) if base_dir else _theme.palette()
-
+from litebrowser.ui.shell._page_support import (
+    _activity_item,
+    _chart_tokens,
+    _dedupe_library_items,
+    _format_ts,
+    _panel,
+    _repolish,
+    _ui_versions,
+)
+from litebrowser.ui.shell.history_page import HistoryPage  # noqa: F401  facade re-export
 
 class _DomainWeekChart(QWidget):
     """Top domains this week as horizontal theme bars — the wellbeing view.
@@ -3192,204 +3099,3 @@ class SettingsPage(QWidget):
         QMessageBox.information(self, "Settings", "UI preferences saved.")
 
 
-class HistoryPage(QWidget):
-    def __init__(self, shell):
-        super().__init__()
-        self.shell = shell
-        self.setObjectName("HistoryWorkspace")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 18)
-        layout.setSpacing(12)
-
-        hero = QFrame()
-        hero.setObjectName("HeroCard")
-        hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(16, 14, 16, 14)
-        hero_layout.setSpacing(8)
-        title_row = QHBoxLayout()
-        page = components.page_header("Activity History", "Every saved action, kept readable and close at hand")
-        title_row.addWidget(page, 1)
-        self.lbl_history_scope = components.badge("ALL ACTIVITY", "accent")
-        title_row.addWidget(self.lbl_history_scope, 0, Qt.AlignTop)
-        hero_layout.addLayout(title_row)
-
-        controls_row = QHBoxLayout()
-        controls_row.setSpacing(8)
-        self.cmb_kind = QComboBox()
-        self.cmb_kind.addItems(["all", "browser-visit", "bookmark", "note", "task", "calendar", "board", "download", "saved-page", "ai-question", "account"])
-        controls_row.addWidget(self.cmb_kind)
-        self.ed_search = QLineEdit()
-        self.ed_search.setPlaceholderText("Search URLs, notes, tasks, AI questions, downloads, boards...")
-        self.ed_search.setMinimumWidth(0)
-        self.cmb_kind.setMaximumWidth(150)
-        controls_row.addWidget(self.ed_search, 1)
-        self.btn_refresh = QPushButton("Refresh")
-        self.btn_export = QPushButton("Export backup")
-        self.btn_import = QPushButton("Import backup")
-        self.btn_clear_activity = QPushButton("Clear all")
-        self.btn_refresh.setObjectName("TopAccentButton")
-        controls_row.addWidget(self.btn_refresh)
-        hero_layout.addLayout(controls_row)
-        backup_row = QHBoxLayout()
-        backup_row.addWidget(self.btn_export)
-        backup_row.addWidget(self.btn_import)
-        backup_row.addStretch(1)
-        self.btn_clear_activity.setObjectName("DangerButton")
-        backup_row.addWidget(self.btn_clear_activity)
-        hero_layout.addLayout(backup_row)
-        layout.addWidget(hero)
-
-        self.page_store_notice = components.PageStoreNotice(
-            self.shell,
-            (),
-            paths=("activity_history.json",),
-        )
-        layout.addWidget(self.page_store_notice)
-
-        self.history_stats = {
-            "all": components.stat_tile("0", "activity records"),
-            "visits": components.stat_tile("0", "browser visits"),
-            "workspace": components.stat_tile("0", "workspace updates"),
-        }
-        layout.addWidget(components.stat_row(list(self.history_stats.values())))
-
-        self.lbl_summary = QLabel("")
-        self.lbl_summary.setObjectName("MutedLabel")
-        self.lbl_summary.setWordWrap(True)
-        activity_card, activity_layout = _panel(
-            "Your activity",
-            "A readable timeline of browser visits and workspace changes",
-        )
-        activity_layout.addWidget(self.lbl_summary)
-
-        self.chk_zip_include_browser_data = QCheckBox(
-            "Include browser state in backup (larger export)"
-        )
-        self.chk_zip_include_browser_data.setObjectName("MutedLabel")
-        layout.addWidget(self.chk_zip_include_browser_data)
-
-        self.list_widget = QListWidget()
-        self.list_widget.setObjectName("CafeList")
-        self.list_widget.setSpacing(2)
-        activity_layout.addWidget(self.list_widget, 1)
-        layout.addWidget(activity_card, 1)
-
-        self.ed_search.returnPressed.connect(self.refresh)
-        self.cmb_kind.currentIndexChanged.connect(self.refresh)
-        self.btn_refresh.clicked.connect(self.refresh)
-        self.btn_export.clicked.connect(self.export_backup)
-        self.btn_import.clicked.connect(self.import_backup)
-        self.btn_clear_activity.clicked.connect(self.clear_activity)
-
-    def clear_activity(self):
-        self.page_store_notice.refresh()
-        if self.page_store_notice.has_unavailable():
-            QMessageBox.warning(
-                self,
-                "History",
-                "Activity history is unavailable. Mei preserved the original file; "
-                "restoring or clearing it now would risk data loss.",
-            )
-            return
-        if QMessageBox.question(
-            self,
-            "History",
-            "Delete ALL activity records? This cannot be undone.",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        ) != QMessageBox.Yes:
-            return
-        removed = history_service.clear_activity(self.shell.profile_dir)
-        self.refresh()
-        QMessageBox.information(self, "History", "Cleared %d activity records." % removed)
-
-    def refresh(self):
-        self.page_store_notice.refresh()
-        unavailable = self.page_store_notice.has_unavailable()
-        kind = self.cmb_kind.currentText()
-        query = self.ed_search.text().strip()
-        items = history_service.list_activity(self.shell.profile_dir, query=query, kind="" if kind == "all" else kind)
-        if unavailable:
-            items = []
-        private_access = security.is_unlocked(self.shell.profile_dir) or bool(getattr(self.shell, "_unlocked_spaces", set()))
-        if security.has_passcode(self.shell.profile_dir) and not private_access:
-            # Activity descriptions can include note titles and AI answers.
-            items = [item for item in items if item.get("kind") in ("page", "browser", "tab", "download")]
-            self.btn_export.setEnabled(False)
-            self.btn_import.setEnabled(False)
-        else:
-            self.btn_export.setEnabled(True)
-            self.btn_import.setEnabled(True)
-        self.list_widget.clear()
-        for item in items:
-            stamp = _format_ts(int(item.get("ts", 0) or 0))
-            row = _activity_item(item.get("kind", ""), item.get("title", ""), item.get("detail", ""), stamp)
-            row.setData(Qt.UserRole, item)
-            self.list_widget.addItem(row)
-        if self.list_widget.count() == 0:
-            self.list_widget.addItem(
-                "Activity history is unavailable; this is not an empty history."
-                if unavailable
-                else "No activity matched your search."
-            )
-        self.lbl_summary.setText(
-            "Activity history is unavailable; Mei preserved the original file."
-            if unavailable
-            else f"{len(items)} activity records · Backups include your profile and notes."
-        )
-        self.btn_clear_activity.setEnabled(not unavailable)
-        self.chk_zip_include_browser_data.setToolTip("Includes WebEngine cache and site storage. Larger and slower; restart after importing browser state.")
-
-    def export_backup(self):
-        if not self.shell.switch_workspace("library"):
-            return
-        default = os.path.join(self.shell.profile_dir, f"litebrowser-profile-backup-{time.strftime('%Y%m%d-%H%M')}.zip")
-        file_path, _ = QFileDialog.getSaveFileName(
-            self, "Export profile backup", default, "Zip bundle (*.zip);;JSON (*.json)"
-        )
-        if not file_path:
-            return
-        lower = file_path.lower()
-        if lower.endswith(".json"):
-            payload = history_service.export_profile_payload(self.shell.profile_dir, inline_vault_files=True)
-            storage_utils.write_json(file_path, payload)
-        else:
-            if not lower.endswith(".zip"):
-                file_path = file_path + ".zip"
-            inc_bd = self.chk_zip_include_browser_data.isChecked()
-            if inc_bd:
-                confirm = QMessageBox.question(
-                    self,
-                    "Export backup",
-                    "Including BrowserData can create a very large archive and take a long time. Continue?",
-                    QMessageBox.Yes | QMessageBox.No,
-                    QMessageBox.Yes,
-                )
-                if confirm != QMessageBox.Yes:
-                    return
-            if not history_service.export_profile_to_zip(
-                self.shell.profile_dir, file_path, include_browser_data=inc_bd
-            ):
-                QMessageBox.warning(self, "History", "Could not write the backup zip file.")
-                return
-        QMessageBox.information(self, "History", "Profile backup exported successfully.")
-
-    def import_backup(self):
-        if not self.shell.switch_workspace("library"):
-            return
-        if not self.shell.personal_page._flush_note_edits():
-            return
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, "Import profile backup", "", "Backup (*.zip *.json);;Zip (*.zip);;JSON (*.json)"
-        )
-        if not file_path:
-            return
-        if not history_service.import_profile_from_path(self.shell.profile_dir, file_path):
-            QMessageBox.warning(self, "History", "Backup file is not valid.")
-            return
-        self.shell.refresh_shell()
-        self.refresh()
-        msg = "Profile backup imported. Your data has been restored into this profile."
-        if file_path.lower().endswith(".zip"):
-            msg += "\n\nIf this backup included BrowserData, close and restart Mei so WebEngine loads the restored profile cleanly."
-        QMessageBox.information(self, "History", msg)

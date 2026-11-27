@@ -13,6 +13,7 @@ from typing import Any
 
 from PyQt5.QtCore import Qt, QTimer, QUrl
 from PyQt5.QtNetwork import QNetworkProxy
+from litebrowser.core.log import get_logger
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtWidgets import (
     QApplication,
@@ -91,8 +92,8 @@ def _test_proxy_connection(host: str, port: int, kind: str, timeout: float = 6.0
         if sock is not None:
             try:
                 sock.close()
-            except OSError:
-                pass
+            except OSError as exc:
+                get_logger("vpn_hub").debug("could not close the probe socket: %s", exc)
 
 
 # Curated quick presets (no keys; user still picks from list). Tor ports are common defaults.

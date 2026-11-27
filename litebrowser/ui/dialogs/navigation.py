@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
 )
 
 from litebrowser.core import prefs
+from litebrowser.core.log import get_logger
 from litebrowser.ui.dialogs.common import (
     _stylesheet,
     dialog_footer,
@@ -475,8 +476,8 @@ def show_downloads_dialog(parent):
             else:
                 try:
                     os.startfile(download_mgr.get_download_dir(base_dir))
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001  shell open is platform-dependent
+                    get_logger("navigation").warning("could not open the downloads folder: %s", exc)
 
     def remove_item():
         row = list_widget.currentRow()

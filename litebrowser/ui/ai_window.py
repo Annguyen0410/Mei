@@ -4,6 +4,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from html import escape as _html_escape
 
+from litebrowser.core.log import get_logger
+
+_log = get_logger("ai_window")
+
 from PyQt5.QtCore import QBuffer, QIODevice, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
@@ -1292,10 +1296,10 @@ class AIWindow(QMainWindow):
         self.btn_reindex.setEnabled(True)
         try:
             self._auto_save_set()
-        except OSError:
+        except OSError as exc:
             # Locking must not fail because the disk is full. Visible private
             # data is cleared below even when the auto-save could not run.
-            pass
+            _log.warning("could not auto-save the AI tab set while locking: %s", exc)
         self._clear_thread()
 
     def _clear_thread(self):
@@ -1442,8 +1446,8 @@ class AIWindow(QMainWindow):
     def closeEvent(self, event):
         try:
             self._auto_save_set()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  close must not be blocked by a save error
+            _log.warning("could not auto-save the AI tab set on close: %s", exc)
         # Deliberately do NOT shut down the executor: the AI window is embedded
         # in the shell and may be reused after close; a shut-down executor
         # would make every later submit raise RuntimeError (v6.4 bug). The

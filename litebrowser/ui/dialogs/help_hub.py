@@ -10,6 +10,10 @@ F1 opens it; every shell also lists it in its menus.
 """
 from typing import NamedTuple
 
+from litebrowser.core.log import get_logger
+
+_log = get_logger("help_hub")
+
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QDialog,
@@ -134,10 +138,10 @@ def run_or_copy_command(parent, command: str, flash=None) -> str:
         try:
             handler(command)
             return "ran"
-        except Exception:
+        except Exception as exc:  # noqa: BLE001  a refused command falls back to copy
             # A dispatcher that refuses this command (needs an argument, gate
             # locked) is not a reason to lose it — fall through to the copy path.
-            pass
+            _log.debug("command dispatcher refused %r (%s); copying instead", command, type(exc).__name__)
     from PyQt5.QtWidgets import QApplication
 
     QApplication.clipboard().setText(command)

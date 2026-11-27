@@ -9,7 +9,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
-| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8` + core/service batch (data + browser + core families) | AST 166 → 94 handlers; 10 new caplog tests; full suite green | UI/main-window family remains |
+| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8`, `a968eb3` + small-UI batch | AST 166 → 71 handlers (64 real + 7 justified); 11 new caplog tests; full suite green | window/personal/app_shell/pages remain |
 | R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
@@ -123,6 +123,22 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 2 — R3 small-UI family (COMPLETE; four large UI files remain)
+
+- Scope: qt_compat (2 of 4 resolved; 2 import-time shim guards `# justified`), main.py (1),
+  ai_window (2), board_canvas (1), components (2), vault_ui (1), help_hub (1), navigation (1),
+  profiles_privacy (2), sessions (2), shell_palette (1), vpn_hub (1), window_mixins (2),
+  window_tools (4). Warnings now cover: AI tab-set auto-save failures (relock + close), unreadable
+  note into the vault editor, downloads-folder open failure, extension-config read failure,
+  split/panel page-policy attachment failure, background-relay task failure (previously the
+  `_exec` relay swallowed every token-refresh/device-code task), download finalization wiring.
+- New test: `tests/test_error_surfacing_browser.py::test_background_relay_failure_is_logged_not_swallowed`.
+- Targeted: error-surfacing + qt_facade + enum_compat + ai/dialog shell suites → **67 passed,
+  99 subtests passed**. Full suite → **3414 passed, 56 skipped, 1531 subtests passed, 1 warning;
+  160.42 s**. Full ruff → **PASS**.
+- AST recount: **71 pass-only handlers in 7 files** — 64 in the four large UI files (window 35,
+  personal_window 15, app_shell 8, pages 6) plus the 7 documented `# justified` sites.
 
 ## Phase 2 — R3 core/service family (COMPLETE; UI sweep remains)
 

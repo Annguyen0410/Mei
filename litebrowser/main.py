@@ -152,10 +152,12 @@ def _write_update_health_marker():
         from litebrowser.core.storage_utils import write_text_atomic
 
         write_text_atomic(path, token)
-    except OSError:
+    except OSError as exc:
         # A health marker is useful, never required for the app to run. The
         # updater's timeout will roll back if it cannot read one.
-        pass
+        from litebrowser.core.log import get_logger as _get_logger
+
+        _get_logger("main").warning("could not write the update health marker: %s", exc)
 
 
 def _register_bundled_personal_sites(profile_dir, app_dir):

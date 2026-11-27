@@ -2,6 +2,7 @@
 import os
 import shutil
 
+from litebrowser.core.log import get_logger
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QDialog,
@@ -123,8 +124,8 @@ def show_vault_dialog(parent, base_vault, dialog_stylesheet):
                 try:
                     with open(full, "r", encoding="utf-8") as f:
                         te.setPlainText(f.read())
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001  the editor still opens, empty
+                    get_logger("vault_ui").warning("could not read note %s: %s", full, exc)
             v.addWidget(te)
             btn_save = primary_button("Save")
 

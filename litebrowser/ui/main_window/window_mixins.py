@@ -20,6 +20,9 @@ from PyQt5.QtWidgets import (
 
 from litebrowser.browser import browser_page
 from litebrowser.core import prefs
+from litebrowser.core.log import get_logger
+
+_log = get_logger("window_mixins")
 
 
 class DockingMixin:
@@ -97,8 +100,8 @@ class DockingMixin:
         self.split_view.setObjectName("WebPanelView")
         try:
             self.split_view.setPage(browser_page.BrowserPage(self.profile, self.split_view, self.base_dir, host=self))
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  the panel keeps its default page
+            _log.warning("could not attach the split-view page policy: %s", exc)
         self.split_view.setZoomFactor(0.95)
         self.split_body_layout.addWidget(self.split_view)
         return self.split_view
@@ -206,8 +209,8 @@ class DockingMixin:
         self.panel_view.setObjectName("WebPanelView")
         try:
             self.panel_view.setPage(browser_page.BrowserPage(self.profile, self.panel_view, self.base_dir, host=self))
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  the panel keeps its default page
+            _log.warning("could not attach the panel-view page policy: %s", exc)
         self.panel_view.setZoomFactor(0.9)
         self.panel_body_layout.addWidget(self.panel_view)
         return self.panel_view

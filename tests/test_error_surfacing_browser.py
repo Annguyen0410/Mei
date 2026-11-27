@@ -12,6 +12,7 @@ import pytest
 
 import litebrowser  # noqa: F401  activates the Qt compatibility shim
 from litebrowser.browser import adblock, browser_page
+from litebrowser.ui.main_window import window_tools
 
 
 class _Script:
@@ -95,3 +96,12 @@ def test_privacy_pref_reload_failure_is_logged_and_keeps_settings(caplog):
         adblock.TrackingBlocker._reload_privacy_prefs(blocker)
     assert "could not reload privacy prefs" in caplog.text
     assert blocker.strip_client_hints is True, "a failed reload must not reset loaded settings"
+
+
+def test_background_relay_failure_is_logged_not_swallowed(caplog):
+    relay = window_tools._WorkerRelay()
+    with _capture(caplog, window_tools._log):
+        relay._exec(lambda: 1 / 0)
+    assert "background task on the GUI thread failed" in caplog.text
+    assert "ZeroDivisionError" in caplog.text, "the failure type is named even when the message is arbitrary"
+    relay.deleteLater()

@@ -24,7 +24,8 @@ try:
     import PyQt6.QtWidgets
     PYQT6 = True
 except ImportError:
-    pass
+    # PyQt5-only environment: the legacy path below is what runs.
+    PYQT6 = False
 
 if PYQT6:
     # ------------------------------------------------------------------
@@ -233,8 +234,11 @@ if PYQT6:
                     try:
                         setattr(Qt, _member.name, _member)
                     except (AttributeError, TypeError):
-                        pass
+                        # A read-only enum member is already exposed correctly.
+                        continue
     except Exception:
+        # justified: this runs at import time before logging is configured; a
+        # partial enum shim must never abort interpreter startup.
         pass
 
     # ApplicationAttribute – may not exist in all Qt6 builds
@@ -445,6 +449,8 @@ if PYQT6:
                 self.setDownloadFileName(os.path.basename(path))
             QWebEngineDownloadRequest.setPath = _set_download_path
     except ImportError:
+        # justified: the binding may not expose QWebEngineDownloadRequest at
+        # all; the download paths then use the Qt6-native accessors directly.
         pass
 
     # ------------------------------------------------------------------

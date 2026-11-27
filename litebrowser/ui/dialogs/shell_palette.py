@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, Q
 
 from litebrowser.core import app_paths, prefs
 from litebrowser.core.commands import COMMANDS
+from litebrowser.core.log import get_logger
 
 _WORKSPACES = (
     ("home", "Home", "🏠"),
@@ -180,8 +181,8 @@ def content_entries(base_dir: str, query: str, limit: int = 8) -> list[dict]:
             }
             for note in personal_service.list_notes(base_dir, q)
         )
-    except Exception:  # noqa: BLE001  a broken vault must not break the omnibar
-        pass
+    except Exception as exc:  # noqa: BLE001  a broken vault must not break the omnibar
+        get_logger("shell_palette").warning("note search failed; palette keeps other results: %s", exc)
     research_hits = []
     try:
         needle = q.lower()

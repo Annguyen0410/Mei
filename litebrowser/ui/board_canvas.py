@@ -3,7 +3,10 @@ import copy
 import math
 import uuid
 
+from litebrowser.core.log import get_logger
 from litebrowser.qt import QtCore, QtGui, QtWidgets
+
+_log = get_logger("board_canvas")
 
 Qt = QtCore.Qt
 
@@ -386,6 +389,7 @@ class BoardView(QtWidgets.QGraphicsView):
             try:
                 self._link_start.setPen(self._link_start._orig_pen)
                 del self._link_start._orig_pen
-            except RuntimeError:
-                pass
+            except RuntimeError as exc:
+                # The C++ item is already gone; there is no pen left to restore.
+                _log.debug("link-start item already destroyed: %s", exc)
         self._link_start = None

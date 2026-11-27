@@ -8,6 +8,7 @@ import time
 from PyQt5.QtCore import Qt, QUrl
 from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtNetwork import QNetworkProxy
+from litebrowser.core.log import get_logger
 from PyQt5.QtWidgets import (
     QComboBox,
     QDialog,
@@ -415,8 +416,8 @@ def show_extensions_dialog(parent):
         try:
             with open(ext_conf_file, "r", encoding="utf-8") as f:
                 ext_config = json.load(f)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  unreadable config falls back to defaults
+            get_logger("sessions_dialog").warning("could not read the extension config: %s", exc)
     for file_name in os.listdir(ext_path) if os.path.exists(ext_path) else []:
         if file_name.endswith(".js"):
             item = QListWidgetItem(file_name)
@@ -438,8 +439,8 @@ def show_extensions_dialog(parent):
                 try:
                     if browser.url().toString().startswith("http"):
                         browser.reload()
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001  one dead tab must not abort the rest
+                    get_logger("sessions_dialog").debug("could not reload a tab after extension change: %s", exc)
         QMessageBox.information(dialog, "Saved", "Your extensions were saved and will apply to reloaded pages.")
         dialog.accept()
 

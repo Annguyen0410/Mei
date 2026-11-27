@@ -16,6 +16,10 @@ from PyQt5.QtWidgets import (
     QToolButton,
 )
 
+from litebrowser.core.log import get_logger
+
+_log = get_logger("window_tools")
+
 
 
 class _FindBar(QFrame):
@@ -75,8 +79,10 @@ class _WorkerRelay(QObject):
     def _exec(self, fn):
         try:
             fn()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  the relay must keep serving later calls
+            # A swallowed failure here silently drops a whole background task
+            # (token refresh, device-code poll) with no trace anywhere.
+            _log.warning("background task on the GUI thread failed (%s): %s", type(exc).__name__, exc)
 
 
 class WindowToolsMixin:
@@ -98,8 +104,8 @@ class WindowToolsMixin:
         try:
             if browser is not None:
                 browser.setProperty("audible", bool(audible))
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  the row chip still follows the signal
+            _log.debug("could not stamp the audible flag on the tab: %s", exc)
         has_audio = audible or self._first_audible_browser() is not None
         self.btn_media_play.setVisible(has_audio)
         self.btn_media_mute.setVisible(has_audio)
@@ -296,8 +302,8 @@ class WindowToolsMixin:
                         download.isFinishedChanged.connect(
                             lambda done, key=tracking_key, item=download, keep=persisted: self._finalize_download(key, item, persisted=keep) if done else None
                         )
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001  one bad signal must not kill the rest
+                    _log.warning("could not wire download finalization signals: %s", exc)
             else:
                 download.cancel()
         else:
@@ -352,8 +358,8 @@ class WindowToolsMixin:
                 self._flash_status("⚠ Download interrupted")
             elif status == "cancelled":
                 self._flash_status("Download cancelled")
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001  the counter release in finally still runs
+            _log.warning("could not surface the download finalization UI: %s", exc)
         finally:
             self._active_download_count = max(
                 0, int(getattr(self, "_active_download_count", 0) or 0) - 1

@@ -15,6 +15,9 @@ Two generations of helpers live here on purpose:
 """
 from PyQt5.QtCore import Qt, QSize
 from PyQt5.QtGui import QColor, QFont
+from litebrowser.core.log import get_logger
+
+_log = get_logger("components")
 from PyQt5.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -42,8 +45,9 @@ def _font(size: int, weight: int, family: str | None = None, tracking: float | N
         except (AttributeError, TypeError):
             try:
                 font.setLetterSpacing(QFont.AbsoluteSpacing, tracking)
-            except (AttributeError, TypeError):
-                pass
+            except (AttributeError, TypeError) as exc:
+                # Neither enum spelling exists on this binding; tracking is dropped.
+                _log.debug("letter-spacing enums unavailable; using default tracking: %s", exc)
     return font
 
 
@@ -349,8 +353,8 @@ def hint_list_item(text: str, glyph: str = "✦") -> object:
         font = item.font()
         font.setItalic(True)
         item.setFont(font)
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001  styling a hint row is cosmetic
+        _log.debug("could not style the hint list item: %s", exc)
     return item
 
 

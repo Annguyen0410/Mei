@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
 )
 
 from litebrowser.core import prefs
+from litebrowser.core.log import get_logger
 from litebrowser.ui.dialogs.common import (
     _stylesheet,
     dialog_footer,
@@ -257,8 +258,8 @@ def show_privacy_dialog(parent):
             try:
                 from litebrowser.browser import adblock
                 adblock.fetch_and_update_subscriptions(base_dir)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001  saving prefs must not fail on a fetch
+                get_logger("privacy_dialog").warning("could not refresh filter subscriptions: %s", exc)
             if hasattr(parent.interceptor, "reload_filter_file"):
                 parent.interceptor.reload_filter_file()
         if hasattr(parent, "act_block_3p_cookies"):
@@ -269,8 +270,8 @@ def show_privacy_dialog(parent):
             try:
                 if browser.url().toString().startswith("http"):
                     browser.reload()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001  one dead tab must not abort the rest
+                get_logger("privacy_dialog").debug("could not reload a tab after policy change: %s", exc)
         QMessageBox.information(dialog, "Saved", "Security preferences applied.")
         dialog.accept()
     btn.clicked.connect(save_privacy)

@@ -219,8 +219,8 @@ def _write_bytes_atomic(path: str, data: bytes) -> None:
     except Exception:
         try:
             os.unlink(temporary)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.debug("could not remove temporary file %s: %s", temporary, cleanup_exc)
         raise
 
 
@@ -298,8 +298,8 @@ def quarantine_file(
         try:
             os.chmod(artifact, 0o600)
             os.chmod(metadata_path, 0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("could not restrict quarantine artifact permissions: %s", exc)
     except Exception:
         # The copy is the safety property; a missing sidecar must not delete it.
         _log.warning("quarantine copy written but metadata failed: %s", metadata_path)

@@ -173,8 +173,8 @@ def _private_temp_root() -> str:
     if os.name != "nt":
         try:
             os.chmod(root, 0o700)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("could not restrict encrypted-backup temp root permissions: %s", exc)
     return root
 
 
@@ -268,8 +268,8 @@ def _operation_dir(kind: str) -> tuple[str, dict]:
     if os.name != "nt":
         try:
             os.chmod(path, 0o700)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("could not restrict encrypted-backup operation permissions: %s", exc)
     owner = {
         "kind": "mei.temp_operation",
         "version": 1,
@@ -342,8 +342,8 @@ def _release_operation(path: str) -> None:
 def _release_plain_temp(path: str) -> None:
     try:
         os.unlink(path)
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.warning("could not remove plaintext temporary file %s: %s", path, exc)
     parent = os.path.dirname(path)
     if os.path.basename(parent).startswith(OPERATION_PREFIX):
         _release_operation(parent)
@@ -591,8 +591,8 @@ def _encrypt_archive(archive_path: str, output_path: str, password: str, *, crea
         except Exception:
             try:
                 os.unlink(temporary)
-            except OSError:
-                pass
+            except OSError as cleanup_exc:
+                _log.warning("could not remove encrypted archive temp %s: %s", temporary, cleanup_exc)
             raise
     finally:
         # Best effort: Python cannot guarantee zeroisation of immutable bytes.
@@ -618,8 +618,8 @@ def decrypt_to_temp(path: str, password: str) -> tuple[str, dict]:
     if os.name != "nt":
         try:
             os.chmod(plain_path, 0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("could not restrict plaintext temporary permissions: %s", exc)
     try:
         digest = hashlib.sha256()
         with open(path, "rb") as source, os.fdopen(fd, "wb") as target:
@@ -760,8 +760,8 @@ def create_encrypted_backup(
         if not checked.get("ok"):
             try:
                 os.replace(part_path, os.path.join(target_dir, "." + final_name + ".failed"))
-            except OSError:
-                pass
+            except OSError as preserve_exc:
+                _log.warning("could not preserve failed encrypted backup %s: %s", part_path, preserve_exc)
             return backup_service.BackupResult(
                 ok=False,
                 error="Encrypted backup verification failed; no completed backup was published.",

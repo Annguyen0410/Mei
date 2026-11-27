@@ -167,8 +167,9 @@ def redact_url(url: str) -> str:
     try:
         if parts.port:
             netloc = f"{netloc}:{parts.port}"
-    except ValueError:
-        pass
+    except ValueError as exc:
+        # The hostname/path remain useful even when a malformed port must be omitted.
+        _log.debug("ignored malformed URL port: %s", exc)
     query = urllib.parse.urlencode(
         [
             (
@@ -407,8 +408,9 @@ def download_update_package(
             return
         try:
             progress_callback(int(received), int(total))
-        except Exception:  # noqa: BLE001  progress must never fail a download
-            pass
+        except Exception as exc:  # noqa: BLE001  progress must never fail a download
+            # Callback text can contain arbitrary UI/provider data; log only its type.
+            _log.info("update progress callback failed (%s)", type(exc).__name__)
 
     if not download_url:
         raise ValueError("Missing download URL")
@@ -473,8 +475,8 @@ def download_update_package(
         # A partial file must never linger as if it were a usable update.
         try:
             os.remove(target_path)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.warning("could not remove partial update %s: %s", target_path, cleanup_exc)
         raise
 
 
@@ -490,8 +492,8 @@ def _accept_download(path: str, expected_sha256: str = "", expected_size: int = 
     except Exception:
         try:
             os.remove(path)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.warning("could not remove rejected update %s: %s", path, cleanup_exc)
         raise
     return path
 

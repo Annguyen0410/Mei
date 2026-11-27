@@ -90,6 +90,10 @@ unless the caller explicitly chose direct.
 
 ## Lifecycle notes
 
+- Failures in atomic-write cleanup, backup verification/artifact preservation, restore journal
+  updates and encrypted plaintext-temp cleanup are logged through `core/log.py`. A rollback or
+  quarantine write failure must never vanish into `except ...: pass`; recovery state and error
+  returns remain the source of truth, with the log providing the operational trail.
 - Timers are parented to the window; autosave reuses the close-event payload.
 - Incognito profiles are deleted with their tab; their interceptor is removed from the
   window list.

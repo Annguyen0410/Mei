@@ -180,8 +180,8 @@ def _write_bytes_atomic(path: str, data: bytes) -> None:
     except Exception:
         try:
             os.unlink(temporary)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.warning("could not remove restore temp %s: %s", temporary, cleanup_exc)
         raise
 
 
@@ -323,8 +323,8 @@ def _preview_plain(base_dir: str, backup_path: str, *, categories=None) -> dict:
                         warnings.append(
                             f"{path} uses schema {version}; this build supports {expected}"
                         )
-                except (TypeError, ValueError, OverflowError):
-                    pass
+                except (TypeError, ValueError, OverflowError) as exc:
+                    warnings.append(f"could not read the schema version in {path}: {exc}")
         totals[entry["action"]] += 1
         files.append(entry)
     return {
@@ -405,8 +405,8 @@ def _extract_selected(backup_path: str, staging: str, files: list[dict]) -> dict
                 os.fsync(handle.fileno())
             try:
                 os.chmod(target, 0o600)
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.warning("could not restrict staged file permissions for %s: %s", arcname, exc)
             expected = str(row.get("sha256") or "")
             if expected and _sha256_file(target) != expected:
                 raise RestoreError(f"Backup content changed or is corrupt: {arcname}")
@@ -705,8 +705,10 @@ def _rollback_entries(
                 entry["status"] = "RECOVERY_REQUIRED"
                 try:
                     _persist_rollback_state(base_dir, journal, journal_file)
-                except Exception:
-                    pass
+                except (OSError, TypeError, ValueError) as persist_exc:
+                    problem = f"{name}: could not persist rollback journal: {persist_exc}"
+                    errors.append(problem)
+                    _log.warning("%s", problem)
     return errors
 
 
@@ -801,8 +803,8 @@ def recover_interrupted(base_dir: str, *, now: int | None = None) -> dict:
             journal["state"] = "RECOVERY_REQUIRED"
             journal["error"] = str(exc)[:2000]
             _journal(base_dir, journal)
-        except Exception:
-            pass
+        except (OSError, TypeError, ValueError) as journal_exc:
+            _log.warning("could not persist restore recovery state: %s", journal_exc)
         return {
             "status": "recovery_required",
             "journal_path": journal_file,
@@ -903,8 +905,8 @@ def _restore_plain(
             os.makedirs(rollback_root, mode=0o700, exist_ok=True)
             try:
                 os.chmod(staging, 0o700)
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.warning("could not restrict restore staging permissions: %s", exc)
             extracted = _extract_selected(backup_path, staged_root, rows)
             entries: list[dict] = []
             for row in rows:
@@ -1020,8 +1022,8 @@ def _restore_plain(
                 journal["rollback"] = f"failed: {rollback_error[:1000]}"
                 if journal_file:
                     _journal(base_dir, journal)
-            except Exception:
-                pass
+            except (OSError, TypeError, ValueError) as journal_exc:
+                _log.warning("could not persist failed restore state: %s", journal_exc)
         _log.warning("restore %s failed: %s", operation_id, exc)
         return RestoreResult(
             ok=False,

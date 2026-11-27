@@ -7,8 +7,8 @@
    nonce/Origin-validated native channel; userscripts stay in the page world by design
    (documented, no secrets).
 2. **F-32 silent exception suppression.** Many UI/service paths use `except Exception: pass`.
-   Each one hides a real failure mode. Replace with logged, typed handling; start with
-   download/session/cookie paths.
+   The 27 storage/backup/restore/encrypted-backup/migration/integrity/update sites are now
+   logged or explicit; continue with browser/session/cookie and remaining UI paths.
 3. **Proxy/leak verification (Issue 18).** Leak test compares visible vs direct IP only.
    Add DNS and WebRTC checks or restate the guarantee in the UI.
 

@@ -88,8 +88,8 @@ def _preserve_corrupt_copy(path: str) -> str:
     except Exception:
         try:
             os.unlink(temporary)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.debug("could not remove temporary file %s: %s", temporary, cleanup_exc)
         raise
     try:
         check = hashlib.sha256()
@@ -217,8 +217,8 @@ def write_text_atomic(path: str, text: str) -> None:
     except Exception:
         try:
             os.unlink(tmp_path)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.debug("could not remove temporary file %s: %s", tmp_path, cleanup_exc)
         raise
 
 
@@ -297,6 +297,6 @@ def _write_json_unlocked(
     except Exception:
         try:
             os.unlink(tmp_path)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.debug("could not remove temporary file %s: %s", tmp_path, cleanup_exc)
         raise

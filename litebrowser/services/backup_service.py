@@ -341,8 +341,8 @@ def _collect(base_dir: str) -> tuple[list[_Item], dict, list[str]]:
                 parsed = json.loads(data.decode("utf-8"))
                 if isinstance(parsed, dict) and isinstance(parsed.get(descriptor.version_key), int):
                     schemas[descriptor.name] = int(parsed[descriptor.version_key])
-            except (ValueError, UnicodeError):
-                pass
+            except (ValueError, UnicodeError) as exc:
+                _log.debug("schema metadata unavailable for %s: %s", descriptor.name, exc)
         notes = _note_items(base_dir, excluded)
         items.extend(notes)
         total += sum(len(item.data) for item in notes)
@@ -571,8 +571,8 @@ def _create_backup_locked(
             failed_path = os.path.join(target_dir, "." + filename + ".failed")
             try:
                 os.replace(part_path, failed_path)
-            except OSError:
-                pass
+            except OSError as preserve_exc:
+                _log.warning("could not preserve failed backup %s: %s", failed_path, preserve_exc)
             return BackupResult(
                 ok=False,
                 error="Backup verification failed; no completed backup was published.",
@@ -583,8 +583,8 @@ def _create_backup_locked(
         try:
             if os.path.exists(part_path):
                 os.unlink(part_path)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.warning("could not remove partial backup %s: %s", part_path, cleanup_exc)
         return BackupResult(ok=False, error=f"Backup failed: {exc}")
     _log.info("backup %s created (%d files)", filename, len(items))
     return BackupResult(ok=True, path=final_path, manifest=manifest, verification=verification)

@@ -18,7 +18,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | F-22 | Third-party cookie policy installed on the main profile only | Medium | Confirmed | Fixed and verified |
 | F-26 | EasyList `@@` exception rules silently ignored (over-blocking) | Medium | Confirmed | Fixed (partial: cosmetic/options still unsupported) |
 | F-27 | Download pause counter incremented but never decremented | Medium | Confirmed | Fixed and verified |
-| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | Open (debt; download path hardened) |
+| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | Open (debt; download + 27 data-integrity/update handlers hardened) |
 | F-23 | Download record lacked MIME, sizes, timestamps | Low | Confirmed | Fixed and verified |
 | F-25 | "Strict Referer" privacy toggle was a no-op | Low | Confirmed | Fixed (control removed) |
 | F-28 | Challenge whitelist included all of `cloudflare.com` | Low | Confirmed | Fixed and verified |
@@ -145,8 +145,8 @@ False positive · Needs investigation · Open (accepted, documented).
 
 - **F-24** main-world script execution — architectural; requires an isolated-world design
   that keeps userscripts working.
-- **F-32** silent exception suppression — many UI paths swallow errors; the download path was
-  hardened, the rest is debt.
+- **F-32** silent exception suppression — storage, backup, restore, encrypted-backup, migration
+  journal, integrity and update handlers now log failures; browser and remaining UI paths are debt.
 - **F-31** favicon cache growth — no eviction.
 - Issues 02, 06, 15 need runtime reproduction with disposable profiles.
 

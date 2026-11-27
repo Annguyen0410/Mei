@@ -160,8 +160,8 @@ def create_snapshot(base_dir: str, store_path: str, store_name: str, source_vers
     except Exception:
         try:
             os.unlink(temporary)
-        except OSError:
-            pass
+        except OSError as cleanup_exc:
+            _log.warning("could not remove migration snapshot temp %s: %s", temporary, cleanup_exc)
         raise
     return os.path.relpath(target, base_dir), digest
 

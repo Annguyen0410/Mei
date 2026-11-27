@@ -5,14 +5,18 @@ or network resource is touched.
 """
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
 import unittest
 import zipfile
+from contextlib import contextmanager
 from unittest import mock
 
-from litebrowser.core import migration_journal, prefs, storage_health
+import pytest
+
+from litebrowser.core import migration_journal, prefs, storage_health, storage_utils
 from litebrowser.core import storage_catalog
 from litebrowser.core.storage_utils import damaged_paths, read_json, write_json
 from litebrowser.core.store import StoreReadError, StoreSpec, StoreWriteError, read_store, write_store
@@ -20,12 +24,14 @@ from litebrowser.services import (
     backup_scheduler,
     backup_service,
     conflict_service,
+    encrypted_backup_service,
     integrity_service,
     life_service,
     personal_service,
     record_restore_service,
     recovery_service,
     restore_service,
+    update_service,
 )
 
 
@@ -616,6 +622,63 @@ class TestRecoveryService(_Base):
             json.load(open(recovery_service.report_path(self.base), encoding="utf-8"))["kind"],
             "mei.startup_recovery",
         )
+
+
+class TestFailureLogging:
+    def _capture(self, caplog, logger):
+        # Application loggers do not propagate to root by design; attach
+        # caplog's own handler to the one logger under test.
+        @contextmanager
+        def captured():
+            logger.addHandler(caplog.handler)
+            try:
+                with caplog.at_level(logging.DEBUG, logger=logger.name):
+                    yield
+            finally:
+                logger.removeHandler(caplog.handler)
+        return captured()
+
+    def test_atomic_write_cleanup_failure_is_logged(self, caplog, tmp_path):
+        target = str(tmp_path / "atomic.txt")
+        with self._capture(caplog, storage_utils._log), mock.patch.object(
+            storage_utils, "_atomic_replace", side_effect=OSError("replace failed")
+        ), mock.patch.object(storage_utils.os, "unlink", side_effect=PermissionError("locked")):
+            with pytest.raises(OSError):
+                storage_utils.write_text_atomic(target, "new value")
+        assert "could not remove temporary file" in caplog.text
+
+    def test_failed_backup_artifact_preservation_failure_is_logged(self, caplog, tmp_path):
+        base = prefs.ensure_profile_layout(str(tmp_path / "profile"))
+        failed_verification = {"ok": False, "status": "corrupt", "errors": ["bad"]}
+        with self._capture(caplog, backup_service._log), mock.patch.object(
+            backup_service, "verify_backup", return_value=failed_verification
+        ), mock.patch.object(backup_service.os, "replace", side_effect=PermissionError("locked")):
+            result = backup_service.create_backup(base, destination=str(tmp_path / "backups"))
+        assert not result.ok
+        assert "could not preserve failed backup" in caplog.text
+
+    def test_encrypted_backup_temp_cleanup_failure_is_logged(self, caplog, tmp_path):
+        path = str(tmp_path / "decrypted.zip.test")
+        with self._capture(caplog, encrypted_backup_service._log), mock.patch.object(
+            encrypted_backup_service.os, "unlink", side_effect=PermissionError("locked")
+        ):
+            encrypted_backup_service._release_plain_temp(path)
+        assert "could not remove plaintext temporary file" in caplog.text
+
+    def test_update_progress_callback_failure_is_logged(self, caplog, tmp_path):
+        source = str(tmp_path / "Mei.exe")
+        with open(source, "wb") as handle:
+            handle.write(b"MZ" + b"\0" * 1_000_000)
+
+        def broken_progress(_received, _total):
+            raise RuntimeError("secret-detail-9182")
+
+        with self._capture(caplog, update_service._log), mock.patch.object(
+            update_service.tempfile, "gettempdir", return_value=str(tmp_path)
+        ):
+            update_service.download_update_package(source, "9.9.9.9", progress_callback=broken_progress)
+        assert "update progress callback failed" in caplog.text
+        assert "secret-detail-9182" not in caplog.text, "arbitrary callback details are not logged"
 
 
 if __name__ == "__main__":

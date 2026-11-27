@@ -152,14 +152,14 @@ def _valid_timestamp(value) -> bool:
             float(text)
             return True
         except (TypeError, ValueError, OverflowError):
-            pass
-        try:
-            from datetime import datetime
+            # Non-numeric text may still be a valid ISO-8601 timestamp.
+            try:
+                from datetime import datetime
 
-            datetime.fromisoformat(text.replace("Z", "+00:00"))
-            return True
-        except (ValueError, OSError, OverflowError):
-            return False
+                datetime.fromisoformat(text.replace("Z", "+00:00"))
+                return True
+            except (ValueError, OSError, OverflowError):
+                return False
     return False
 
 

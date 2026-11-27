@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | IN_PROGRESS | `main` / pages + app_shell extraction commits | pages DONE (5 modules + facade); app_shell DONE (7 mixins, 2178 → 1039) | personal_window, window extractions remain |
+| R4 | IN_PROGRESS | `main` / pages + app_shell + personal_widgets extraction commits | pages DONE (5 modules + facade); app_shell DONE (7 mixins); personal widgets DONE | PersonalWindow clusters, window extractions remain |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
@@ -178,7 +178,17 @@ subtests passed, 1 warning; 194.66 s**), ruff **PASS**, `git diff --check` **PAS
    - Rules carried forward: mixins import Qt via `litebrowser.qt`; logger name stays
      `"app_shell"` in every mixin so log records are unchanged; `isinstance(window, AppShell)`
      → `isinstance(window, type(self))` (same class object).
-2. `ui/personal_window.py` (5397, 14 widget classes) → `ui/personal/` or sibling modules.
+2. `ui/personal_window.py` — characterization DONE (`f1fd9e8`:
+   `tests/test_personalwindow_characterization.py` pins 15 class identities through the
+   module, 13 public method signatures, and state/refresh/persist behaviour; the Sites-tab
+   WebEngine view is faked via `PersonalWindow._build_site_view` exactly like
+   `test_boards_page_ui`). Extraction #1 DONE (`37dffdc`): 14 helper widget classes + 3
+   private helpers + `WIKILINK_RE`/`NOTE_ROW_ROLE`/`BOARD_ROW_ROLE` →
+   `ui/personal_widgets.py` (741 lines); personal_window re-exports the full old surface
+   (5400 → 4734). Remaining: PersonalWindow's 178 methods in clusters (notes, tasks,
+   boards, planner, flashcards/review, vault, calendar) — same protocol per cluster.
+   - Tooling note: verbatim slices must use `ast.node.end_lineno`, not max child lineno —
+     multi-line literals end past their last child.
 3. `ui/main_window/window.py` (4197) → mixin files `window_core`/`window_tabsets`/`window_ai`.
 
 ## Phase 3 — R4 decomposition started (§7.1 characterization first)

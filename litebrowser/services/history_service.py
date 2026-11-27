@@ -322,10 +322,14 @@ def _import_browser_data_from_zip(base_dir: str, zf: zipfile.ZipFile) -> bool:
                 # usable rather than stranded in a hidden recovery directory.
                 try:
                     os.replace(retired, bd_abs)
-                except OSError:
+                except OSError as rollback_exc:
                     # Preserve the retired tree for manual recovery if the
                     # rollback itself is blocked by another process.
-                    pass
+                    _log.warning(
+                        "browser-data import rollback failed; recovery copy kept at %s: %s",
+                        retired,
+                        rollback_exc,
+                    )
                 return False
             shutil.rmtree(retired, ignore_errors=True)
         else:
@@ -412,8 +416,8 @@ def _clear_notes_directory(notes_dir: str) -> None:
                 os.remove(path)
             else:
                 shutil.rmtree(path, ignore_errors=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("could not clear %s during cleanup: %s", path, exc)
 
 
 #: Preference keys that are credentials, not configuration. A backup is a file

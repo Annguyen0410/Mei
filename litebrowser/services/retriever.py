@@ -89,10 +89,12 @@ def search(base_dir: str, query: str, top_k: int = 8, force_rebuild: bool = Fals
             score += 2.5
         if doc.source == "history":
             try:
-                age_days = max(0.0, (now - int(doc.meta.get("ts", 0))) / 86400)
-                score += 0.35 / (1.0 + age_days / 30.0)
+                timestamp = int(doc.meta.get("ts", 0))
             except (TypeError, ValueError):
-                pass
+                timestamp = 0
+            if timestamp:
+                age_days = max(0.0, (now - timestamp) / 86400)
+                score += 0.35 / (1.0 + age_days / 30.0)
         ranked.append((score * _SOURCE_BOOST.get(doc.source, 1.0), doc))
     ranked.sort(key=lambda item: (-item[0], item[1].title.casefold(), item[1].url))
     return [(round(score, 3), doc) for score, doc in ranked[:max(1, min(int(top_k or 8), 50))]]

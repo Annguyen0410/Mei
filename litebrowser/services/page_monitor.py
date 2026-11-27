@@ -319,7 +319,9 @@ def _fetch_page(
                     if int(declared) > max_bytes:
                         raise MonitorFetchError("The page is too large to watch safely.")
                 except (TypeError, ValueError):
-                    pass
+                    # A malformed Content-Length is not authoritative; the body
+                    # read below stays bounded by max_bytes either way.
+                    declared = None
             body = response.read(max_bytes + 1)
     except MonitorFetchError:
         raise

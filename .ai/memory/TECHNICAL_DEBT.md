@@ -7,9 +7,9 @@
    nonce/Origin-validated native channel; userscripts stay in the page world by design
    (documented, no secrets).
 2. **F-32 silent exception suppression.** Many UI/service paths use `except Exception: pass`.
-   The 27 storage/backup/restore/encrypted-backup/migration/integrity/update sites and the 31
-   browser (tab/page/adblock) sites are now logged or explicit; continue with main-window,
-   shell and personal-hub UI paths.
+   Data-integrity/update (27), browser (31) and core/service (14) sites are now logged or
+   explicit; 5 logging-infrastructure/benign sites are documented `# justified`. Continue with
+   main-window, shell and personal-hub UI paths.
 3. **Proxy/leak verification (Issue 18).** Leak test compares visible vs direct IP only.
    Add DNS and WebRTC checks or restate the guarantee in the UI.
 

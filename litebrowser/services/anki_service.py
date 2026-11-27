@@ -33,7 +33,10 @@ import tempfile
 import time
 import zipfile
 
+from litebrowser.core.log import get_logger
 from litebrowser.services import flashcard_service, history_service
+
+_log = get_logger("anki")
 
 # Anki's field separator inside notes.flds.
 FIELD_SEPARATOR = "\x1f"
@@ -209,8 +212,8 @@ def _load_decompressor():
     """``(name, callable)`` for a zstd decoder, or ``(None, None)`` when there is none."""
     try:
         import zstandard  # type: ignore[import-not-found]
-    except ImportError:
-        pass
+    except ImportError as exc:
+        _log.debug("zstandard is not installed: %s", exc)
     else:
         def via_zstandard(data: bytes) -> bytes:
             with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(data)) as reader:
@@ -220,8 +223,8 @@ def _load_decompressor():
 
     try:
         import pyzstd  # type: ignore[import-not-found]
-    except ImportError:
-        pass
+    except ImportError as exc:
+        _log.debug("pyzstd is not installed: %s", exc)
     else:
         return "pyzstd", pyzstd.decompress
 

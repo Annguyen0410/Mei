@@ -108,8 +108,10 @@ def _index_signature(base_dir: str) -> str:
             try:
                 stat = os.stat(path)
                 rows.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
-            except OSError:
-                pass
+            except OSError as exc:
+                # The file may vanish between listdir and stat; its absence
+                # changes the signature, which is the conservative direction.
+                _log.debug("index signature skipped %s: %s", name, exc)
     signature = hashlib.blake2s("\0".join(rows).encode("utf-8", "surrogatepass"), digest_size=16).hexdigest()
     _index_signature_cache[base_dir] = (_index_signature_epoch, now, signature)
     return signature

@@ -140,8 +140,9 @@ def _migrate_legacy_data_folder(base: str, new_root: str) -> None:
         parent = os.path.dirname(new_root)
         os.makedirs(parent, exist_ok=True)
         shutil.move(legacy, new_root)
-    except OSError:
-        pass
+    except OSError as exc:
+        # The legacy folder stays where it is; nothing is deleted or rewritten.
+        get_logger("app_paths").warning("could not migrate the legacy data folder: %s", exc)
 
 
 def profiles_root(app_dir: str | None = None) -> str:
@@ -488,5 +489,5 @@ def ensure_linklumina_user_layout(app_dir: str | None = None) -> None:
                 "so the vault is not “lost” inside the app.\n\n"
                 "Export JSON/XLSX backups from LinkLumina into this folder to keep a copy outside the browser.\n"
             )
-    except OSError:
-        pass
+    except OSError as exc:
+        get_logger("app_paths").warning("could not write the LinkLumina README: %s", exc)

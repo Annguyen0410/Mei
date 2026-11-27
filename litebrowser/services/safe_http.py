@@ -34,6 +34,10 @@ import socket
 import ssl
 import urllib.parse
 
+from litebrowser.core.log import get_logger
+
+_log = get_logger("safe_http")
+
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_URL_CHARS = 4096
 MAX_REDIRECTS = 5
@@ -501,8 +505,8 @@ def fetch(
             if connection is not None:
                 try:
                     connection.close()
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001  teardown must not mask the real error
+                    _log.debug("could not close the pinned connection: %s", exc)
 
 
 def get(url: str, **kwargs) -> SafeResponse:

@@ -65,6 +65,8 @@ def _remember(value: str) -> None:
     try:
         _known_values.remove(text)
     except ValueError:
+        # justified: the value has not been seen before, so there is nothing to
+        # move to the end of the recency list.
         pass
     _known_values.append(text)
     del _known_values[:-_KNOWN_LIMIT]
@@ -219,8 +221,9 @@ def _write(base_dir: str, data: dict) -> None:
         write_json(path(base_dir), data)
         try:
             os.chmod(path(base_dir), 0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            # On POSIX this chmod is the only protection the file gets.
+            _log.warning("could not restrict the secret store permissions: %s", exc)
 
 
 def _record_error(base_dir: str, message: str) -> None:

@@ -36,6 +36,8 @@ def redact(text: str) -> str:
             if value:
                 cleaned = cleaned.replace(value, "[redacted]")
     except Exception:  # noqa: BLE001  logging must never fail on its own defence
+        # justified: redaction is defence-in-depth; a failed lookup must not
+        # recurse into the logger or suppress the record being written.
         pass
     for pattern, replacement in _REDACTION_PATTERNS:
         cleaned = pattern.sub(replacement, cleaned)
@@ -51,6 +53,8 @@ class _RedactionFilter(logging.Filter):
                 record.msg = cleaned
                 record.args = ()
         except Exception:  # noqa: BLE001  never suppress a log record over redaction
+            # justified: the filter must always return True; logging a failure
+            # from here would recurse through this same filter.
             pass
         return True
 
@@ -89,6 +93,7 @@ def configure(app_dir=None) -> None:
             try:
                 _HANDLER.close()
             except Exception:  # noqa: BLE001  fail-safe: never raise from logging
+                # justified: handler close is teardown; the object is dropped below.
                 pass
         _HANDLER = _open_handler(logs_dir)
         _LOG_DIR = logs_dir
@@ -102,6 +107,7 @@ def configure(app_dir=None) -> None:
             try:
                 _HANDLER.close()
             except Exception:  # noqa: BLE001  fail-safe: never raise from logging
+                # justified: handler close is teardown; _HANDLER is reset to None.
                 pass
             _HANDLER = None
 

@@ -705,11 +705,14 @@ def endpoint_warning(endpoint: str) -> str:
     host = (parsed.hostname or "").strip().rstrip(".").lower()
     if host == "localhost":
         return ""
+    is_loopback_literal = False
     try:
-        if ipaddress.ip_address(host).is_loopback:
-            return ""
+        is_loopback_literal = ipaddress.ip_address(host).is_loopback
     except ValueError:
-        pass
+        # A DNS name is not an IP literal; it stays on the warning path below.
+        is_loopback_literal = False
+    if is_loopback_literal:
+        return ""
     return (
         "This endpoint uses cleartext HTTP, so the bearer token and your notes travel "
         "unencrypted on the network. Use HTTPS, or an HTTP endpoint only on a trusted "
@@ -892,8 +895,8 @@ def _remove_staged(base_dir: str, journal: dict) -> None:
             == staging_root
         ):
             os.remove(candidate)
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.warning("could not remove staged sync file %s: %s", candidate, exc)
 
 
 def _editable_sync_state(base_dir: str) -> dict:

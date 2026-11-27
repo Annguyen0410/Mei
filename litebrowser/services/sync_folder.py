@@ -755,8 +755,8 @@ def _warnings(base_dir: str, folder: str, payload: dict, state: dict) -> list[st
     try:
         if os.path.abspath(folder).startswith(os.path.abspath(base_dir) + os.sep):
             notes.append("The sync folder is inside this profile — pick a folder outside it, or the two copies are the same copy.")
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.debug("could not compare the sync folder and profile paths: %s", exc)
     if payload and not payload.get("stores"):
         notes.append("The sync file exists but is empty: it will be filled from this machine on the next sync.")
     generated = str(payload.get("generated_at") or "")

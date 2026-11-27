@@ -18,7 +18,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | F-22 | Third-party cookie policy installed on the main profile only | Medium | Confirmed | Fixed and verified |
 | F-26 | EasyList `@@` exception rules silently ignored (over-blocking) | Medium | Confirmed | Fixed (partial: cosmetic/options still unsupported) |
 | F-27 | Download pause counter incremented but never decremented | Medium | Confirmed | Fixed and verified |
-| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | Open (debt; download + 27 data-integrity/update + 31 browser handlers hardened) |
+| F-32 | Broad `except Exception: pass` in UI paths hides real failures | Medium | Confirmed | Open (debt; download + 27 data-integrity/update + 31 browser + 14 core/service handlers hardened, 5 justified terminal handlers documented) |
 | F-23 | Download record lacked MIME, sizes, timestamps | Low | Confirmed | Fixed and verified |
 | F-25 | "Strict Referer" privacy toggle was a no-op | Low | Confirmed | Fixed (control removed) |
 | F-28 | Challenge whitelist included all of `cloudflare.com` | Low | Confirmed | Fixed and verified |
@@ -146,8 +146,11 @@ False positive · Needs investigation · Open (accepted, documented).
 - **F-24** main-world script execution — architectural; requires an isolated-world design
   that keeps userscripts working.
 - **F-32** silent exception suppression — storage, backup, restore, encrypted-backup, migration
-  journal, integrity, update and browser (tab/page/adblock) handlers now log failures; main-window,
-  shell and personal-hub UI paths are debt.
+  journal, integrity, update, browser (tab/page/adblock) and core/service (secrets, history,
+  sync, anki, safe_http, monitor, retriever) handlers now log failures; main-window, shell and
+  personal-hub UI paths are debt. Five terminal handlers stay `pass` by design (logging
+  infrastructure teardown/recursion guards and one benign recency-list miss), each marked
+  `# justified:`.
 - **F-31** favicon cache growth — no eviction.
 - Issues 02, 06, 15 need runtime reproduction with disposable profiles.
 

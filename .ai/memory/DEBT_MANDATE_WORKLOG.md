@@ -9,7 +9,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
-| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8` (data + browser families) | AST 166 → 108 handlers; 8 new caplog tests; full suite green | UI/main-window + core remainder remain |
+| R3 | IN_PROGRESS | `main` / `c03c63a`, `ee8baa8` + core/service batch (data + browser + core families) | AST 166 → 94 handlers; 10 new caplog tests; full suite green | UI/main-window family remains |
 | R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
@@ -123,6 +123,24 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 2 — R3 core/service family (COMPLETE; UI sweep remains)
+
+- Scope: `core/app_paths` (2), `core/secret_store` (2), `services/history_service` (2),
+  `services/sync_service` (2), `services/sync_folder` (1), `services/anki_service` (2),
+  `services/safe_http` (1), `services/page_monitor` (1), `services/retriever` (1),
+  `services/ai_service` (1) — 15 pass-only handlers resolved. Warnings now cover the secret-store
+  chmod failure (POSIX protection), browser-data import rollback failure, notes cleanup failure
+  and staged sync removal failure; the retriever recency bonus and the endpoint loopback check
+  no longer use exception flow at all.
+- `core/log.py`'s four handlers and `secret_store._remember`'s recency-list miss are terminal
+  handlers that cannot log without recursion/secret-adjacent noise; each carries a precise
+  `# justified:` comment (5 justified sites total, within the ≤10 budget).
+- New tests: `tests/test_error_surfacing_core.py` (secret-store permission failure; notes cleanup
+  failure). Targeted: `... pytest tests/test_error_surfacing_core.py tests/test_data_integrity_services.py tests/test_safe_http.py tests/test_sync_service_safety.py tests/test_sync_folder.py tests/test_anki_deck.py tests/test_retriever.py -q` → **130 passed, 29 subtests passed**.
+- Full suite → **3413 passed, 56 skipped, 1531 subtests passed, 1 warning; 160.79 s**. Full ruff
+  → **PASS**. AST recount: **94 pass-only handlers in 20 files** (108 → 94; 84 of the remainder
+  are in `litebrowser/ui/`, plus main.py 1, qt_compat 4, and the 5 justified sites).
 
 ## Phase 2 — R3 browser family (COMPLETE; global sweep continues)
 

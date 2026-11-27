@@ -30,8 +30,6 @@ from PyQt5.QtGui import (
     QFont,
     QIcon,
     QKeySequence,
-    QPainter,
-    QPen,
     QPixmap,
     QTextCharFormat,
     QTextCursor,
@@ -88,9 +86,6 @@ from litebrowser.qt import QtCore, QtWidgets
 QGridLayout = QtWidgets.QGridLayout
 
 from litebrowser.core import app_paths, app_version, prefs
-from litebrowser.core.log import get_logger
-
-_log = get_logger("personal_window")
 from litebrowser.services import (
     focus_service,
     life_service,
@@ -102,6 +97,25 @@ from litebrowser.services import (
     tab_sets,
 )
 from litebrowser.ui import components, theme, win_titlebar
+from litebrowser.ui.personal_support import (  # noqa: F401  facade re-exports
+    MAX_NOTE_WATCH_DIRS,
+    NEURAL_GRAPH_MAX_NOTES,
+    NOTE_FONT_DEFAULT,
+    NOTE_FONT_SIZES,
+    NOTE_ID_ROLE,
+    NOTE_MEASURE_MAX,
+    _board_row_payload,
+    _color_dot,
+    _count_label,
+    _friendly_age,
+    _format_ts,
+    _log,
+    _note_preview,
+    _note_row_payload,
+    _note_word_count,
+    _repolish,
+    stats_text,
+)
 from litebrowser.ui.personal_widgets import (  # noqa: F401  facade re-exports
     BOARD_ROW_ROLE,
     NOTE_ROW_ROLE,
@@ -133,8 +147,6 @@ from litebrowser.ui.dialogs.common import (
 from litebrowser.ui.focus_heatmap import FocusHeatmap
 from litebrowser.ui.board_canvas import BoardView, InkStrokeItem
 
-MAX_NOTE_WATCH_DIRS = 64
-NEURAL_GRAPH_MAX_NOTES = 48
 
 
 
@@ -154,124 +166,32 @@ NEURAL_GRAPH_MAX_NOTES = 48
 
 # Writing sizes in CSS pixels, matching the textSize rules in the stylesheet so
 # the Tools row control actually moves the editor (see _apply_note_font_size).
-NOTE_FONT_SIZES = (13, 14, 15, 16, 18, 20)
-NOTE_FONT_DEFAULT = 15
 
 # The note id stays on Qt.UserRole (drag-reorder, deep links and the category
 # drop target all read it); the rendered row payload travels beside it.
-NOTE_ID_ROLE = Qt.UserRole
 # Same split for boards: the id stays on UserRole for deep links and tests,
 # the rendered row payload travels beside it.
 # Reading measure: a comfortable line of prose, in pixels.
-NOTE_MEASURE_MAX = 760
-
-
-def _repolish(widget):
-    """Re-apply the stylesheet so a dynamic property takes effect."""
-    style = widget.style()
-    if style is not None:
-        style.unpolish(widget)
-        style.polish(widget)
-    widget.update()
 
 
 
 
 
 
-def _friendly_age(epoch: str) -> str:
-    """"today" / "3d ago" for a note's mtime — plain language, no invented data."""
-    try:
-        stamp = int(epoch)
-    except (TypeError, ValueError):
-        return ""
-    if stamp <= 0:
-        return ""
-    seconds = max(0, int(time.time()) - stamp)
-    if seconds < 90:
-        return "just now"
-    minutes = seconds // 60
-    if minutes < 60:
-        return f"{minutes}m ago"
-    hours = minutes // 60
-    if hours < 24:
-        return f"{hours}h ago"
-    days = hours // 24
-    if days == 1:
-        return "yesterday"
-    if days < 14:
-        return f"{days}d ago"
-    if days < 60:
-        return f"{days // 7}w ago"
-    if days < 365:
-        return f"{days // 30}mo ago"
-    return f"{days // 365}y ago"
 
 
-def _note_preview(note: dict, limit: int = 160) -> str:
-    """The note's own opening lines, minus the heading that repeats the title.
-
-    Built from the stored content only — no guessed titles, no summaries.
-    """
-    lines = (note.get("content") or "").splitlines()
-    if lines and lines[0].lstrip().startswith("#"):
-        lines = lines[1:]
-    text = " ".join(line.strip() for line in lines if line.strip())
-    return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
-def _note_word_count(note: dict) -> int:
-    return sum(1 for _ in re.finditer(r"\S+", note.get("content") or ""))
 
 
-def _note_row_payload(note: dict) -> dict:
-    """Everything the row delegate paints, derived from the note record."""
-    category = (note.get("category") or "General").strip() or "General"
-    bits = []
-    age = _friendly_age(note.get("updated_at", ""))
-    if age:
-        bits.append(age)
-    words = _note_word_count(note)
-    if words:
-        bits.append(f"{words} words" if words != 1 else "1 word")
-    return {"title": note.get("title") or "(untitled)", "category": category, "meta": "  ·  ".join(bits)}
 
 
-def _count_label(count: int, singular: str, plural: str) -> str:
-    return f"{count} {singular if count == 1 else plural}"
 
 
-def _board_row_payload(board: dict) -> dict:
-    """The board's own counts, straight from its saved nodes/edges/strokes."""
-    nodes = board.get("nodes") if isinstance(board.get("nodes"), list) else []
-    edges = board.get("edges") if isinstance(board.get("edges"), list) else []
-    strokes = board.get("strokes") if isinstance(board.get("strokes"), list) else []
-    bits = []
-    if nodes:
-        bits.append(_count_label(len(nodes), "card", "cards"))
-    if edges:
-        bits.append(_count_label(len(edges), "link", "links"))
-    if strokes:
-        bits.append(_count_label(len(strokes), "stroke", "strokes"))
-    return {
-        "title": board.get("title") or "Untitled board",
-        "category": "",
-        "meta": "  ·  ".join(bits) if bits else "Empty board",
-    }
 
 
-def _color_dot(color: str, size: int = 14) -> QPixmap:
-    """Small round swatch: fills read as ink/paper, white keeps a hairline."""
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.transparent)
-    value = QColor(color)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setPen(QPen(QColor(0, 0, 0, 70), 1))
-    painter.setBrush(QBrush(value if value.isValid() else QColor("#292d32")))
-    painter.drawEllipse(1, 1, size - 2, size - 2)
-    painter.end()
-    return pixmap
+
+
 
 
 
@@ -4719,16 +4639,5 @@ class PersonalWindow(QMainWindow):
         event.accept()
 
 
-def _format_ts(ts_value: int) -> str:
-    """Backward-compatible alias; the canonical helper lives in core.time_utils.
-
-    This used to be a hand-rolled copy without the int()/exception guards the
-    shared helper has, so a malformed timestamp raised instead of showing "-".
-    """
-    from litebrowser.core.time_utils import format_ts
-
-    return format_ts(ts_value)
 
 
-def stats_text(stats: dict) -> str:
-    return f"{stats.get('total', 0)} cards, {stats.get('due', 0)} due"

@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | PENDING | — | Baseline lines: pages 3392; app_shell 2178; personal_window 5397; window 4197 | — |
+| R4 | IN_PROGRESS | `main` / + pages characterization commit (step §7.1) | `tests/test_pages_characterization.py` pins identity/signatures/round-trip/layout; full suite green | Extraction commits for shell/pages.py next, then app_shell, personal_window, window |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
@@ -123,6 +123,26 @@ No baseline gate failed. No code changes were made during Phase 0.
 - Full command: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 ./.venv/Scripts/python.exe -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600` → **3407 passed, 56 skipped, 1531 subtests passed, 1 warning; 178.67 s**.
 - Full ruff gate → **PASS**. AST recount: **139 pass-only handlers in 32 files**, down from
   166 in 40; R3 remains IN_PROGRESS.
+
+## Phase 3 — R4 decomposition started (§7.1 characterization first)
+
+- Target order per the mandate: `shell/pages.py` → `app_shell.py` → `personal_window.py` →
+  `main_window/window.py`.
+- Step 1 COMPLETE for `shell/pages.py`: `tests/test_pages_characterization.py` committed ALONE
+  (protocol: tests before any move). It pins: all four page classes' identity through
+  `litebrowser.ui.shell.pages`, instantiation + non-empty layout, the 12 public method
+  signatures verbatim, the SettingsPage appearance round-trip through public
+  `refresh`/`save_ui`, HistoryPage `clear_activity` confirmation semantics, and the three
+  chart widgets' constructors.
+- Discovery while writing the tripwires: `SettingsPage.save_ui()` ends in a modal
+  `QMessageBox.information`, so any headless driver of it must patch the box (recorded here so
+  the extraction tests reuse the same shape).
+- Verification: `... pytest tests/test_pages_characterization.py -q` → **6 passed, 19 subtests
+  passed**. Full suite → **3421 passed, 56 skipped, 1550 subtests passed, 1 warning; 192.65 s**.
+  Ruff → **PASS**.
+- NEXT (new session): extraction commits for `shell/pages.py` — `shell/home_page.py`,
+  `shell/settings_page.py`, `shell/library_page.py`, `shell/history_page.py`, with `pages.py`
+  as the re-export façade; one extraction = one commit = full gates green (§7.3–7.6).
 
 ## Phase 2 — R3 large-UI family (COMPLETE — R3 FIXED)
 

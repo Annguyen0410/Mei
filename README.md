@@ -178,10 +178,11 @@ with the build, a manifest whose hash is wrong, or a pre-release that would take
 `releases/latest`.
 
 A tag with a suffix (`v1.0.3.0-alpha.1`) is published as a GitHub pre-release, which
-installed copies never see. A stable release additionally requires a trusted,
-Ed25519-signed update manifest (`MEI_UPDATE_KEY_ID`, `MEI_UPDATE_SIGNING_KEY`) and an
-Authenticode-signed executable; without them the pipeline stops instead of shipping
-something it cannot vouch for.
+installed copies never see. A stable release always requires a trusted, Ed25519-signed
+update manifest (`MEI_UPDATE_KEY_ID`, `MEI_UPDATE_SIGNING_KEY`). Authenticode remains
+optional (ADR-0007): when no code-signing provider is configured, the pipeline explicitly
+warns that Windows SmartScreen may challenge the unsigned executable. Every release has
+exactly one version-matched `web_support` ZIP; manual release-UI uploads are unsupported.
 
 ## License
 

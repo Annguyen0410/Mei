@@ -31,6 +31,14 @@ def _fake_build(path: str) -> str:
     return path
 
 
+def _fake_web_support(path: str) -> str:
+    """The one public entry point every published companion archive needs."""
+    os.makedirs(os.path.join(path, "hub"), exist_ok=True)
+    with open(os.path.join(path, "hub", "index.html"), "w", encoding="utf-8") as handle:
+        handle.write("<html>Mei</html>")
+    return path
+
+
 class TestTagAndAssetNames(unittest.TestCase):
     def test_tag_accepts_both_spellings(self):
         # Built from the app's own version: a literal here would fail on the next
@@ -227,8 +235,9 @@ class TestReleaseFlags(unittest.TestCase):
     copy is told to install the Alpha tonight".
     """
 
-    def _calls(self, prerelease: bool) -> list:
+    def _calls(self, prerelease: bool, tag: str = "") -> list:
         seen = []
+        tag = tag or f"v{product.APP_VERSION}{'-alpha.1' if prerelease else ''}"
 
         def fake_request(method, url, token, **kwargs):
             seen.append((method, url, kwargs.get("payload")))
@@ -240,7 +249,7 @@ class TestReleaseFlags(unittest.TestCase):
 
         with mock.patch.object(publish_release, "_request", side_effect=fake_request):
             publish_release._ensure_release(
-                product.RELEASES_REPO, f"v{product.APP_VERSION}-alpha.1", "tok", "body", False, prerelease
+                product.RELEASES_REPO, tag, "tok", "body", False, prerelease
             )
         return seen
 
@@ -254,12 +263,17 @@ class TestReleaseFlags(unittest.TestCase):
     def test_an_ordinary_release_is_not_marked_as_a_prerelease(self):
         self.assertFalse(self._calls(False)[0][2]["prerelease"])
 
-    def test_a_re_run_re_applies_the_flag_to_the_existing_release(self):
+    def test_an_existing_suffixed_release_cannot_be_promoted_to_stable(self):
+        with self.assertRaises(ValueError):
+            self._calls(False, tag=f"v{product.APP_VERSION}-alpha.1")
+
+    def test_a_re_run_repairs_the_name_and_re_applies_the_flag(self):
         seen = self._calls(True)
         patch = [payload for method, _url, payload in seen if method == "PATCH"]
         self.assertEqual(len(patch), 1, "an existing tag is edited, not silently reused")
         self.assertTrue(patch[0]["prerelease"])
         self.assertEqual(patch[0]["body"], "body")
+        self.assertEqual(patch[0]["name"], f"Mei {product.APP_VERSION}-alpha.1")
 
 
 class TestPublishRefusals(unittest.TestCase):
@@ -267,13 +281,14 @@ class TestPublishRefusals(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.exe = _fake_build(os.path.join(self._tmp.name, product.ASSET_NAME))
+        self.web_support = _fake_web_support(os.path.join(self._tmp.name, "web_support"))
 
     def _publish(self, **overrides):
         payload = dict(
             tag=f"v{product.APP_VERSION}",
             repo=product.RELEASES_REPO,
             exe=self.exe,
-            web_support="",
+            web_support=self.web_support,
             notes="",
             token="",
             out_dir=self._tmp.name,
@@ -285,6 +300,10 @@ class TestPublishRefusals(unittest.TestCase):
     def test_a_mismatched_tag_never_reaches_the_network(self):
         with self.assertRaises(ValueError):
             self._publish(tag="v0.6.9.0")
+
+    def test_a_release_without_its_web_support_zip_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "exactly one web_support ZIP"):
+            self._publish(web_support="")
 
     def test_a_missing_build_is_refused(self):
         with self.assertRaises(FileNotFoundError):
@@ -302,8 +321,7 @@ class TestPublishRefusals(unittest.TestCase):
             product.RELEASES_REPO, f"v{product.APP_VERSION}", product.ASSET_NAME
         ))
         self.assertEqual(written["release_url"], publish_release.release_page_url(product.RELEASES_REPO))
-        # The body is written out too, so a hand upload (no token on the release
-        # machine) pastes a file instead of retyping the notes.
+        # The body is also available for review before the pipeline uploads it.
         self.assertTrue(os.path.isfile(result["body_path"]))
         with open(result["body_path"], encoding="utf-8") as handle:
             body = handle.read()
@@ -317,7 +335,10 @@ class TestPublishRefusals(unittest.TestCase):
 
     def test_the_cli_dry_run_succeeds_without_a_token(self):
         code = publish_release.main(
-            ["--tag", f"v{product.APP_VERSION}", "--exe", self.exe, "--no-web-support", "--dry-run"]
+            [
+                "--tag", f"v{product.APP_VERSION}", "--exe", self.exe,
+                "--web-support", self.web_support, "--dry-run",
+            ]
         )
         self.assertEqual(code, 0)
 
@@ -334,6 +355,33 @@ class TestPublishRefusals(unittest.TestCase):
 
     def test_the_cli_explains_itself_without_arguments(self):
         self.assertEqual(publish_release.main([]), 2)
+
+
+class TestWebSupportAssetReconciliation(unittest.TestCase):
+    def test_replacing_the_bundle_removes_every_older_version(self):
+        calls = []
+        assets = [
+            {"id": 1, "name": "Mei-1.0.0.0-web_support.zip"},
+            {"id": 2, "name": "Mei-1.0.1.0-web_support.zip"},
+            {"id": 3, "name": publish_release.web_support_name(product.APP_VERSION)},
+            {"id": 4, "name": "Mei.exe"},
+        ]
+
+        def fake_request(method, url, token, **kwargs):
+            calls.append((method, url))
+            return assets if method == "GET" else {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site = os.path.join(tmp, publish_release.web_support_name(product.APP_VERSION))
+            with open(site, "wb") as handle:
+                handle.write(b"zip")
+            with mock.patch.object(publish_release, "_request", side_effect=fake_request):
+                publish_release._upload_asset(product.RELEASES_REPO, 7, site, "tok", replace=True)
+
+        deleted = [url for method, url in calls if method == "DELETE"]
+        self.assertEqual(len(deleted), 3, "two stale bundles and the replaced current bundle are removed")
+        self.assertFalse(any(url.endswith("/assets/4") for url in deleted), "the executable is not a site bundle")
+        self.assertEqual(sum(method == "POST" for method, _url in calls), 1)
 
 
 if __name__ == "__main__":

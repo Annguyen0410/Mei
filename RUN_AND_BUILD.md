@@ -198,7 +198,8 @@ ASCII-only rule for `build_exe.bat`.
 `core/product.py` points the app at
 `https://github.com/Annguyen0410/Mei/releases/latest/download/update.json`, so a release
 is what makes an installed Mei offer an upgrade. `tools\publish_release.py` creates the
-release and attaches the three files it needs:
+release and attaches the executable, exactly one companion archive and the channel
+manifest (plus `MeiSetup.exe` when the installer was built):
 
 ```powershell
 # 1. bump APP_VERSION in litebrowser\core\product.py, then build
@@ -217,14 +218,18 @@ $env:GITHUB_TOKEN = "github_pat_…"
 | Flag | Effect |
 |---|---|
 | `--tag v0.7.0.0` | required; must equal `APP_VERSION`, or the script refuses (a tag nobody is offered is worse than no release) |
-| `--web-support dist\web_support` | zips the folder (logs excluded) as `Mei-<version>-web_support.zip`; `--no-web-support` skips it |
+| `--web-support dist\web_support` | required; zips the folder (logs excluded) as the release's only `Mei-<version>-web_support.zip` and removes older duplicates |
 | `--notes "text"` | overrides the manifest note; the release **body** is always taken from `docs\CHANGELOG.md` |
 | `--draft` / `--replace` | publish as draft / overwrite assets that already exist |
 | `--dry-run` | verify the build, write `dist\update.json`, upload nothing |
 | `--local-only` | skip GitHub entirely: write `dist\update\update.json` (see §5.5) |
 
-Without a token the script prints the same three files for a manual upload in the
-release UI. The published manifest looks like this:
+Without a token the script stops before publication. Set `GITHUB_TOKEN` and rerun the
+pipeline; manual release-UI uploads bypass the signing and artifact gates and are not a
+supported fallback. Stable publication also requires `MEI_UPDATE_KEY_ID` and
+`MEI_UPDATE_SIGNING_KEY`. Authenticode is optional (ADR-0007): if no signing provider is
+configured, the workflow records that Windows SmartScreen may warn about the unsigned
+executable. The published manifest looks like this:
 
 ```json
 {

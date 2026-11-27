@@ -17,6 +17,10 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on `PyQ
 >   required a signed update manifest even for an Alpha, which contradicts the rule
 >   it documents (Alphas never reach `releases/latest`). Stable builds are still
 >   refused without `MEI_UPDATE_KEY_ID` / `MEI_UPDATE_SIGNING_KEY`.
+> - **One release pipeline, no manual bypass.** Stable builds may ship without
+>   Authenticode, with an explicit SmartScreen warning, while the Ed25519 update manifest
+>   remains mandatory. Re-runs repair the release title, suffixed tags cannot become
+>   stable, and exactly one version-matched `web_support` ZIP remains attached (ADR-0007).
 > - **The release job can run its tests.** It was missing `hypothesis`, so it died at
 >   collection and never reached the build.
 > - **Packaging spec, docs.** `Mei.spec` uses the Windows separator spelling the

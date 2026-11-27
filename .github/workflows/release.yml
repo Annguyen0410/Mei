@@ -106,7 +106,9 @@ jobs:
 
       # Authenticode is not a substitute for the update-manifest signature: it
       # proves the publisher to Windows, while the Ed25519 manifest signature
-      # proves it to Mei. Both are needed.
+      # proves it to Mei. The manifest signature is mandatory; Authenticode is
+      # optional so stable security updates cannot be blocked by certificate
+      # procurement. Unsigned builds carry an explicit SmartScreen warning.
       #
       # Since the 2026 CA/B Forum baseline requirements a code-signing private key
       # must live in FIPS hardware and a certificate is valid for at most ~459
@@ -118,8 +120,8 @@ jobs:
       # Configure a cloud-HSM provider instead (vars.MEI_SIGNING_PROVIDER):
       #   secrets AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET
       #   vars    MEI_TS_ENDPOINT / MEI_TS_ACCOUNT / MEI_TS_PROFILE
-      # With no provider the step says so and the stable-release gate below still
-      # refuses to publish. Mei never generates a fake certificate to look signed.
+      # With no provider the job records an unsigned build and its SmartScreen
+      # warning. Mei never generates a fake certificate to look signed.
       - name: Sign the executables (Authenticode, cloud HSM)
         if: ${{ vars.MEI_SIGNING_PROVIDER == 'azure-trusted-signing' }}
         # Pinned to the commit behind v0 (v0.5.11) rather than the moving major
@@ -146,6 +148,7 @@ jobs:
         run: |
           if ($env:MEI_SIGNING_PROVIDER -ne "azure-trusted-signing") {
             "Authenticode: no signing provider configured (unsigned build)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            "Windows SmartScreen may warn because this executable is not Authenticode-signed. Verify the published SHA-256; Mei's updater independently requires the Ed25519 manifest signature." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           } else {
             foreach ($file in @("dist/Mei.exe", "dist/MeiSetup.exe")) {
               if (-not (Test-Path $file)) { throw "$file is missing" }
@@ -156,21 +159,6 @@ jobs:
               "Authenticode: $file signed and timestamped" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
             }
           }
-
-      # A stable release must never be published unsigned. Pre-releases may be
-      # unsigned so maintainers can test the pipeline without a certificate;
-      # ordinary releases are blocked before the publish step instead.
-      - name: Require Authenticode for stable release
-        if: ${{ !contains(github.ref_name, '-') }}
-        shell: pwsh
-        run: |
-          foreach ($file in @("dist/Mei.exe", "dist/MeiSetup.exe")) {
-            $sig = Get-AuthenticodeSignature $file
-            if (-not $sig.SignerCertificate) { throw "Stable release has no Authenticode signer for $file" }
-            if ($sig.Status -ne "Valid") { throw "$file signature is not valid: $($sig.Status)" }
-            if (-not $sig.TimeStamperCertificate) { throw "Stable release is not timestamped ($file)" }
-          }
-          "Authenticode: stable signing verified for Mei.exe and MeiSetup.exe" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Record packaged artifact hash
         shell: pwsh

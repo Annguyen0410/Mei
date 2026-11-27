@@ -2,7 +2,7 @@
 
     .venv\\Scripts\\python.exe tools\\publish_release.py --tag v0.7.0.0
 
-Three artefacts go up together, because the app needs all three:
+The release carries the executable, one companion archive and the channel manifest:
 
 * ``Mei.exe``                        — the build itself;
 * ``Mei-<version>-web_support.zip``  — the site folder that lives *beside* the exe
@@ -27,7 +27,8 @@ release machine)::
 
 ``--dry-run`` prints the plan and the manifest without touching the network;
 ``--local-only`` writes ``dist/update/update.json`` for a machine that upgrades
-from a folder instead of the internet.
+from a folder instead of the internet. Manual GitHub uploads are unsupported:
+every published release goes through this pipeline and its signing/asset gates.
 
 ``--prerelease`` marks the release as a GitHub **pre-release**, which is the only
 way to ship an Alpha without serving it to everyone: ``releases/latest`` — the
@@ -66,7 +67,7 @@ USAGE = (
 API_ROOT = "https://api.github.com"
 UPLOAD_ROOT = "https://uploads.github.com"
 CHANGELOG = os.path.join("docs", "CHANGELOG.md")
-# Written beside the manifest so a manual upload can paste the body verbatim.
+# Written beside the manifest so the release body can be reviewed before upload.
 BODY_FILENAME = "RELEASE_BODY.md"
 DEFAULT_WEB_SUPPORT = os.path.join("dist", "web_support")
 DEFAULT_EXE = os.path.join("dist", product.ASSET_NAME)
@@ -361,9 +362,11 @@ class _ProgressReader:
 
 
 def _ensure_release(repo: str, tag: str, token: str, body: str, draft: bool, prerelease: bool = False) -> dict:
+    assert_tag_matches_build(tag, prerelease=prerelease)
+    name = f"{product.PRODUCT_NAME} {version_from_tag(tag)}"
     payload = {
         "tag_name": tag,
-        "name": f"{product.PRODUCT_NAME} {version_from_tag(tag)}",
+        "name": name,
         "body": body,
         "draft": bool(draft),
         "prerelease": bool(prerelease),
@@ -388,7 +391,7 @@ def _ensure_release(repo: str, tag: str, token: str, body: str, draft: bool, pre
             "PATCH",
             f"{API_ROOT}/repos/{repo}/releases/{release_id}",
             token,
-            payload={"body": body, "prerelease": bool(prerelease)},
+            payload={"name": name, "body": body, "prerelease": bool(prerelease)},
         )
 
 
@@ -396,7 +399,20 @@ def _upload_asset(repo: str, release_id: int, path: str, token: str, replace: bo
     name = os.path.basename(path)
     size = os.path.getsize(path)
     assets = _request("GET", f"{API_ROOT}/repos/{repo}/releases/{release_id}/assets", token)
-    for asset in assets if isinstance(assets, list) else []:
+    assets = assets if isinstance(assets, list) else []
+    is_site_bundle = name.startswith(f"{product.PRODUCT_NAME}-") and name.endswith("-web_support.zip")
+    for asset in assets:
+        asset_name = str(asset.get("name") or "")
+        stale_site = (
+            is_site_bundle
+            and asset_name != name
+            and asset_name.startswith(f"{product.PRODUCT_NAME}-")
+            and asset_name.endswith("-web_support.zip")
+        )
+        if stale_site:
+            print(f"  {asset_name}: removing stale web_support bundle")
+            _request("DELETE", f"{API_ROOT}/repos/{repo}/releases/assets/{asset['id']}", token)
+    for asset in assets:
         if asset.get("name") != name:
             continue
         if not replace:
@@ -430,6 +446,11 @@ def publish(
 ) -> dict:
     """Create the release and attach the build, the site folder and the manifest."""
     version = assert_tag_matches_build(tag, prerelease=prerelease)
+    if not web_support or not os.path.isdir(web_support):
+        raise ValueError(
+            "A GitHub release must carry exactly one web_support ZIP; "
+            "provide --web-support <folder>."
+        )
     if not os.path.isfile(exe):
         raise FileNotFoundError(f"{exe} — build first: build_exe.bat")
     facts = verify_build(exe)
@@ -451,9 +472,8 @@ def publish(
         zip_web_support(web_support, site_zip)
         site_url = asset_download_url(repo, tag, os.path.basename(site_zip))
         print(f"  web_support: zipped {os.path.getsize(site_zip) / (1024 * 1024):.1f} MB")
-    else:
-        site_zip = ""
-        print("  web_support: not found — the release will ship the exe only")
+    else:  # pragma: no cover - the required-folder guard above refuses this path
+        raise ValueError("A GitHub release must carry exactly one web_support ZIP.")
 
     changelog_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), CHANGELOG)
     with open(changelog_path, encoding="utf-8-sig") as handle:
@@ -487,8 +507,7 @@ def publish(
         handle.write("\n")
     print(f"  manifest: {manifest_path}")
 
-    # The body is written out as well: uploading by hand (no token on the release
-    # machine) then means pasting this file, not retyping the release notes.
+    # The body is written out as well so it can be reviewed before publication.
     body_path = os.path.join(out, BODY_FILENAME)
     with open(body_path, "w", encoding="utf-8") as handle:
         handle.write(body)
@@ -588,8 +607,8 @@ def main(argv=None) -> int:
         print(f"error: {exc}")
         if not token and not dry_run:
             print(
-                "No token found. Either set GITHUB_TOKEN, or attach the three files by hand in\n"
-                f"the release UI ({release_page_url(repo)}, then Draft a new release)."
+                "No token found. Set GITHUB_TOKEN and rerun tools/publish_release.py.\n"
+                "Manual release-UI uploads bypass the required signing and asset gates. "
             )
         return 1
     except urllib.error.HTTPError as exc:

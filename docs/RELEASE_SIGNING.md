@@ -72,8 +72,10 @@ the Actions settings page, not by reading the workflow.
 
 ## 4. Authenticode
 
-The updater checks the manifest signature; Windows checks the binary. Both are
-required for a stable release.
+The updater checks the manifest signature; Windows can independently check an
+Authenticode-signed binary. The Ed25519 manifest is mandatory for stable publication.
+Authenticode is optional under ADR-0007 so certificate procurement cannot force
+maintainers into unaudited manual releases. Unsigned builds must disclose SmartScreen.
 
 Since the 2026 CA/B Forum baseline requirements a code-signing private key must
 live in FIPS hardware and certificates last ~459 days, so CAs no longer issue
@@ -91,11 +93,11 @@ reintroduced. `release.yml` signs through a cloud HSM instead, configured with:
 | variable | `MEI_TS_ACCOUNT` |
 | variable | `MEI_TS_PROFILE` |
 
-With no provider configured the step records `unsigned build` in the job summary
-and the stable-release gate refuses to publish. A pre-release may be unsigned so
-the pipeline can be exercised without a certificate; an ordinary release may
-not. `azure/trusted-signing-action` is pinned by commit SHA, not by a moving
-major tag, because it holds the signing credentials.
+With no provider configured the step records `unsigned build` and a SmartScreen warning
+in the job summary; stable publication can continue only when the separately required
+Ed25519 manifest passes all signing checks. With a provider configured, both executables
+must contain valid, timestamped signatures. `azure/trusted-signing-action` is pinned by
+commit SHA, not by a moving major tag, because it holds the signing credentials.
 
 ## 5. Stable and pre-release
 
@@ -105,8 +107,9 @@ polls, and GitHub's `latest` skips pre-releases. Therefore:
 * an Alpha/Beta tag (`v1.0.1.0-alpha.2`) **must** be published with
   `--prerelease`; `publish_release.py` refuses a suffixed tag without it, and
   `release.yml` adds the flag automatically when the tag contains `-`;
-* a release that already exists is re-`PATCH`ed with the same `prerelease` value,
-  so a re-run cannot quietly promote an Alpha to stable;
+* a release that already exists is re-`PATCH`ed with its correct full tag-version title
+  and the same `prerelease` value, so a re-run repairs the name but cannot promote an
+  Alpha to stable;
 * the tag's version must equal `litebrowser/core/product.py`'s `APP_VERSION`,
   and the manifest records the plain four-part version — never the suffix;
 * one version per release: rebuild and republish rather than attaching a second

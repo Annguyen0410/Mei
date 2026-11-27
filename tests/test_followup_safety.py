@@ -754,7 +754,7 @@ class TestReleaseUploadGates(_Base):
         ensure.assert_not_called()
         upload.assert_not_called()
 
-    def test_stable_workflow_requires_authenticode_and_signing_key(self):
+    def test_stable_workflow_warns_about_unsigned_windows_but_requires_manifest_signing(self):
         path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             ".github",
@@ -762,8 +762,9 @@ class TestReleaseUploadGates(_Base):
             "release.yml",
         )
         raw = open(path, "rb").read()
-        self.assertIn(b"Require Authenticode for stable release", raw)
+        self.assertNotIn(b"Require Authenticode for stable release", raw)
         self.assertIn(b"Get-AuthenticodeSignature", raw)
+        self.assertIn(b"SmartScreen", raw)
         self.assertIn(b"MEI_UPDATE_SIGNING_KEY", raw)
         self.assertNotIn(b"\x08", raw)
 

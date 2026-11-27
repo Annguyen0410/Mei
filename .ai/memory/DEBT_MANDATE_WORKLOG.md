@@ -20,9 +20,9 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R11 | PENDING | — | — | — |
 | R12 | PENDING | — | — | — |
 | R13 | PENDING | — | — | — |
-| R14 | PENDING | — | — | — |
+| R14 | IN_PROGRESS | `main` / `98f255a` (part 1) | Engine/roadmap/path/current-state drift fixed; full suite green | Final docs-vs-code sweep remains |
 | R15 | PENDING | — | — | — |
-| R16 | PENDING | — | — | — |
+| R16 | FIXED (no source archive changes required) | `main` / baseline `27825da` | JS 4/4 and manifest gates green; no Extensions or web_support source edit | Repack whenever a later item changes extension source |
 
 ## Phase 0 — baseline (COMPLETE)
 
@@ -107,3 +107,18 @@ No baseline gate failed. No code changes were made during Phase 0.
    `Mei-1.0.3.0-web_support.zip`, and downloaded `update.json` declares version 1.0.3.0
    with a non-empty signature/key id accepted by `update_signature.verify_manifest`.
    `gh` was not installed in this session; these commands are for the credentialed maintainer.
+
+## Phase 1 — R14 part 1 and R16 hygiene
+
+- Documentation commit: **`98f255a` — `Align architecture docs with the shipped engine`**.
+- R14 part 1 fixed the mandated drift: WHY_MEI now names Chromium 140.0.7339.225 / Qt 6.11 /
+  security stream 146, the roadmap marks that upgrade done and records ADR-0007, Quick checks
+  use repository-root-relative commands, and CURRENT_STATE describes merged main plus actual
+  mandate progress rather than an unmerged security branch. R14 remains IN_PROGRESS for the
+  final behavior/docs sweep and versioned final report.
+- R16: no `Extensions/` or `web_support/` source file changed in R1/docs, so no extension
+  version bump or archive repack was needed. Baseline `node --test tests/js/*.test.js` passed
+  4/4 files and the full-suite chain/bridge gates stayed green. Later extension changes reopen
+  this item automatically.
+- Verification after the docs changes: full suite **3403 passed, 56 skipped, 1531 subtests
+  passed, 1 warning; 184.91 s**; full ruff command **PASS**; `git diff --check` **PASS**.

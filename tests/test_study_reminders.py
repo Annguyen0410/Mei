@@ -154,7 +154,7 @@ class TestShellWiring(unittest.TestCase):
             return handle.read()
 
     def test_shell_runs_the_reminder_timer(self):
-        source = self._source("ui/app_shell.py")
+        source = self._source("ui/app_shell_routines.py")
         self.assertIn("_init_study_reminder", source)
         self.assertIn("study_flow.reminder(", source)
         self.assertIn("prefs.get_study_reminder_minutes(", source)
@@ -165,7 +165,7 @@ class TestShellWiring(unittest.TestCase):
         self.assertIn("_init_study_reminder()", deferred)
 
     def test_a_nudge_goes_through_the_native_toast_path(self):
-        source = self._source("ui/app_shell.py")
+        source = self._source("ui/app_shell_routines.py")
         self.assertIn("self.system_notify(nudge.get", source)
 
     def test_settings_exposes_the_interval(self):

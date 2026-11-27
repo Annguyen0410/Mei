@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | IN_PROGRESS | `main` / `a835f6d`, `ef4e33d`, `ebf6229`, `460f693`, `e9c6330`, `321c89e`, `b8aede1` | pages DONE; app_shell 2/5 clusters extracted | app_shell rest, personal_window, window extractions remain |
+| R4 | IN_PROGRESS | `main` / pages + app_shell extraction commits | pages DONE (5 modules + facade); app_shell DONE (7 mixins, 2178 → 1039) | personal_window, window extractions remain |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
@@ -164,17 +164,20 @@ subtests passed, 1 warning; 194.66 s**), ruff **PASS**, `git diff --check` **PAS
 
 ### R4 remaining (same protocol: characterize first, one extraction = one commit)
 
-1. `ui/app_shell.py` (2178) — characterization DONE (`e9c6330`); extractions DONE so far:
-   `app_shell_update.py` (UpdateHandlingMixin, `321c89e`), `app_shell_monitors.py`
-   (PageMonitorMixin, `b8aede1`). Remaining app_shell clusters, same pattern (one
-   extraction = one commit = full gates green): reminder/routines timers, omnibar + feature
-   finder + `handle_omnibar`, window-state/layout, AI-ask. `app_shell.py` stays the
-   `AppShell` owner per §7.2.
-   - Rule carried forward: mixin modules import Qt via `litebrowser.qt`; the only
-     cross-class reference (`isinstance(window, AppShell)`) became `isinstance(window,
-     type(self))` — same class object at runtime.
-   - Last full gates after `b8aede1`: **3424 passed, 56 skipped, 1576 subtests passed, 1
-     warning; 155.48 s**; ruff **PASS**; `git diff --check` **PASS**.
+1. `ui/app_shell.py` — **DONE** (`e9c6330` characterization, then 6 extraction commits):
+   `app_shell_update.py` (UpdateHandlingMixin), `app_shell_monitors.py` (PageMonitorMixin),
+   `app_shell_state.py` (WindowStateMixin), `app_shell_ai.py` (AiAskMixin),
+   `app_shell_routines.py` (RoutinesMixin), `app_shell_sync.py` (SyncMixin),
+   `app_shell_omnibar.py` (OmnibarMixin). 2178 → **1039 lines** (core: construction,
+   eventFilter, workspace switching, insights, tray/hotkey, persist/shutdown).
+   - Test tracking edits (path/target only, assertions unchanged):
+     `test_study_reminders` (2 source paths), `test_shell_logic` (sync scan reads
+     AppShell+SyncMixin), `test_command_registry` (dispatch scan reads
+     app_shell+app_shell_omnibar). `getattr(AppShell, name)` / `inspect.getsource(AppShell._x)`
+     keep working through inheritance.
+   - Rules carried forward: mixins import Qt via `litebrowser.qt`; logger name stays
+     `"app_shell"` in every mixin so log records are unchanged; `isinstance(window, AppShell)`
+     → `isinstance(window, type(self))` (same class object).
 2. `ui/personal_window.py` (5397, 14 widget classes) → `ui/personal/` or sibling modules.
 3. `ui/main_window/window.py` (4197) → mixin files `window_core`/`window_tabsets`/`window_ai`.
 

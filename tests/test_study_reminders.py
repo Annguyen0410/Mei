@@ -169,7 +169,7 @@ class TestShellWiring(unittest.TestCase):
         self.assertIn("self.system_notify(nudge.get", source)
 
     def test_settings_exposes_the_interval(self):
-        source = self._source("ui/shell/pages.py")
+        source = self._source("ui/shell/settings_page.py")
         self.assertIn("cmb_study_reminder", source)
         self.assertIn("prefs.set_study_reminder_minutes(", source)
 

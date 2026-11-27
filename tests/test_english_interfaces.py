@@ -52,7 +52,7 @@ class TestEnglishInterfaces(unittest.TestCase):
         self.assertEqual(next(app["folder"] for app in manifest["apps"] if app["id"] == "cucquanly"), "Cục Quản Lý")
 
     def test_desktop_string_literals_are_english(self):
-        for relative in ("litebrowser/ui/personal_window.py", "litebrowser/ui/main_window/window.py", "litebrowser/ui/shell/pages.py", "litebrowser/services/android_bridge_service.py", "tools/publish_release.py"):
+        for relative in ("litebrowser/ui/personal_window.py", "litebrowser/ui/main_window/window.py", "litebrowser/ui/shell/pages.py", "litebrowser/ui/shell/home_page.py", "litebrowser/ui/shell/library_page.py", "litebrowser/ui/shell/history_page.py", "litebrowser/ui/shell/settings_page.py", "litebrowser/ui/shell/_page_support.py", "litebrowser/services/android_bridge_service.py", "tools/publish_release.py"):
             tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):

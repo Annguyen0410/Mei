@@ -119,13 +119,13 @@ class TestCallersExist(unittest.TestCase):
     """Each promoted function must be named by the surface that promotes it."""
 
     CASES = (
-        ("ui/shell/pages.py", "google_auth.sign_in_via_device_code"),
-        ("ui/shell/pages.py", "google_auth.ensure_valid_token"),
-        ("ui/shell/pages.py", "prefs.get_google_token_cache("),
-        ("ui/shell/pages.py", "prefs.set_google_token_cache("),
-        ("ui/shell/pages.py", "security.lock("),
-        ("ui/shell/pages.py", "page_monitor.remove_monitor("),
-        ("ui/shell/pages.py", "page_monitor.load_monitors("),
+        ("ui/shell/settings_page.py", "google_auth.sign_in_via_device_code"),
+        ("ui/shell/settings_page.py", "google_auth.ensure_valid_token"),
+        ("ui/shell/settings_page.py", "prefs.get_google_token_cache("),
+        ("ui/shell/settings_page.py", "prefs.set_google_token_cache("),
+        ("ui/shell/settings_page.py", "security.lock("),
+        ("ui/shell/settings_page.py", "page_monitor.remove_monitor("),
+        ("ui/shell/settings_page.py", "page_monitor.load_monitors("),
         ("ui/dialogs/navigation.py", "workspace_manager.rename_workspace("),
         ("ui/dialogs/sessions.py", "tab_sets.rename_tab_set("),
         ("ui/personal_window.py", "personal_plan.update_plan_settings("),

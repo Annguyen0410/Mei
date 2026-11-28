@@ -713,7 +713,7 @@ class TabManager:
             placeholder.deleteLater()
         self.stack.insertWidget(index, browser)
         self.browsers[index] = browser
-        self._set_metadata(item, hibernated=False, incognito=is_incognito)
+        self._set_metadata(item, hibernated=False, incognito=bool(metadata.get("incognito")))
         self._clear_hibernated_visual(item)
         if target_url == "about:newtab":
             browser.page().setHtml(self.window.get_new_tab_html(), QUrl("about:newtab"))

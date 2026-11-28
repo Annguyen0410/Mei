@@ -298,3 +298,38 @@ three F-32 rows.
   this item automatically.
 - Verification after the docs changes: full suite **3403 passed, 56 skipped, 1531 subtests
   passed, 1 warning; 184.91 s**; full ruff command **PASS**; `git diff --check` **PASS**.
+
+## Phase 8 — closure sweep (this entry)
+
+- ~~R11 (CI tooling)~~ **FIXED (830ddc7)**: `audit` CI job — `pip-audit==2.7.3` over
+  `requirements.txt` (clean: "No known vulnerabilities found") and `pyright==1.1.403`
+  with `pyrightconfig.json`. pyright starts on the **50 clean core/services modules**
+  (0 errors); the 19 dirty files are listed in the config's absence on purpose —
+  moving a file into the include list is the growth contract (dirty set at closure:
+  ai_service, android_bridge_service, brief_service, diagnostics, engine_diagnostics,
+  extension_bridge, note_templates, password_manager, record_restore_service,
+  safe_http, study_flow, sync_folder, sync_service + core: prefs, profile_lock,
+  theme_data ... full list in the pyright output of commit 830ddc7).
+- ~~R12 (deps)~~ **FIXED**: floors raised (hypothesis 6.168.5, setuptools 84.2.1,
+  cryptography 50.0.2, segno 1.6.6 — 993816d); **pytest 9.2.0** verified green on two
+  shuffled seeds, no deprecations to fix (819b99d); **PyInstaller 6.22.3** with a
+  packaged `dist/Mei.exe --smoke-test` green (fef9d73); actions group SHA-pinned bumps
+  checkout v7.0.1 / setup-python v7.1.0 / trusted-signing v2.0.0 (6d52207); uv.lock
+  regenerated (29149cd). All six Dependabot PRs closed with commit references;
+  **PR #7's PyQt6 6.12 engine bump refused by policy (engine pins never move)** —
+  its cryptography/segno floors were applied in 993816d.
+- ~~R15 (parked features)~~ **FIXED**: tab groups get direct runtime tests
+  (`tests/test_tab_groups_runtime.py`, 3 tests: assign/strip, collapse semantics,
+  `_apply_group_visual`); split view already covered by the F-41 probe;
+  **tab tear-off and password export/import are not shipped features** — no API, no
+  advertisement anywhere in `litebrowser/`, `docs/` or `README` (grep evidence), so
+  there is nothing to delete and nothing to test. Recorded in KNOWN_CONSTRAINTS with
+  the QListWidget-after-tab_manager-import native-crash repro found along the way.
+- CAPABILITIES.md gained shipped rows for save-on-login capture and paired devices.
+
+**Registry state at close**: R1 (code FIXED; live publish blocked on human secrets),
+R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R15, R16 **DONE**; R14 docs sweep
+in its final pass (this entry + CAPABILITIES rows). Full suite at close:
+**3504 passed, 56 skipped, 1657 subtests**; all gates green (ruff F401/F811/F841/F821,
+engine_report, check_engine_security, node --test, git diff --check, pyright baseline,
+pip-audit).

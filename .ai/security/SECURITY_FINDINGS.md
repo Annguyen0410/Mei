@@ -23,6 +23,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | F-25 | "Strict Referer" privacy toggle was a no-op | Low | Confirmed | Fixed (control removed) |
 | F-28 | Challenge whitelist included all of `cloudflare.com` | Low | Confirmed | Fixed and verified |
 | F-29 | Privacy wording promised what the implementation did not do | Low | Confirmed | Fixed (wording + code) |
+| F-41 | OTR tabs leak into persistent surfaces: split view from an incognito tab loaded through the window's persistent profile, and duplicating an incognito tab produced a persistent copy whose URL reached session/tab-set/history stores | Medium | High | Fixed and verified (R9: split refuses private sources, duplication keeps the flag, `tests/test_otr_lifecycle.py`) |
 | F-31 | Favicon cache is unbounded and keyed by full URL | Low | High | Fixed and verified (R5: origin-keyed bounded LRU + disk prune, `tests/test_favicon_cache.py`) |
 | F-30 | Order-dependent test relied on another test importing `unittest.mock` | Info | Confirmed | Fixed and verified |
 | F-33 | `cryptography>=41` allowed vulnerable installs (pip-audit) | Medium | Confirmed | Fixed (floor raised to 48.0.1) |

@@ -127,12 +127,29 @@ class DockingMixin:
         web_w = max(320, total - rail - split_w - panel_w - ai_w)
         self.panel_split.setSizes([split_w, web_w, panel_w, ai_w, rail])
 
-    def open_split_view(self, url: str, title: str = "Split"):
-        """Show a second live page beside the main one."""
+    def open_split_view(self, url: str, title: str = "Split", source_browser=None):
+        """Show a second live page beside the main one.
+
+        The split surface lives on the window's persistent profile, so an
+        incognito source must be refused: loading a private page here would
+        write its cookies and storage to disk (F-41).
+        """
         url = (url or "").strip()
         if not url or url in ("about:blank", "about:newtab"):
             self._flash_status("Split view needs a real page URL")
             return
+        if source_browser is not None:
+            try:
+                private = bool(source_browser.property("is_incognito")) or (
+                    source_browser.page().profile().isOffTheRecord()
+                )
+            except Exception:
+                # Cannot prove the source is private? Refuse — the split
+                # surface is persistent and a leak here is permanent.
+                private = True
+            if private:
+                self._flash_status("Split view is unavailable for incognito tabs (it would leave the private profile)")
+                return
         view = self._ensure_split_view()
         self.lbl_split_title.setText((title or "Split")[:40])
         self._split_url = url

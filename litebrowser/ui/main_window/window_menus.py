@@ -35,6 +35,19 @@ from litebrowser.ui.dialogs.common import (
 )
 
 
+def _tab_is_incognito(browser, item) -> bool:
+    """True when the tab is (or cannot be proven not to be) private (F-41)."""
+    try:
+        meta = dict(item.data(TAB_META_ROLE) or {}) if item is not None else {}
+        if meta.get("incognito"):
+            return True
+        if browser is not None:
+            return bool(browser.property("is_incognito")) or browser.page().profile().isOffTheRecord()
+    except Exception:
+        return True
+    return False
+
+
 class MenusMixin:
     """Tab/bookmark context menus, options menu, extension import center."""
 
@@ -148,7 +161,7 @@ class MenusMixin:
         menu = QMenu(self)  # parented: inherits the shell theme QSS
         copy_url_action = menu.addAction("Copy tab URL")
         split_action = menu.addAction("Show beside (split view)")
-        split_action.setEnabled(browser is not None)
+        split_action.setEnabled(browser is not None and not _tab_is_incognito(browser, item))
         reopen_incognito_action = menu.addAction("Reopen in incognito")
         suspend_action = menu.addAction("Suspend tab")
         suspend_action.setEnabled(browser is not None and not is_current and not is_pinned)
@@ -199,7 +212,7 @@ class MenusMixin:
                 except Exception:
                     url = ""
             if url:
-                self.open_split_view(url, metadata.get("title") or "Split")
+                self.open_split_view(url, metadata.get("title") or "Split", source_browser=browser)
         elif action == reopen_incognito_action:
             url = metadata.get("url", "")
             if not url and browser is not None:

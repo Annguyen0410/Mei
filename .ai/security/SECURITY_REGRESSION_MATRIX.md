@@ -28,6 +28,7 @@ Every fixed finding has a test that fails if the fix is reverted. Node IDs are s
 | URL policy | Normaliser accepts or refuses, never crashes | `…::TestUrlNormalisationInvariants::test_normalizer_accepts_or_refuses_but_never_crashes` |
 | F-30 | Subscription bounds test no longer depends on import order | `tests/test_adblock_subscriptions.py::TestBounds` |
 | F-31 | Favicon cache is origin-keyed, LRU-bounded, and the disk cache is capped | `tests/test_favicon_cache.py` |
+| F-41 | OTR tabs never reach persistent surfaces (split/duplicate/session/tab-sets/history) | `tests/test_otr_lifecycle.py` |
 | F-32 | Atomic-write, backup/restore, encrypted-temp and update failures leave a log trace | `tests/test_data_integrity_services.py::TestFailureLogging` |
 | F-32 | Browser policy-script, pref-reload, favicon and relay failures leave a log trace | `tests/test_error_surfacing_browser.py` |
 | F-32 | Secret-store permission and notes-cleanup failures leave a log trace | `tests/test_error_surfacing_core.py` |

@@ -713,7 +713,7 @@ class TabManager:
             placeholder.deleteLater()
         self.stack.insertWidget(index, browser)
         self.browsers[index] = browser
-        self._set_metadata(item, hibernated=False)
+        self._set_metadata(item, hibernated=False, incognito=is_incognito)
         self._clear_hibernated_visual(item)
         if target_url == "about:newtab":
             browser.page().setHtml(self.window.get_new_tab_html(), QUrl("about:newtab"))
@@ -733,6 +733,10 @@ class TabManager:
 
     def add_tab(self, qurl=None, label="New Tab", is_active=True, is_incognito=False, session_data=None):
         session_data = session_data or {}
+        # F-41: one source of truth for privacy. A restored or duplicated tab
+        # carries its incognito flag in session_data; the parameter covers
+        # freshly created private tabs. Either makes the tab private.
+        is_incognito = bool(is_incognito or session_data.get("incognito"))
         show_new_tab_page = qurl is None and not is_incognito and not session_data
         if qurl is None:
             # Incognito Ctrl+T must not silently load Google: a fresh private
@@ -1265,6 +1269,18 @@ class TabManager:
         url = metadata.get("url") or "https://google.com"
         metadata["pinned"] = bool(item.data(TAB_PINNED_ROLE))
         metadata["workspace_id"] = item.data(Qt.UserRole + workspace_manager.WORKSPACE_ROLE)
+        # F-41: duplicating an incognito tab must produce another incognito
+        # tab. A persistent copy would save the private URL into session,
+        # tab-set and history stores. If the flag cannot be proven false, the
+        # duplicate stays private.
+        browser = self.browsers[row]
+        try:
+            is_incog = bool(metadata.get("incognito")) or bool(browser.property("is_incognito")) or (
+                browser.page().profile().isOffTheRecord()
+            )
+        except Exception:
+            is_incog = True
+        metadata["incognito"] = is_incog
         self.add_tab(QUrl(url), metadata.get("title") or "Tab", is_active=True, session_data=metadata)
 
     def optimize_memory(self, notify=True):

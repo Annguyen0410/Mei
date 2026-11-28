@@ -36,6 +36,7 @@ from PyQt5.QtWidgets import (
 _app = QApplication.instance() or QApplication([])
 
 import litebrowser.ui.main_window.window as _wm
+import litebrowser.ui.main_window.window_sidebar_mixins as _wsm
 
 
 class _FakeAnim(QObject):
@@ -75,6 +76,7 @@ class _FakeAnim(QObject):
 
 
 _wm.QVariantAnimation = _FakeAnim
+_wsm.QVariantAnimation = _FakeAnim
 
 
 class _SidebarHost(QMainWindow):

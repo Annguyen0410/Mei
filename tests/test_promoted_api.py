@@ -128,7 +128,7 @@ class TestCallersExist(unittest.TestCase):
         ("ui/shell/settings_page.py", "page_monitor.load_monitors("),
         ("ui/dialogs/navigation.py", "workspace_manager.rename_workspace("),
         ("ui/dialogs/sessions.py", "tab_sets.rename_tab_set("),
-        ("ui/personal_window.py", "personal_plan.update_plan_settings("),
+        ("ui/personal_planner.py", "personal_plan.update_plan_settings("),
         ("ui/app_shell.py", "def run_in_background"),
     )
 

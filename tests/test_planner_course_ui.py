@@ -7,6 +7,7 @@ a course to category/colour, and double-click editing writes back a block.
 import os
 import sys
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -108,11 +109,10 @@ class TestPlannerCourseUI(unittest.TestCase):
                     "course_id": course["id"],
                 }
 
-        import litebrowser.ui.personal_window as pw
+        import litebrowser.ui.personal_planner as personal_planner
 
-        self._patched.append(("_BlockDialog", pw._BlockDialog))
-        pw._BlockDialog = _FakeDialog
-        win._planner_edit_block(block["id"])
+        with mock.patch.object(personal_planner, "_BlockDialog", _FakeDialog):
+            win._planner_edit_block(block["id"])
 
         stored = personal_plan.load_plan(self.base)["time_blocks"][0]
         self.assertEqual(stored["title"], "Tự học 2")

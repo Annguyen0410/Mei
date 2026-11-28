@@ -172,6 +172,14 @@ def show_privacy_dialog(parent):
     row_file.addWidget(btn_browse)
     layout.addLayout(row_file)
 
+    lbl_adblock_limits = QLabel(
+        "Supported rules: ||domain^ and plain domain names. Cosmetic filters, "
+        "$ options, and regex rules are not applied."
+    )
+    lbl_adblock_limits.setObjectName("MutedLabel")
+    lbl_adblock_limits.setWordWrap(True)
+    layout.addWidget(lbl_adblock_limits)
+
     lbl_subs = QLabel("Subscribed filters (auto-updated)")
     lbl_subs.setObjectName("SectionTitle")
     layout.addWidget(lbl_subs)

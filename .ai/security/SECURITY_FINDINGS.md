@@ -48,7 +48,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | 15 | Workspace vs profile confusion | **Needs investigation.** Workspaces are string IDs inside one profile; no typed separation. No concrete cross-profile exposure found. |
 | 16 | Password manager | **Reviewed, no change.** PBKDF2 390k + Fernet, locked-vault protection, legacy migration. Memory zeroization is not claimed. |
 | 17 | Qt/QtWebEngine patch gap | **No defect today.** 6.11.0 / Chromium 140 / security version 146 = floor; CI gate exists. |
-| 18 | Proxy/DNS/WebRTC leak test | **Limitation documented.** Leak test compares visible vs direct IP only; no DNS/WebRTC coverage. |
+| 18 | Proxy/DNS/WebRTC leak test | **Fixed (R8).** The check compares visible vs direct IP only; the UI copy now states that scope verbatim (label + both verdicts) and no longer implies DNS/WebRTC coverage. Pinned by `tests/test_vpn_leak_copy.py`. |
 | 19 | Other architecture/lifecycle issues | **Mixed.** Fixed download counter and test isolation; silent exception suppression remains (F-32). |
 
 ## Details — fixed findings

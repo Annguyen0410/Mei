@@ -117,7 +117,7 @@ class TestDialogVerbRoles(unittest.TestCase):
             dialog = self._capture(vpn_module, vpn_module.show_vpn_hub)
         self._assert_shape(dialog, "vpn hub")
         labels = _menu_labels(dialog)
-        self.assertTrue(_menu_has(labels, "Run DNS leak test"))
+        self.assertTrue(_menu_has(labels, "Run IP leak check (visible vs direct)"))
         self.assertTrue(_menu_has(labels, "Load free proxies (HTTPS)"))
         self.assertTrue(_menu_has(labels, "Detailed form…"))
         # Disconnect stays a visible verb: it is the one people hunt for.

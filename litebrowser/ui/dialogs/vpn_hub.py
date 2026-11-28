@@ -182,9 +182,13 @@ def run_leak_test(parent, base_dir) -> None:
             return
         if protected and browser_ip and os_ip and browser_ip == os_ip:
             verdict = ("⚠ <b>Possible leak:</b> the browser's visible IP matches the direct path while a proxy is enabled. "
-                       "The proxy may not be covering all traffic.")
+                       "The proxy may not be covering all traffic."
+                       "<br><br><b>Scope:</b> this check compares the browser-visible IP against the direct "
+                       "connection only — it does not detect DNS or WebRTC leaks.")
         elif protected and browser_ip:
-            verdict = f"🛡 <b>No obvious leak.</b> Browser exits via {browser_ip}; direct path was {os_ip or 'unknown'}."
+            verdict = (f"🛡 <b>No IP mismatch found.</b> Browser exits via {browser_ip}; direct path was {os_ip or 'unknown'}."
+                       "<br><br><b>Scope:</b> this check compares the browser-visible IP against the direct "
+                       "connection only — it does not detect DNS or WebRTC leaks.")
         else:
             verdict = f"ℹ No proxy enabled. Browser IP: <b>{browser_ip or '?'}</b> · direct: {os_ip or '?'}"
         box = QMessageBox(parent)
@@ -479,7 +483,7 @@ def show_vpn_hub(parent) -> None:
         secondary=(btn_test, btn_disconnect),
         menu=(
             ("Load free proxies (HTTPS)", on_fetch),
-            ("Run DNS leak test", lambda: run_leak_test(parent, base_dir)),
+            ("Run IP leak check (visible vs direct)", lambda: run_leak_test(parent, base_dir)),
             (None, None),
             ("Detailed form…", _open_manual),
         ),

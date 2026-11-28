@@ -116,3 +116,65 @@ jobs:
           foreach ($line in ($lines | Select-Object -Last 2)) {
             if ($line.Trim()) { Write-Output "::error::summary: $line" }
           }
+
+  # R10 / F-30 class: the suite must pass in ANY order. pytest-randomly is
+  # pinned so the shuffle algorithm cannot move underneath us, and a fresh
+  # seed runs on every job. An ordering bug shows up here instead of only on
+  # the machine that happened to run files alphabetically.
+  random-order:
+    name: tests · randomized order
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "PyQt6==6.11.0" "PyQt6-WebEngine==6.11.0" "cryptography>=48.0.1" "segno>=1.6.0" "pytest>=7.0" "hypothesis>=6.0" "pytest-randomly==3.16.0"
+
+      - name: Tests (shuffled)
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          python -m pytest -p no:cacheprovider --no-header -q -o faulthandler_timeout=600 -p randomly 2>&1 | Tee-Object -FilePath pytest.log
+          exit $LASTEXITCODE
+
+  # R11: supply-chain and type gates. pip-audit failed closed once already
+  # (PYSEC-2026 in cryptography); pyright runs on the modules that are clean
+  # today (see pyrightconfig.json — the include list only grows). UI/browser
+  # stay out of scope until core/services are fully covered.
+  audit:
+    name: pip-audit · pyright
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install audit tools
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pip-audit==2.7.3" "pyright==1.1.403"
+
+      - name: pip-audit (pinned requirements)
+        shell: pwsh
+        run: pip-audit -r requirements.txt
+
+      - name: pyright (core + services, clean baseline)
+        shell: pwsh
+        run: python -m pyright

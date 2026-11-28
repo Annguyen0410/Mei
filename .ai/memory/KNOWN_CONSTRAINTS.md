@@ -49,3 +49,13 @@
   must not require network, a display, or a specific wall-clock hour.
 - **`uv.lock` is not regenerated** by the dependency-floor change; run `uv lock` when the
   next release is prepared.
+
+## Test environment (Windows)
+
+- **A fresh process must build its widgets before importing `litebrowser.browser.tab_manager`.**
+  Creating a `QListWidget` *after* that import provokes a native crash (exit 127) in the
+  offscreen Qt platform — verified minimal repro:
+  `QApplication` → `import litebrowser.browser.tab_manager` → `QListWidget()` → crash;
+  the reverse order is fine. Unit tests for tab-manager logic therefore use plain fakes
+  (`tests/test_tab_groups_runtime.py`); widget-level behaviour is covered by the theme
+  tests and the subprocess probes, which import tab_manager only after their widgets.

@@ -2,8 +2,9 @@ from litebrowser.core import prefs
 
 WORKSPACE_ROLE = 2  # Qt.UserRole + 2 for workspace_id on tab item
 
-PRIMARY_WORKSPACE_ID = "ws1"
+from litebrowser.core.ids import WorkspaceId, parse_workspace_id
 SECONDARY_WORKSPACE_ID = "ws2"
+PRIMARY_WORKSPACE_ID = "ws1"
 DEFAULT_WORKSPACES = [
     {"id": PRIMARY_WORKSPACE_ID, "name": "Workspace 1"},
     {"id": SECONDARY_WORKSPACE_ID, "name": "Workspace 2"},
@@ -23,14 +24,14 @@ def get_workspaces_list(base_dir):
     return data.get("workspaces", list(DEFAULT_WORKSPACES))
 
 
-def get_current_id(base_dir):
+def get_current_id(base_dir) -> WorkspaceId:
     data = load(base_dir)
     current_id = data.get("current_id", PRIMARY_WORKSPACE_ID)
     valid_ids = {item["id"] for item in get_workspaces_list(base_dir)}
-    return current_id if current_id in valid_ids else PRIMARY_WORKSPACE_ID
+    return WorkspaceId(current_id if current_id in valid_ids else PRIMARY_WORKSPACE_ID)
 
 
-def set_current_id(base_dir, workspace_id):
+def set_current_id(base_dir, workspace_id: WorkspaceId):
     data = load(base_dir)
     valid_ids = {item["id"] for item in data.get("workspaces", []) if isinstance(item, dict) and item.get("id")}
     data["current_id"] = workspace_id if workspace_id in valid_ids else PRIMARY_WORKSPACE_ID
@@ -45,7 +46,7 @@ def add_workspace(base_dir, name):
     workspaces.append({"id": wid, "name": name or "Workspace"})
     data["workspaces"] = workspaces
     save(base_dir, data)
-    return wid
+    return parse_workspace_id(wid)
 
 
 def remove_workspace(base_dir, workspace_id):

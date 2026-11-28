@@ -74,11 +74,8 @@ class UpdateHandlingMixin:
         self.update_status_text = f"Downloading {info.latest_version} — verifying before install..."
         self.refresh_shell()
         future = self._executor.submit(
-            update_service.download_update_package,
-            info.download_url,
-            info.latest_version,
-            info.sha256,
-            info.size,
+            update_service.download_and_stage_update,
+            info,
             progress_callback=lambda received, total: self.update_progress.emit(received, total),
         )
         future.add_done_callback(lambda done: self.update_downloaded.emit(done, info))
@@ -174,6 +171,9 @@ class UpdateHandlingMixin:
                 package_path, update_service.local_channel_packages(), info.sha256, info.size
             )
         except Exception as exc:
+            # The web_support bundle (if any) is already swapped in; an exe
+            # failure must not leave sites newer than the build (R2).
+            update_service.rollback_web_support()
             self.update_status_text = update_service.format_error(exc)
             self.refresh_shell()
             QMessageBox.warning(self, "Update", self.update_status_text)

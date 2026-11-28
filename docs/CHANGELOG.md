@@ -19,6 +19,12 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on `PyQ
 >   `dist\web_support`, and only `dist\Mei.exe` was ever produced, so the step failed
 >   with "No files found matching dist\web_support\*" and every release shipped
 >   without an installer. The release workflow now stages the sites folder first.
+> - **The bundled sites folder now updates.** `update.json` has always declared a
+>   `web_support` bundle, but the updater ignored it. Updates can now download the
+>   bundle, SHA-256 verify it before anything is replaced, extract it with the
+>   bounded-import defences (traversal/absolute paths refused, size budgets), and
+>   swap the folder atomically with a `.bak` rollback copy that a failed exe swap
+>   restores. A manifest without the section stays valid.
 > - **Pre-releases can be built without a signing certificate.** The publisher
 >   required a signed update manifest even for an Alpha, which contradicts the rule
 >   it documents (Alphas never reach `releases/latest`). Stable builds are still

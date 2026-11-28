@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 
-from litebrowser.core import app_version, product
+from litebrowser.core import app_paths, app_version, product
 from litebrowser.core.log import get_logger
 
 _log = get_logger("update")
@@ -96,6 +96,12 @@ class UpdateInfo:
     # "local-manual" or "remote" — shown to the user instead of hiding where an
     # update came from.
     channel_kind: str = "remote"
+    # The bundled-sites bundle (``web_support``), when the manifest carries one.
+    # Optional and additive: an older manifest without the section stays valid
+    # and leaves these empty (R2).
+    web_support_url: str = ""
+    web_support_sha256: str = ""
+    web_support_size: int = 0
 
 
 def file_sha256(path: str, chunk_size: int = 1024 * 1024) -> str:
@@ -282,6 +288,49 @@ def _wrong_channel_error(declared: str) -> ValueError:
     )
 
 
+def _parse_manifest_size(metadata: dict, what: str) -> int:
+    try:
+        size = int(metadata.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if size < 0:
+        size = 0
+    if size > MAX_PACKAGE_BYTES:
+        raise ValueError(f"The update manifest advertises an implausibly large {what}. Refusing it.")
+    return size
+
+
+def _web_support_fields(metadata: dict) -> tuple[str, str, int]:
+    """Parse the optional ``web_support`` bundle section (R2).
+
+    Additive: a manifest without the section stays valid and yields empty
+    fields. A declared section is validated exactly as strictly as the main
+    package: a malformed hash or implausible size refuses the whole manifest.
+    """
+    section = metadata.get("web_support")
+    if not section:
+        return "", "", 0
+    if not isinstance(section, dict):
+        raise ValueError("The update manifest declares a malformed web_support section. Refusing it.")
+    url = str(section.get("download_url") or "").strip()
+    sha256 = str(section.get("sha256") or "").strip()
+    if sha256 and not SHA256_RE.match(sha256):
+        raise ValueError(
+            "The update manifest declares a malformed web_support SHA-256 hash. Refusing it."
+        )
+    try:
+        size = int(section.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if size < 0:
+        size = 0
+    if size > MAX_PACKAGE_BYTES:
+        raise ValueError(
+            "The update manifest advertises an implausibly large web_support bundle. Refusing it."
+        )
+    return url, sha256, size
+
+
 def check_for_updates(metadata_url: str | None = None, app_dir: str = "") -> UpdateInfo:
     """Check for updates. Raises a clear error if no update server is configured.
 
@@ -324,14 +373,8 @@ def check_for_updates(metadata_url: str | None = None, app_dir: str = "") -> Upd
     sha256 = _manifest_sha256(metadata)
     if sha256 and not SHA256_RE.match(sha256):
         raise ValueError("The update manifest declares a malformed SHA-256 hash. Refusing it.")
-    try:
-        size = int(metadata.get("size") or 0)
-    except (TypeError, ValueError):
-        size = 0
-    if size < 0:
-        size = 0
-    if size > MAX_PACKAGE_BYTES:
-        raise ValueError("The update manifest advertises an implausibly large package. Refusing it.")
+    size = _parse_manifest_size(metadata, "the package")
+    web_support_url, web_support_sha256, web_support_size = _web_support_fields(metadata)
     current_version = app_version.APP_VERSION
     has_update = _version_is_newer(latest_version, current_version)
     manual = bool(local_source(download_url) or local_channel_path(app_dir))
@@ -386,6 +429,9 @@ def check_for_updates(metadata_url: str | None = None, app_dir: str = "") -> Upd
         key_id=key_id,
         signature_verified=signature_verified,
         channel_kind="local-manual" if channel_is_local or manual else "remote",
+        web_support_url=web_support_url,
+        web_support_sha256=web_support_sha256,
+        web_support_size=web_support_size,
     )
 
 
@@ -574,6 +620,258 @@ def _downloaded_packages() -> list[str]:
     ]
 
 
+# --------------------------------------------------------------------------- #
+# Bundled sites (web_support) updates — R2
+# --------------------------------------------------------------------------- #
+WEB_SUPPORT_BACKUP_SUFFIX = ".__mei_bak"
+WEB_SUPPORT_STAGING_SUFFIX = ".__mei_new"
+MIN_WEB_SUPPORT_BYTES = 1024
+MAX_WEB_SUPPORT_MEMBER_BYTES = 200 * 1024 * 1024
+MAX_WEB_SUPPORT_TOTAL_BYTES = 800 * 1024 * 1024
+
+
+def _verify_web_support_package(package_path: str, expected_sha256: str = "", expected_size: int = 0) -> None:
+    """Streaming verification for the web_support bundle, before any swap.
+
+    Same rule as the exe path — a declared hash must match the bytes — but the
+    size floor fits a sites bundle instead of the 200 MB installer.
+    """
+    if not os.path.isfile(package_path):
+        raise FileNotFoundError(package_path)
+    size = os.path.getsize(package_path)
+    if size < MIN_WEB_SUPPORT_BYTES:
+        raise ValueError(
+            f"Downloaded web_support bundle is only {size} bytes — the download likely failed."
+        )
+    if size > MAX_PACKAGE_BYTES:
+        raise ValueError("Downloaded web_support bundle is larger than Mei will accept.")
+    if expected_size and size != expected_size:
+        raise ValueError(
+            f"Downloaded web_support bundle is {size} bytes but the release manifest declared "
+            f"{expected_size}. Refusing to install it."
+        )
+    if expected_sha256:
+        digest = file_sha256(package_path)
+        if digest.lower() != expected_sha256.lower():
+            raise ValueError(
+                "The downloaded web_support bundle does not match the SHA-256 in the release "
+                "manifest. Refusing to install it."
+            )
+
+
+def _web_support_member_name_ok(name: str) -> bool:
+    """Same traversal/absolute-path rules as the bounded extension import."""
+    normalized = (name or "").replace("\\", "/")
+    if not normalized or normalized.startswith("/"):
+        return False
+    if re.match(r"^[A-Za-z]:", normalized):
+        return False
+    return ".." not in normalized.split("/")
+
+
+def extract_web_support_bounded(package_path: str, staging_dir: str) -> None:
+    """Extract a web_support ZIP into ``staging_dir`` with bounded-import defences.
+
+    Traversal and absolute member names are refused; per-member and total
+    budgets are enforced while STREAMING, so a header that lies about its
+    uncompressed size cannot fill the disk either.
+    """
+    import zipfile
+
+    with zipfile.ZipFile(package_path) as archive:
+        infos = [i for i in archive.infolist() if not i.is_dir()]
+        total_declared = 0
+        for info in infos:
+            if not _web_support_member_name_ok(info.filename):
+                raise ValueError(
+                    f"web_support bundle member {info.filename!r} escapes the target directory. Refusing it."
+                )
+            if info.file_size > MAX_WEB_SUPPORT_MEMBER_BYTES:
+                raise ValueError(
+                    f"web_support bundle member {os.path.basename(info.filename)} expands beyond the per-file limit."
+                )
+            total_declared += info.file_size
+            if total_declared > MAX_WEB_SUPPORT_TOTAL_BYTES:
+                raise ValueError("web_support bundle expands beyond the total size limit. Refusing it.")
+        for info in infos:
+            dest = os.path.join(staging_dir, *info.filename.split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            written = 0
+            with archive.open(info) as src, open(dest, "wb") as out:
+                while True:
+                    chunk = src.read(1024 * 256)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > MAX_WEB_SUPPORT_MEMBER_BYTES:
+                        raise ValueError(
+                            f"web_support bundle member {os.path.basename(info.filename)} lied about its size."
+                        )
+                    out.write(chunk)
+
+
+def download_web_support_package(
+    update: UpdateInfo,
+    timeout: int = 30,
+    progress_callback=None,
+) -> str:
+    """Stream the ``web_support`` bundle to the update download folder (R2).
+
+    The file is verified again immediately before the swap — never trusted on
+    download alone.
+    """
+
+    def _accept() -> str:
+        try:
+            _verify_web_support_package(target_path, update.web_support_sha256, update.web_support_size)
+        except Exception:
+            try:
+                os.remove(target_path)
+            except OSError as cleanup_exc:
+                _log.warning("could not remove rejected web_support download %s: %s", target_path, cleanup_exc)
+            raise
+        return target_path
+
+    if not update.web_support_url:
+        raise ValueError("This update does not carry a web_support bundle.")
+    target_dir = os.path.join(tempfile.gettempdir(), app_version.APP_NAME, "updates")
+    os.makedirs(target_dir, exist_ok=True)
+    target_path = os.path.join(target_dir, f"{app_version.APP_NAME}-{update.latest_version}-web_support.zip")
+    local = local_source(update.web_support_url)
+    try:
+        if local:
+            total = os.path.getsize(local)
+            shutil.copyfile(local, target_path)
+            if progress_callback:
+                progress_callback(total, total)
+            return _accept()
+        request = urllib.request.Request(
+            update.web_support_url,
+            headers={"User-Agent": f"{app_version.APP_NAME}/{app_version.APP_VERSION}"},
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            try:
+                declared = int(response.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                declared = 0
+            if declared > MAX_PACKAGE_BYTES:
+                raise ValueError("The web_support download is larger than Mei will accept.")
+            received = 0
+            with open(target_path, "wb") as output:
+                while True:
+                    chunk = response.read(1024 * 256)
+                    if not chunk:
+                        break
+                    received += len(chunk)
+                    if received > MAX_PACKAGE_BYTES:
+                        raise ValueError("The web_support download is larger than Mei will accept.")
+                    output.write(chunk)
+            if progress_callback:
+                progress_callback(received, received)
+        return _accept()
+    except Exception:
+        try:
+            os.remove(target_path)
+        except OSError as cleanup_exc:
+            _log.warning("could not remove partial web_support download %s: %s", target_path, cleanup_exc)
+        raise
+
+
+def download_and_stage_update(update: UpdateInfo, *, progress_callback=None) -> str:
+    """Download + verify everything an update ships (R2 coordination seam).
+
+    Returns the verified exe package path for ``install_downloaded_update``.
+    When the manifest carries a ``web_support`` bundle it is downloaded,
+    verified and swapped in here — with its ``.bak`` rollback copy — so the
+    exe swap that follows only ever pairs with verified bundle content. If the
+    bundle step fails, the bundle is rolled back and the error surfaces; the
+    already-downloaded exe package is kept for a retry.
+    """
+    package_path = download_update_package(
+        update.download_url,
+        update.latest_version,
+        update.sha256,
+        update.size,
+        progress_callback=progress_callback,
+    )
+    if update.web_support_url:
+        try:
+            bundle_path = download_web_support_package(update, progress_callback=progress_callback)
+            install_web_support_package(
+                bundle_path, update.web_support_sha256, update.web_support_size
+            )
+        except Exception:
+            rollback_web_support()
+            raise
+    return package_path
+
+
+def install_web_support_package(
+    package_path: str,
+    expected_sha256: str = "",
+    expected_size: int = 0,
+    *,
+    web_support_dir: str = "",
+    app_dir: str = "",
+) -> dict:
+    """Verify-then-swap the bundled sites directory atomically (R2).
+
+    Order is enforced: the package is SHA-256 verified FIRST (streaming), then
+    extracted into a staging directory beside the live one, then swapped in
+    with ``os.rename``. The previous directory is kept as ``….__mei_bak`` for
+    the rollback window (``cleanup_old_artifacts`` sweeps it later). Any
+    failure restores the previous directory and leaves the live one untouched.
+    """
+    target = web_support_dir or app_paths.web_support_root(app_dir)
+    _verify_web_support_package(package_path, expected_sha256, expected_size)  # verify BEFORE any swap
+
+    staging = target + WEB_SUPPORT_STAGING_SUFFIX
+    backup = target + WEB_SUPPORT_BACKUP_SUFFIX
+    for leftover in (staging,):
+        if os.path.isdir(leftover):
+            shutil.rmtree(leftover)
+    os.makedirs(staging, exist_ok=True)
+    try:
+        extract_web_support_bounded(package_path, staging)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    if os.path.isdir(backup):
+        shutil.rmtree(backup)
+    swapped_old = False
+    try:
+        if os.path.isdir(target):
+            os.rename(target, backup)
+            swapped_old = True
+        os.rename(staging, target)
+    except OSError as exc:
+        # Rollback: the live directory must end up exactly as it was.
+        shutil.rmtree(staging, ignore_errors=True)
+        if swapped_old and os.path.isdir(backup) and not os.path.isdir(target):
+            try:
+                os.rename(backup, target)
+            except OSError as restore_exc:
+                _log.error("web_support rollback failed: %s", restore_exc)
+        raise OSError(f"web_support swap failed, previous content restored: {exc}") from exc
+
+    _log.info("web_support bundle swapped into place (previous copy kept at %s)", backup)
+    return {"target": target, "backup": backup}
+
+
+def rollback_web_support(*, web_support_dir: str = "", app_dir: str = "") -> bool:
+    """Restore the ``….__mei_bak`` copy if a later update step failed."""
+    target = web_support_dir or app_paths.web_support_root(app_dir)
+    backup = target + WEB_SUPPORT_BACKUP_SUFFIX
+    if not os.path.isdir(backup):
+        return False
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    os.rename(backup, target)
+    _log.info("web_support rolled back from %s", backup)
+    return True
+
+
 def cleanup_old_artifacts(
     app_dir: str = "",
     *,
@@ -608,6 +906,31 @@ def cleanup_old_artifacts(
             continue
         removed.append(path)
         freed += size
+
+    # web_support swap leftovers (R2): stale staging/backup directories beside
+    # the live bundle. Same min-age rule: the current update's rollback window
+    # is never swept out from under the user.
+    ws_root = app_paths.web_support_root(app_dir)
+    for suffix in (WEB_SUPPORT_STAGING_SUFFIX, WEB_SUPPORT_BACKUP_SUFFIX):
+        stale_dir = ws_root + suffix
+        if not os.path.isdir(stale_dir):
+            continue
+        try:
+            if min_age_seconds and now - os.path.getmtime(stale_dir) < min_age_seconds:
+                continue
+            dir_size = 0
+            for root, _dirs, files in os.walk(stale_dir):
+                for name in files:
+                    try:
+                        dir_size += os.path.getsize(os.path.join(root, name))
+                    except OSError:
+                        pass
+            shutil.rmtree(stale_dir)
+        except OSError as exc:
+            errors.append(f"{stale_dir}: {exc}")
+            continue
+        removed.append(stale_dir)
+        freed += dir_size
 
     if removed:
         _log.info(

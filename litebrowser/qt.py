@@ -15,24 +15,39 @@ directly, and only lets it shrink, so the binding swap stays a one-file change.
 Importing this module goes through ``litebrowser/__init__``, so the shim is
 always active first.
 """
-from PyQt5 import (  # noqa: F401
-    QtCore,
-    QtGui,
-    QtNetwork,
-    QtPrintSupport,
-    QtWidgets,
-)
+from typing import TYPE_CHECKING
 
-try:  # QtWebEngineCore/QtWebEngineWidgets ship with PyQt*WebEngine
-    from PyQt5 import QtWebEngineCore, QtWebEngineWidgets  # noqa: F401
-except ImportError:  # pragma: no cover - only when WebEngine is absent
-    QtWebEngineCore = None  # type: ignore[assignment]
-    QtWebEngineWidgets = None  # type: ignore[assignment]
+if TYPE_CHECKING:
+    # Static analysis (pyright in CI, where PyQt5 is deliberately not installed)
+    # types the facade against the binding that ships. At runtime the PyQt5 names
+    # in the else-branch are redirected onto that binding by qt_compat.
+    from PyQt6 import (  # noqa: F401
+        QtCore,
+        QtGui,
+        QtNetwork,
+        QtPrintSupport,
+        QtWidgets,
+    )
+    from PyQt6 import QtWebChannel, QtWebEngineCore, QtWebEngineWidgets  # noqa: F401
+else:
+    from PyQt5 import (  # noqa: F401
+        QtCore,
+        QtGui,
+        QtNetwork,
+        QtPrintSupport,
+        QtWidgets,
+    )
 
-try:  # WebChannel is optional (panels work without it)
-    from PyQt5 import QtWebChannel  # noqa: F401
-except ImportError:  # pragma: no cover - optional dependency
-    QtWebChannel = None  # type: ignore[assignment]
+    try:  # QtWebEngineCore/QtWebEngineWidgets ship with PyQt*WebEngine
+        from PyQt5 import QtWebEngineCore, QtWebEngineWidgets  # noqa: F401
+    except ImportError:  # pragma: no cover - only when WebEngine is absent
+        QtWebEngineCore = None  # type: ignore[assignment]
+        QtWebEngineWidgets = None  # type: ignore[assignment]
+
+    try:  # WebChannel is optional (panels work without it)
+        from PyQt5 import QtWebChannel  # noqa: F401
+    except ImportError:  # pragma: no cover - optional dependency
+        QtWebChannel = None  # type: ignore[assignment]
 
 # QShortcut moved from QtWidgets to QtGui in PyQt6; expose whichever exists so
 # callers do not have to care which binding is active.

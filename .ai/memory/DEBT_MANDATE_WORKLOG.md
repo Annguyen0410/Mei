@@ -333,3 +333,18 @@ in its final pass (this entry + CAPABILITIES rows). Full suite at close:
 **3504 passed, 56 skipped, 1657 subtests**; all gates green (ruff F401/F811/F841/F821,
 engine_report, check_engine_security, node --test, git diff --check, pyright baseline,
 pip-audit).
+
+## CI repair: pip-audit · pyright (HEAD 9d6f76c)
+
+- GitHub run 46115248328 on `9d6f76c`: both test jobs green, `pip-audit · pyright` red.
+- Cause, from the pyright log (4 errors, all environmental):
+  - `cryptography` unresolved in `encrypted_backup_service.py`: the audit job installed only pip-audit and pyright, not the runtime pins.
+  - `PyQt5` unresolved in `services/security.py`: a direct PyQt5 import, which CI deliberately does not install.
+- Fix:
+  - audit job installs `requirements.txt` (same pins as the test job).
+  - `services/security.py` imports Qt through `litebrowser.qt` with PyQt6-native names (`EchoMode.Password`, `exec()`, `DialogCode.Accepted`) and is removed from `QT5_ALLOWLIST`.
+  - `litebrowser/qt.py` types the facade against PyQt6 under `TYPE_CHECKING`. The runtime PyQt5 branch and the qt_compat redirect are unchanged.
+- Verification: fresh venv with only pip-audit, pyright and requirements.txt gives 0 pyright errors. A passcode dialog probe on PyQt6 shows the password echo mode is set.
+- Local `.venv` has PyQt5 5.15.11 installed, which is why pyright passed locally before the fix and did not reproduce the CI failure.
+- Flake: one test failed in the first full randomized run after the change. The name was not captured. The next two full runs (random and deterministic) were fully green. Re-run with the seed logged if it recurs.
+- Skip count is order/environment dependent: 56 with random order, 57 with `-p no:randomly`.

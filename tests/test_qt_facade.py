@@ -28,7 +28,6 @@ QT5_ALLOWLIST = {
     "litebrowser/browser/adblock.py",
     "litebrowser/browser/browser_page.py",
     "litebrowser/browser/tab_manager.py",
-    "litebrowser/services/security.py",
     "litebrowser/ui/ai_window.py",
     "litebrowser/ui/app_shell.py",
     "litebrowser/ui/components.py",

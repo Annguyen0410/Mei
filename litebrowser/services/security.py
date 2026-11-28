@@ -5,18 +5,8 @@ import hmac
 import os
 import weakref
 
-from PyQt5.QtWidgets import (
-    QCheckBox,
-    QDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QMessageBox,
-    QPushButton,
-    QVBoxLayout,
-)
-
 from litebrowser.core import prefs
+from litebrowser.qt import QtWidgets
 
 _UNLOCKED = set()  # in-memory session unlock, per base_dir
 _LOCK_LISTENERS = {}
@@ -87,7 +77,7 @@ def lock(base_dir: str) -> None:
     _LOCK_LISTENERS[key] = live
 
 
-class _PasscodeDialog(QDialog):
+class _PasscodeDialog(QtWidgets.QDialog):
     def __init__(self, parent, title: str, mode: str):
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -96,37 +86,37 @@ class _PasscodeDialog(QDialog):
         self._remember = True
         self._mode = mode  # "set" or "unlock"
 
-        layout = QVBoxLayout(self)
+        layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        self.lbl = QLabel(
+        self.lbl = QtWidgets.QLabel(
             "Set a passcode to lock Personal/AI (per profile)." if mode == "set"
             else "Enter the passcode to unlock this area."
         )
         self.lbl.setWordWrap(True)
         layout.addWidget(self.lbl)
 
-        self.ed1 = QLineEdit()
-        self.ed1.setEchoMode(QLineEdit.Password)
+        self.ed1 = QtWidgets.QLineEdit()
+        self.ed1.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
         self.ed1.setPlaceholderText("Passcode")
         layout.addWidget(self.ed1)
 
         self.ed2 = None
         if mode == "set":
-            self.ed2 = QLineEdit()
-            self.ed2.setEchoMode(QLineEdit.Password)
+            self.ed2 = QtWidgets.QLineEdit()
+            self.ed2.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
             self.ed2.setPlaceholderText("Re-enter passcode")
             layout.addWidget(self.ed2)
 
-        self.remember = QCheckBox("Remember unlock for this session (not saved to disk)")
+        self.remember = QtWidgets.QCheckBox("Remember unlock for this session (not saved to disk)")
         self.remember.setChecked(True)
         layout.addWidget(self.remember)
 
-        row = QHBoxLayout()
+        row = QtWidgets.QHBoxLayout()
         row.addStretch(1)
-        self.btn_cancel = QPushButton("Cancel")
-        self.btn_ok = QPushButton("OK")
+        self.btn_cancel = QtWidgets.QPushButton("Cancel")
+        self.btn_ok = QtWidgets.QPushButton("OK")
         self.btn_ok.setDefault(True)
         row.addWidget(self.btn_cancel)
         row.addWidget(self.btn_ok)
@@ -152,22 +142,22 @@ def ensure_unlocked(parent, base_dir: str, title: str = "Unlock") -> bool:
 
     if not has_passcode(base_dir):
         dlg = _PasscodeDialog(parent, "Set passcode", mode="set")
-        if dlg.exec_() != QDialog.Accepted:
+        if dlg.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return False
         a, b, remember = dlg.values()
         if not a or (b is not None and a != b):
-            QMessageBox.warning(parent, "Passcode", "Passcode is empty or the re-entry does not match.")
+            QtWidgets.QMessageBox.warning(parent, "Passcode", "Passcode is empty or the re-entry does not match.")
             return False
         if not set_passcode(base_dir, a):
-            QMessageBox.warning(parent, "Passcode", "Could not set the passcode.")
+            QtWidgets.QMessageBox.warning(parent, "Passcode", "Could not set the passcode.")
             return False
         if remember:
             _UNLOCKED.add(os.path.normcase(os.path.realpath(base_dir)))
-        QMessageBox.information(parent, "Passcode", "Passcode set for this profile.")
+        QtWidgets.QMessageBox.information(parent, "Passcode", "Passcode set for this profile.")
         return True
 
     dlg = _PasscodeDialog(parent, title, mode="unlock")
-    if dlg.exec_() != QDialog.Accepted:
+    if dlg.exec() != QtWidgets.QDialog.DialogCode.Accepted:
         return False
     a, _b, remember = dlg.values()
     if verify_passcode(base_dir, a):
@@ -175,6 +165,6 @@ def ensure_unlocked(parent, base_dir: str, title: str = "Unlock") -> bool:
             _UNLOCKED.add(os.path.normcase(os.path.realpath(base_dir)))
         return True
 
-    QMessageBox.warning(parent, "Passcode", "Wrong passcode.")
+    QtWidgets.QMessageBox.warning(parent, "Passcode", "Wrong passcode.")
     return False
 

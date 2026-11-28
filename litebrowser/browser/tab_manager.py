@@ -1,6 +1,8 @@
+import collections
 import hashlib
 import os
 import time
+from urllib.parse import urlparse
 
 from PyQt5.QtCore import QSignalBlocker, QSize, Qt, QTimer, QUrl
 from PyQt5.QtGui import QColor, QIcon, QPixmap
@@ -43,7 +45,45 @@ TAB_GROUP_COLORS = (
     ("Gray", "#8d8578"),
 )
 
-_FAVICON_CACHE = {}
+_FAVICON_CACHE = collections.OrderedDict()  # origin -> png path (bounded LRU, F-31)
+_FAVICON_CACHE_MAX = 512
+_FAVICON_DISK_MAX_FILES = 1024
+
+
+def _favicon_cache_key(url) -> str:
+    """Cache key for a favicon: the site ORIGIN, not the full URL (F-31).
+
+    One favicon per site keeps the cache small and means a stale icon is
+    replaced the moment the origin serves a new one.
+    """
+    try:
+        parts = urlparse((url or "").strip())
+        if parts.scheme and parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}"
+    except Exception:
+        pass
+    return "blank"
+
+
+def _prune_favicon_disk_cache(base_dir) -> None:
+    """Keep the on-disk favicon cache bounded: drop the oldest files past the cap."""
+    try:
+        fav_dir = prefs.favicon_cache_dir(base_dir)
+        entries = [
+            os.path.join(fav_dir, name)
+            for name in os.listdir(fav_dir)
+            if name.lower().endswith(".png")
+        ]
+        if len(entries) <= _FAVICON_DISK_MAX_FILES:
+            return
+        entries.sort(key=lambda p: os.path.getmtime(p))
+        for path in entries[: len(entries) - _FAVICON_DISK_MAX_FILES]:
+            try:
+                os.remove(path)
+            except OSError as exc:
+                _log.debug("favicon prune could not remove %s: %s", path, exc)
+    except OSError as exc:
+        _log.debug("favicon disk prune skipped: %s", exc)
 
 
 class DormantTabView(QWidget):
@@ -449,13 +489,16 @@ class TabManager:
 
     def _favicon_path_for_url(self, url: str) -> str:
         global _FAVICON_CACHE
-        if url in _FAVICON_CACHE:
-            return _FAVICON_CACHE[url]
-        safe = hashlib.sha1((url or "blank").encode("utf-8", errors="ignore")).hexdigest()
+        key = _favicon_cache_key(url)
+        if key in _FAVICON_CACHE:
+            _FAVICON_CACHE.move_to_end(key)
+            return _FAVICON_CACHE[key]
+        safe = hashlib.sha1(key.encode("utf-8", errors="ignore")).hexdigest()
         result = os.path.join(prefs.favicon_cache_dir(self.base_dir), f"{safe}.png")
-        _FAVICON_CACHE[url] = result
-        if len(_FAVICON_CACHE) > 512:
-            _FAVICON_CACHE.clear()
+        _FAVICON_CACHE[key] = result
+        _FAVICON_CACHE.move_to_end(key)
+        while len(_FAVICON_CACHE) > _FAVICON_CACHE_MAX:
+            _FAVICON_CACHE.popitem(last=False)  # evict the least recently used
         return result
 
     def _refresh_hibernate_timers(self, active_index=None):
@@ -817,6 +860,7 @@ class TabManager:
                 pix = icon.pixmap(32, 32)
                 if not pix.isNull():
                     pix.save(icon_path, "PNG")
+                    _prune_favicon_disk_cache(self.base_dir)
                     metadata["icon"] = icon_path
             except Exception as exc:
                 _log.warning("could not cache the tab favicon (%s): %s", type(exc).__name__, exc)

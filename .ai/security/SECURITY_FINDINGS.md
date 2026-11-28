@@ -23,7 +23,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | F-25 | "Strict Referer" privacy toggle was a no-op | Low | Confirmed | Fixed (control removed) |
 | F-28 | Challenge whitelist included all of `cloudflare.com` | Low | Confirmed | Fixed and verified |
 | F-29 | Privacy wording promised what the implementation did not do | Low | Confirmed | Fixed (wording + code) |
-| F-31 | Favicon cache is unbounded and keyed by full URL | Low | High | Open |
+| F-31 | Favicon cache is unbounded and keyed by full URL | Low | High | Fixed and verified (R5: origin-keyed bounded LRU + disk prune, `tests/test_favicon_cache.py`) |
 | F-30 | Order-dependent test relied on another test importing `unittest.mock` | Info | Confirmed | Fixed and verified |
 | F-33 | `cryptography>=41` allowed vulnerable installs (pip-audit) | Medium | Confirmed | Fixed (floor raised to 48.0.1) |
 
@@ -37,7 +37,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | 04 | Extension script isolation | **Confirmed open** (F-24). Scripts run in `MainWorld`; changing this breaks userscripts that need page globals, so it is documented, not silently changed. |
 | 05 | Download metadata | **Fixed** (F-23). |
 | 06 | Monitoring/history/reading-progress inconsistency | **Not reproduced.** Single `activity_history.json`; no duplicate listener found. Runtime duplication was not exercised. |
-| 07 | Favicon caching | **Not reproducible as a security bug**: the app never fetches favicons; the engine supplies `iconChanged`. Cache growth keyed by URL remains open (F-31). |
+| 07 | Favicon caching | **Not reproducible as a security bug**: the app never fetches favicons; the engine supplies `iconChanged`. Cache growth keyed by URL is fixed (F-31 / R5): origin-keyed bounded LRU + disk prune. |
 | 08 | Duplicate history storage | **Not reproducible.** One store, one writer (`history_service`). |
 | 09 | Privacy claims vs runtime | **Fixed where false** (F-20, F-25/F-29); remaining claims match the threat model's stated limits. |
 | 10 | Strict Referer control | **Fixed** (F-25). Removed the control; engine already enforces strict-origin-when-cross-origin. |
@@ -151,7 +151,7 @@ False positive · Needs investigation · Open (accepted, documented).
   log without recursion (logging infrastructure) or are import-time shim guards; each carries
   `# justified:` and the count is pinned by the R3 recount in
   `memory/DEBT_MANDATE_WORKLOG.md`.
-- **F-31** favicon cache growth — no eviction.
+- **F-31** favicon cache growth — fixed (R5): bounded LRU keyed by origin + on-disk prune.
 - Issues 02, 06, 15 need runtime reproduction with disposable profiles.
 
 ---

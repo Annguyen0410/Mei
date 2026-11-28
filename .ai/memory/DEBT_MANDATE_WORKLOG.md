@@ -10,7 +10,7 @@ Source of truth for mandate progress. Each session reads this file before the re
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
 | R2 | PENDING | — | — | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
-| R4 | IN_PROGRESS | `main` / pages + app_shell + personal_widgets extraction commits | pages DONE (5 modules + facade); app_shell DONE (7 mixins); personal widgets DONE | PersonalWindow clusters, window extractions remain |
+| R4 | IN_PROGRESS | `main` / pages + app_shell + personal_widgets + personal page mixins + window session commits | pages DONE; app_shell DONE (7 mixins); personal_window DONE (5400→853 L: widgets+support+10 page mixins); window.py started (characterization + `window_session_mixins.py`, 4200→3867 L) | window.py remaining seams: tabs/panels, prefs/perf, nav/lifecycle, capture/AI, profile/OAuth; then phases 4-8 (R2,R5,R8,R13 / R6,R7,R9 / R10-R12 / R15 / final audit) |
 | R5 | PENDING | — | — | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |

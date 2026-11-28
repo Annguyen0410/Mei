@@ -311,6 +311,17 @@ class NavLifecycleMixin:
         url_str = browser.url().toString()
         return url_str if password_manager.autofill_allowed(url_str) else ""
 
+    def _offer_save_credential(self, page, cred):
+        """Advisory offer when the isolated-world bridge captures a login (R6).
+
+        The user confirms every save; the failure mode is "no prompt", never a
+        silent write. The captured values go to the dialog and the encrypted
+        vault only.
+        """
+        from litebrowser.ui.dialogs.profiles_privacy import show_save_credential_offer
+
+        show_save_credential_offer(self, cred)
+
     def _arm_saved_login_hint(self, browser):
         """Remember whether *browser* has a saved login to offer, and say so."""
         offer = self._saved_login_offer(browser)

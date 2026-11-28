@@ -337,8 +337,60 @@ def show_save_password_dialog(parent):
     dialog.exec_()
 
 
-FEATURE_LABELS = {
-    "geolocation": "Location",
+def show_save_credential_offer(parent, cred):
+    """Advisory save offer after the isolated-world capture (R6 / ADR-0008).
+
+    The user confirms every save; the captured values live only in this
+    dialog's widgets and go straight into the encrypted vault — never logs,
+    never page storage.
+    """
+    from litebrowser.services import password_manager
+    if not password_manager.HAS_CRYPTO:
+        return
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Save login to the Vault?")
+    dialog.setStyleSheet(_stylesheet(parent))
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(QLabel(f"A login was captured on <b>{cred.origin}</b>. Save it to the encrypted Vault?"))
+    layout.addWidget(QLabel("Username:"))
+    user_edit = QLineEdit()
+    user_edit.setText(cred.username)
+    layout.addWidget(user_edit)
+    layout.addWidget(QLabel("Password:"))
+    pass_edit = QLineEdit()
+    pass_edit.setEchoMode(QLineEdit.Password)
+    pass_edit.setText(cred.password)
+    layout.addWidget(pass_edit)
+    layout.addWidget(QLabel("Master password (to encrypt the vault):"))
+    master_edit = QLineEdit()
+    master_edit.setEchoMode(QLineEdit.Password)
+    layout.addWidget(master_edit)
+
+    def do_save():
+        usr = user_edit.text().strip()
+        pw = pass_edit.text()
+        master = master_edit.text()
+        if not usr or not master:
+            QMessageBox.warning(dialog, "Save", "Fill in the username and master password.")
+            return
+        try:
+            saved = password_manager.add_password(parent.base_dir, cred.page_url or cred.origin, usr, pw, master)
+        except password_manager.VaultUnlockError as exc:
+            QMessageBox.warning(dialog, "Vault locked", str(exc))
+            return
+        if saved:
+            QMessageBox.information(dialog, "OK", "Password saved.")
+            dialog.accept()
+        else:
+            QMessageBox.warning(dialog, "Error", "Could not save (check the master password).")
+
+    btn = primary_button("Save")
+    btn.clicked.connect(do_save)
+    dialog_footer(layout, primary=btn)
+    dialog.exec_()
+
+
+FEATURE_LABELS = {"geolocation": "Location",
     "microphone": "Microphone",
     "camera": "Camera",
     "microphone_camera": "Microphone + Camera",

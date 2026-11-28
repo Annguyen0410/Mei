@@ -13,7 +13,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | ID | Finding | Sev | Confidence | Status |
 |---|---|---|---|---|
 | F-20 | Private-tab downloads written to the profile's download list and activity history | High | Confirmed | Fixed and verified |
-| F-24 | User scripts / password capture execute in the page's main world (no isolated world) | High | Confirmed | **Open** (design, documented) |
+| F-24 | User scripts / password capture execute in the page's main world (no isolated world) | High | Confirmed | **Fixed** (R6 / ADR-0008: credential capture runs in the isolated ApplicationWorld; userscripts stay MainWorld by design and stay secret-free) |
 | F-21 | Client Hints exempted whole registrable domains (google.com, microsoft.com, …) | Medium | Confirmed | Fixed and verified |
 | F-22 | Third-party cookie policy installed on the main profile only | Medium | Confirmed | Fixed and verified |
 | F-26 | EasyList `@@` exception rules silently ignored (over-blocking) | Medium | Confirmed | Fixed (partial: cosmetic/options still unsupported) |
@@ -166,7 +166,7 @@ feed Mei Browser (MeiRemote/Android bridge, Mei extension import bridge).
 
 | ID | Finding | Sev | Confidence | Status |
 |---|---|---|---|---|
-| F-34 | Save-password wrote **plaintext credentials into page-readable `sessionStorage`** from a MainWorld script | Critical | Confirmed | Fixed by removal (feature suspended, ADR-0006) |
+| F-34 | Save-password wrote **plaintext credentials into page-readable `sessionStorage`** from a MainWorld script | Critical | Confirmed | **Fixed** (R6 / ADR-0008: the isolated-world bridge replaces storage with a nonce-gated native pull; nothing touches page storage) |
 | F-24 | Secret-bearing script executed in the page's main world | High | Confirmed | Resolved with F-34 (no secret-bearing script remains) |
 | F-35 | Android bridge uses plain HTTP with a long-lived bearer token; no device identity, revocation or replay protection | Medium | Confirmed | Partially fixed — **residual risk accepted** (optional replay layer shipped; TLS/device identity deferred to the client) |
 | F-36 | Extension requests `http://*/*` + `https://*/*` host permissions although it only reads the active tab on demand | Low | Confirmed | Fixed (`activeTab`, no standing host access) |

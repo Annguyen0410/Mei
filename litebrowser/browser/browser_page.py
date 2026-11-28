@@ -449,6 +449,11 @@ class BrowserPage(QWebEnginePage):
         # a separate interaction host for popups, permissions, and new tabs.
         self._host = host or parent
         self._base_dir = base_dir or (getattr(self._host, "base_dir", None) if self._host else None)
+        # R6 credential bridge: one capture session per document; nothing is
+        # installed at all unless the boundary checks pass (see
+        # _credential_on_load_started).
+        self._cred_session = None
+        self.loadFinished.connect(self._credential_on_load_finished)
         # Uninstall the legacy Chrome-shape script if a profile created by an
         # older build still carries it. Nothing is installed: the engine now
         # reports its real identity (browser/engine_identity.py).
@@ -644,6 +649,10 @@ class BrowserPage(QWebEnginePage):
         return names.get(feature)
 
     def javaScriptConsoleMessage(self, level, message, line_number, source_id):
+        try:
+            self._credential_console_message(message)
+        except Exception as exc:  # noqa: BLE001  bridge glitches never break the console
+            _log.debug("credential bridge console handling failed (%s)", type(exc).__name__)
         lowered = (message or "").lower()
         noisy_fragments = (
             "mixed content:",
@@ -656,3 +665,82 @@ class BrowserPage(QWebEnginePage):
             return
         if os.environ.get("LITEBROWSER_DEBUG_JS"):
             print(f"js[{int(level)}] {source_id}:{line_number}: {message}")
+
+    # ------------------------------------------------------------------ #
+    # Isolated-world credential capture (R6 / ADR-0008)
+    # ------------------------------------------------------------------ #
+
+    def _credential_capture_active(self) -> bool:
+        if not self._base_dir:
+            return False
+        try:
+            if self.profile().isOffTheRecord():
+                return False
+            from litebrowser.core import prefs as _prefs
+            from litebrowser.services import password_manager
+            return bool(_prefs.get_password_manager_enabled(self._base_dir)) and bool(
+                password_manager.HAS_CRYPTO
+            )
+        except Exception:
+            return False
+
+    def _credential_on_load_finished(self, ok: bool) -> None:
+        """Fresh document, fresh nonce; the capture script installs in the
+        isolated world of the loaded document. World separation (not install
+        timing) keeps it invisible to page scripts."""
+        self._cred_session = None
+        if not ok or not self._credential_capture_active():
+            return
+        try:
+            from litebrowser.browser.credential_capture import application_world, build_capture_js
+            from litebrowser.services.credential_bridge import CredentialBridgeSession
+
+            session = CredentialBridgeSession.for_page(self.url().toString())
+        except Exception:  # no-origin pages are simply not capturable
+            return
+        self._cred_session = session
+        try:
+            self.runJavaScript(build_capture_js(session.nonce), application_world())
+        except Exception as exc:  # noqa: BLE001  capture is advisory; never break loads
+            _log.debug("credential capture script not injected (%s)", type(exc).__name__)
+            self._cred_session = None
+
+    def _credential_console_message(self, message) -> None:
+        session = self._cred_session
+        if session is None:
+            return
+        from litebrowser.services.credential_bridge import parse_ready_message
+
+        announced = parse_ready_message(message or "")
+        if not session.ready_matches(announced):
+            return  # forgeries (and all other console noise) die here
+        from litebrowser.browser.credential_capture import PULL_JS, application_world
+
+        self.runJavaScript(PULL_JS, application_world(), self._credential_pulled)
+
+    def _credential_pulled(self, raw) -> None:
+        from litebrowser.browser.credential_capture import RESUBMIT_JS, application_world
+        from litebrowser.services.credential_bridge import CaptureRefused
+
+        session, self._cred_session = self._cred_session, None
+        try:
+            cred = session.accept(raw, self.url().toString())
+        except CaptureRefused as exc:
+            _log.info("credential capture refused: %s", exc.reason)
+            cred = None
+        except Exception as exc:  # noqa: BLE001  failure mode is "no prompt"
+            _log.info("credential capture failed (%s)", type(exc).__name__)
+            cred = None
+        # The user's login continues whether or not we offered to save it.
+        try:
+            self.runJavaScript(RESUBMIT_JS, application_world())
+        except Exception:
+            pass
+        if cred is None:
+            return
+        handler = getattr(self._host, "_offer_save_credential", None)
+        if callable(handler):
+            try:
+                handler(self, cred)
+            except Exception as exc:  # noqa: BLE001  failure mode is "no prompt"
+                _log.info("credential save offer failed (%s)", type(exc).__name__)

@@ -8,18 +8,18 @@ Source of truth for mandate progress. Each session reads this file before the re
 | ID | Status | Branch / commits | Regression tests / evidence | Human action |
 |---|---|---|---|---|
 | R1 | BLOCKED (code FIXED; newest live publish pending) | `main` / `b25512f` | Release tests + full suite green; Alpha repaired live | Configure Ed25519 Actions secrets, then tag/push `v1.0.3.0` at `b25512f` |
-| R2 | PENDING | — | — | — |
+| R2 | FIXED | `tests/test_web_support_update.py` (17 tests: additive manifest, verify-before-swap, bounded extraction, traversal refusal, rollback, cleanup, download_and_stage_update coordination) | `update_service.py`: `_web_support_fields`/`_verify_web_support_package`/`download_web_support_package`/`extract_web_support_bounded`/`install_web_support_package`/`rollback_web_support` + `download_and_stage_update` seam wired into `app_shell_update.py`; `cleanup_old_artifacts` sweeps `web_support.__mei_bak`/`.__mei_new` | — |
 | R3 | **FIXED** | `main` / `c03c63a`, `ee8baa8`, `a968eb3`, `9d6ca83`, + large-UI batch | AST pass-only handlers **166 → 7**, all 7 `# justified`; 13 regression tests; full suite green | None |
 | R4 | FIXED | commits: pages bf11f03..460f693 (5 modules); app_shell e9c6330..fd88788 (7 mixins); personal f1fd9e8..60661bc (personal_widgets + personal_support + 10 page mixins); window 4b43e22..HEAD (characterization + session/tabs/profile/prefs/nav/sidebar/webtools/ai_context mixins) | shell/pages.py 3392→25 L; app_shell.py 2178→1039 L; personal_window.py 5397→853 L; window.py 4197→1107 L (all ≤1500). Characterization: tests/test_pages_characterization.py, tests/test_appshell_characterization.py, tests/test_personalwindow_characterization.py, tests/test_searchwindow_characterization.py (session/closeEvent/OTR probe). Smoke `python -m litebrowser --smoke-test` green (3.66s). QT5_ALLOWLIST 26→24. | — |
-| R5 | PENDING | — | — | — |
+| R5 | FIXED | `tests/test_favicon_cache.py` (7 tests: origin key, LRU cap+touch, disk prune, same-origin replace) | `tab_manager.py`: `_favicon_cache_key` (origin-keyed), `_FAVICON_CACHE` OrderedDict LRU (cap 512), `_prune_favicon_disk_cache` (cap 1024 files) | — |
 | R6 | PENDING | — | — | — |
 | R7 | PENDING | — | — | — |
-| R8 | PENDING | — | — | — |
+| R8 | FIXED | `tests/test_vpn_leak_copy.py` (3 tests pin the honest scope copy) | `vpn_hub.py` label + both verdicts state "visible vs direct" scope and "does not detect DNS or WebRTC leaks"; SECURITY_FINDINGS Issue 18 updated | — |
 | R9 | PENDING | — | — | — |
 | R10 | PENDING | — | — | — |
 | R11 | PENDING | — | — | — |
 | R12 | PENDING | — | — | — |
-| R13 | PENDING | — | — | — |
+| R13 | FIXED | `tests/test_adblock_ui_honesty.py` (2 tests pin the settings copy) | `profiles_privacy.py` adblock section gains the honest rule-subset note (cosmetic/$ options/regex are not applied) | — |
 | R14 | IN_PROGRESS | `main` / `98f255a` (part 1) | Engine/roadmap/path/current-state drift fixed; full suite green | Final docs-vs-code sweep remains |
 | R15 | PENDING | — | — | — |
 | R16 | FIXED (no source archive changes required) | `main` / baseline `27825da` | JS 4/4 and manifest gates green; no Extensions or web_support source edit | Repack whenever a later item changes extension source |

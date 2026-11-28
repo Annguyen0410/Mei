@@ -98,6 +98,12 @@ MAX_AUTH_FAILURES_PER_MINUTE = 8
 #: answered in, so the gap is visible instead of assumed away.
 REPLAY_HEADER_TIMESTAMP = "X-Mei-Timestamp"
 REPLAY_HEADER_NONCE = "X-Mei-Nonce"
+#: Client advertising (R7 / ADR-0009): a client that identifies itself as
+#: >= 2.0 MUST send replay headers. 1.x clients (no header) keep working and
+#: answer in "optional" mode — the documented deprecation path is that the
+#: headers become mandatory the moment a client advertises 2.0.
+CLIENT_VERSION_HEADER = "X-Mei-Client"
+REPLAY_MANDATORY_SINCE = (2, 0)
 REPLAY_WINDOW_SECONDS = 300
 REPLAY_MAX_NONCES = 4096
 
@@ -246,15 +252,36 @@ def _parse_bearer(auth_header: str | None) -> str | None:
 
 
 def _auth_ok(profile_dir: str, auth_header: str | None) -> bool:
+    """Legacy shared token (1.x compat) OR an active per-device token (R7)."""
     expected = prefs.get_mobile_bridge_token(profile_dir)
     got = _parse_bearer(auth_header)
-    if not expected or not got:
+    if not got:
         return False
     try:
-        return hmac.compare_digest(got.encode("utf-8"), expected.encode("utf-8"))
+        if expected and hmac.compare_digest(got.encode("utf-8"), expected.encode("utf-8")):
+            return True
+        from litebrowser.services import device_registry
+
+        device = device_registry.find_active_device(profile_dir, got)
+        if device is not None:
+            device_registry.touch_device(profile_dir, device["id"])
+            return True
     except (TypeError, UnicodeEncodeError) as exc:
         _log.warning("mobile bridge auth check failed: %s", exc)
         return False
+    return False
+
+
+def client_version(headers) -> tuple[int, int]:
+    """Advertised client version from ``X-Mei-Client``; unknown counts as 1.x."""
+    raw = str(headers.get(CLIENT_VERSION_HEADER) or "").strip()
+    match = re.search(r"(\d+)\.(\d+)", raw)
+    return (int(match.group(1)), int(match.group(2))) if match else (1, 0)
+
+
+def replay_required(headers) -> bool:
+    """Replay headers are mandatory for clients advertising >= 2.0 (R7)."""
+    return client_version(headers) >= REPLAY_MANDATORY_SINCE
 
 
 def _epoch_seconds(value: str) -> float | None:
@@ -1030,6 +1057,16 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
     def _replay_checked(self) -> bool:
         """Reject a replayed or stale write, and record which mode answered."""
         state = _replay_state(self.headers)
+        if state == "missing" and replay_required(self.headers):
+            self._replay_mode = "rejected"
+            self._send_json(
+                400,
+                _json_error(
+                    "replay_headers_required",
+                    "Clients advertising Mei-Android >= 2.0 must send X-Mei-Timestamp and X-Mei-Nonce",
+                ),
+            )
+            return False
         if state in ("ok", "missing"):
             self._replay_mode = "on" if state == "ok" else "optional"
             return True

@@ -446,6 +446,8 @@ class SettingsPage(QWidget):
         self.btn_save_mobile.setObjectName("TopAccentButton")
         token_row.addWidget(self.btn_mobile_token_gen)
         token_row.addWidget(self.btn_save_mobile)
+        self.btn_manage_devices = QPushButton("Manage paired devices…")
+        token_row.addWidget(self.btn_manage_devices)
         token_row.addStretch(1)
         mobile_layout.addLayout(token_row)
 
@@ -655,6 +657,7 @@ class SettingsPage(QWidget):
         self.btn_sync_now.clicked.connect(self.sync_now)
         self.btn_save_sync.clicked.connect(self.save_sync)
         self.btn_mobile_token_gen.clicked.connect(self._generate_mobile_token)
+        self.btn_manage_devices.clicked.connect(self._open_device_manager)
         self.btn_save_mobile.clicked.connect(self.save_mobile_bridge)
         self.btn_copy_pairing.clicked.connect(self._copy_pairing)
         self.btn_google_sign_in.clicked.connect(self._google_sign_in)
@@ -1375,6 +1378,11 @@ class SettingsPage(QWidget):
                 "Pairing code copied — paste it into Mei Remote, or into the Mei Bridge extension "
                 "(Extensions/tab-window-bridge) for “send this tab to Mei”.",
             )
+
+    def _open_device_manager(self):
+        from litebrowser.ui.dialogs.device_manager import show_device_manager_dialog
+
+        show_device_manager_dialog(self, self.base_dir)
 
     def _generate_mobile_token(self):
         self.ed_mobile_token.setText(prefs.generate_mobile_bridge_token())

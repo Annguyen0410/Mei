@@ -168,7 +168,7 @@ feed Mei Browser (MeiRemote/Android bridge, Mei extension import bridge).
 |---|---|---|---|---|
 | F-34 | Save-password wrote **plaintext credentials into page-readable `sessionStorage`** from a MainWorld script | Critical | Confirmed | **Fixed** (R6 / ADR-0008: the isolated-world bridge replaces storage with a nonce-gated native pull; nothing touches page storage) |
 | F-24 | Secret-bearing script executed in the page's main world | High | Confirmed | Resolved with F-34 (no secret-bearing script remains) |
-| F-35 | Android bridge uses plain HTTP with a long-lived bearer token; no device identity, revocation or replay protection | Medium | Confirmed | Partially fixed — **residual risk accepted** (optional replay layer shipped; TLS/device identity deferred to the client) |
+| F-35 | Android bridge uses plain HTTP with a long-lived bearer token; no device identity, revocation or replay protection | Medium | Confirmed | **Fixed** (R7 / ADR-0009): per-device hashed tokens with listing/revocation/rotation UI; replay headers mandatory for clients advertising >=2.0 (1.x compat kept); TLS-on-LAN planned with SPKI pinning (ADR-0009) |
 | F-36 | Extension requests `http://*/*` + `https://*/*` host permissions although it only reads the active tab on demand | Low | Confirmed | Fixed (`activeTab`, no standing host access) |
 | F-37 | Extension ZIP import bounds each member (32 MB) but not the total uncompressed size | Low | Confirmed | Fixed (members, total, ratio, traversal, real bytes) |
 | F-39 | Autofill filled a form without re-checking the document, the frame or the form's target origin | High | Confirmed | Fixed (top-frame + origin + form-action checks, no cleartext HTTP) |

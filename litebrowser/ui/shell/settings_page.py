@@ -106,6 +106,11 @@ class SettingsPage(QWidget):
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(0, 0, 2, 0)
         content_layout.setSpacing(12)
+        # One quiet reading column. Stretched to 1600 the two-field rows became
+        # two empty boxes 700px apart, and every card read as a blank sheet.
+        # The margins are set from the viewport in _align_settings_column, since
+        # a centered wrapper would still hand the cards their size hint.
+        self._settings_content_layout = content_layout
         self.settings_scroll.setWidget(content)
         layout.addWidget(self.settings_scroll, 1)
 
@@ -716,8 +721,29 @@ class SettingsPage(QWidget):
             self.settings_section_buttons[name] = tab
         section_layout.addStretch(1)
         layout.insertWidget(1, section_row)
+        self._settings_tab_layout = section_layout
         self._select_settings_section("Appearance")
         self._form_baseline = {}
+        self._align_settings_column()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._align_settings_column()
+
+    def _align_settings_column(self):
+        """Keep one ~920px column (and its tabs) centered at any window width."""
+        scroll = getattr(self, "settings_scroll", None)
+        content_layout = getattr(self, "_settings_content_layout", None)
+        if scroll is None or content_layout is None:
+            return
+        # The scroll viewport can lag the page resize by one layout pass, which
+        # left the column flush left at 1600; the page width is already current.
+        available = max(0, self.width() - 36)
+        pad = max(0, (available - 920) // 2)
+        content_layout.setContentsMargins(pad, 0, pad + 2, 0)
+        tab_layout = getattr(self, "_settings_tab_layout", None)
+        if tab_layout is not None:
+            tab_layout.setContentsMargins(pad, 0, pad, 0)
 
     def _select_settings_section(self, section):
         for name, tab in getattr(self, "settings_section_buttons", {}).items():

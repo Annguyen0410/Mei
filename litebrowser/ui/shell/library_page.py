@@ -6,19 +6,18 @@ from litebrowser.qt import QtCore, QtWidgets
 
 Qt = QtCore.Qt
 QFrame = QtWidgets.QFrame
-QGridLayout = QtWidgets.QGridLayout
 QHBoxLayout = QtWidgets.QHBoxLayout
 QLabel = QtWidgets.QLabel
 QLineEdit = QtWidgets.QLineEdit
 QListWidget = QtWidgets.QListWidget
 QListWidgetItem = QtWidgets.QListWidgetItem
 QPushButton = QtWidgets.QPushButton
-QSize = QtCore.QSize
 QVBoxLayout = QtWidgets.QVBoxLayout
 QWidget = QtWidgets.QWidget
 
 from litebrowser.services import life_service, personal_service, retriever
 from litebrowser.ui import components
+from litebrowser.ui.personal_widgets import FlowLayout
 from litebrowser.ui.shell._page_support import (
     _activity_item,
     _dedupe_library_items,
@@ -61,12 +60,9 @@ class LibraryPage(QWidget):
         search_row.addWidget(self.btn_refresh)
         hero_layout.addLayout(search_row)
 
-        filter_row = QGridLayout()
-        filter_row.setHorizontalSpacing(6)
-        filter_row.setVerticalSpacing(6)
         filter_label = QLabel("SHOW")
         filter_label.setObjectName("MutedLabel")
-        filter_row.addWidget(filter_label, 0, 0)
+        hero_layout.addWidget(filter_label)
         self.library_filter_buttons = {}
         for key, label in (
             ("all", "Everything"),
@@ -81,10 +77,14 @@ class LibraryPage(QWidget):
             button = components.chip(label, checked=key == "all")
             button.clicked.connect(lambda checked=False, value=key: self._set_library_filter(value))
             self.library_filter_buttons[key] = button
-            index = len(self.library_filter_buttons) - 1
-            filter_row.addWidget(button, index // 4, index % 4 + 1)
-        filter_row.setColumnStretch(5, 1)
-        hero_layout.addLayout(filter_row)
+        # Chips are short; a fixed 4+4 grid stranded half the row when there was
+        # room for all eight. A flow keeps their own width and wraps when narrow.
+        chip_row = QWidget()
+        chip_row.setObjectName("LibraryFilterRow")
+        chip_flow = FlowLayout(chip_row, margin=0, hspacing=6, vspacing=6)
+        for button in self.library_filter_buttons.values():
+            chip_flow.addWidget(button)
+        hero_layout.addWidget(chip_row)
         layout.addWidget(hero)
         self.page_store_notice = components.PageStoreNotice(
             self.shell,
@@ -229,22 +229,19 @@ class LibraryPage(QWidget):
             list_item.setData(Qt.UserRole, item)
             self.list_widget.addItem(list_item)
         if self.list_widget.count() == 0:
-            empty = QListWidgetItem(
-                "Library data is unavailable; this is not an empty shelf.\n"
-                "The original files are preserved; open Recovery."
-                if unavailable
-                else "No items matched this view.\nTry another shelf or a shorter search."
-            )
-            empty.setFlags(Qt.NoItemFlags)
-            empty.setSizeHint(QSize(0, 54))
-            self.list_widget.addItem(empty)
-            self.lbl_summary.setText(
-                "Library data is unavailable; the original files are preserved."
-                if unavailable
-                else "No items matched this view."
-            )
+            # One placeholder line, not a placeholder plus the same sentence in
+            # the summary above it.
+            if unavailable:
+                hint = "Library data is unavailable — the files are preserved."
+            elif q or self._library_filter != "all":
+                hint = "Nothing on this shelf matches — try Everything."
+            else:
+                hint = "No saved items yet — pages you keep will land here."
+            self.list_widget.addItem(components.hint_list_item(hint))
+            self.lbl_summary.setVisible(False)
         else:
             scope = self.library_filter_buttons.get(self._library_filter).text().lower()
+            self.lbl_summary.setVisible(True)
             self.lbl_summary.setText(f"{len(items)} {scope} ready to reopen")
         self.library_stats["results"]._value.setText(str(len(items)))
         self.library_stats["pages"]._value.setText(str(len(life_service.load_saved_pages(self.shell.profile_dir))))

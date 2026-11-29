@@ -100,7 +100,9 @@ class HistoryPage(QWidget):
             "Include browser state in backup (larger export)"
         )
         self.chk_zip_include_browser_data.setObjectName("MutedLabel")
-        layout.addWidget(self.chk_zip_include_browser_data)
+        # It qualifies the export verbs, so it belongs on their row rather than
+        # floating between the stat tiles and the activity panel.
+        backup_row.insertWidget(2, self.chk_zip_include_browser_data)
 
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("CafeList")
@@ -146,14 +148,32 @@ class HistoryPage(QWidget):
         if unavailable:
             items = []
         private_access = security.is_unlocked(self.shell.profile_dir) or bool(getattr(self.shell, "_unlocked_spaces", set()))
-        if security.has_passcode(self.shell.profile_dir) and not private_access:
-            # Activity descriptions can include note titles and AI answers.
-            items = [item for item in items if item.get("kind") in ("page", "browser", "tab", "download")]
+        # Activity descriptions can include note titles and AI answers.
+        visible_when_locked = ("page", "browser", "tab", "download")
+        locked = security.has_passcode(self.shell.profile_dir) and not private_access
+        if locked:
+            items = [item for item in items if item.get("kind") in visible_when_locked]
             self.btn_export.setEnabled(False)
             self.btn_import.setEnabled(False)
         else:
             self.btn_export.setEnabled(True)
             self.btn_import.setEnabled(True)
+        # The tiles were hard-coded to zero, so a full timeline still read as an
+        # empty profile. They count the whole store, not the filtered view, and
+        # follow the same lock rule as the rows so the two can never disagree.
+        if unavailable:
+            all_items = []
+        elif not query and kind == "all":
+            all_items = items
+        else:
+            all_items = history_service.list_activity(self.shell.profile_dir)
+            if locked:
+                all_items = [item for item in all_items if item.get("kind") in visible_when_locked]
+        visit_kinds = ("browser-visit", "visit", "page", "browser", "tab", "download")
+        visits = sum(1 for item in all_items if item.get("kind") in visit_kinds)
+        self.history_stats["all"]._value.setText(str(len(all_items)))
+        self.history_stats["visits"]._value.setText(str(visits))
+        self.history_stats["workspace"]._value.setText(str(len(all_items) - visits))
         self.list_widget.clear()
         for item in items:
             stamp = _format_ts(int(item.get("ts", 0) or 0))
@@ -161,16 +181,21 @@ class HistoryPage(QWidget):
             row.setData(Qt.UserRole, item)
             self.list_widget.addItem(row)
         if self.list_widget.count() == 0:
-            self.list_widget.addItem(
-                "Activity history is unavailable; this is not an empty history."
-                if unavailable
-                else "No activity matched your search."
-            )
-        self.lbl_summary.setText(
-            "Activity history is unavailable; Mei preserved the original file."
-            if unavailable
-            else f"{len(items)} activity records · Backups include your profile and notes."
-        )
+            if unavailable:
+                hint = "Activity history is unavailable — Mei kept the original file."
+            elif query or kind != "all":
+                hint = "No activity matches this filter."
+            else:
+                hint = "Nothing recorded yet — browse a page or add a note."
+            self.list_widget.addItem(components.hint_list_item(hint))
+            self.lbl_summary.setVisible(False)
+        elif query or kind != "all":
+            # The stat tiles already state the total; this line only earns its
+            # place when the list is a filtered view of that total.
+            self.lbl_summary.setVisible(True)
+            self.lbl_summary.setText(f"Showing {len(items)} of {len(all_items)} records")
+        else:
+            self.lbl_summary.setVisible(False)
         self.btn_clear_activity.setEnabled(not unavailable)
         self.chk_zip_include_browser_data.setToolTip("Includes WebEngine cache and site storage. Larger and slower; restart after importing browser state.")
 

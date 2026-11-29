@@ -1023,6 +1023,7 @@ QPushButton#NoteSave:disabled { color: %(TEXT_DIM)s; border-color: %(RULE)s; bac
 #BoardEmptyHint { color: %(TEXT_MUTED)s; font-size: 12px; }
 #BoardHint { color: %(TEXT_MUTED)s; font-size: 11px; }
 #SettingsNav { background-color: transparent; }
+#LibraryFilterRow { background-color: transparent; }
 #SettingsSection { background-color: transparent; border: none; }
 #LibraryToolbar { background-color: transparent; }
 #HistoryToolbar { background-color: transparent; }

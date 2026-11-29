@@ -14,11 +14,13 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import litebrowser  # noqa: F401  activates the Qt compatibility shim
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QMessageBox, QWidget
 
 from litebrowser.core import prefs
 from litebrowser.services import history_service
 from litebrowser.ui import theme
+from litebrowser.ui.shell import library_page as library_page_module
 from litebrowser.ui.shell import pages as pages_module
 
 _app = QApplication.instance() or QApplication([])
@@ -145,6 +147,40 @@ class TestHistoryBehavior(_PagesBase):
         page = pages_module.HistoryPage(self.shell)
         self.addCleanup(page.deleteLater)
         page.refresh()  # must not raise on a fresh profile
+        self.assertEqual(page.history_stats["all"]._value.text(), "0")
+
+    def test_stat_tiles_count_the_timeline_instead_of_staying_at_zero(self):
+        history_service.log_event(self.base, "browser-visit", "example.com", "https://example.com/")
+        history_service.log_event(self.base, "note", "Draft", "memory://note")
+        page = pages_module.HistoryPage(self.shell)
+        self.addCleanup(page.deleteLater)
+        page.refresh()
+        self.assertEqual(page.history_stats["all"]._value.text(), "2")
+        self.assertEqual(page.history_stats["visits"]._value.text(), "1")
+        self.assertEqual(page.history_stats["workspace"]._value.text(), "1")
+
+
+class TestLibraryBehavior(_PagesBase):
+    def test_empty_shelf_shows_one_inert_hint_instead_of_a_repeated_summary(self):
+        page = pages_module.LibraryPage(self.shell)
+        self.addCleanup(page.deleteLater)
+        page.refresh()
+        self.assertEqual(page.list_widget.count(), 1)
+        hint = page.list_widget.item(0)
+        self.assertFalse(bool(hint.flags() & Qt.ItemIsSelectable))
+        self.assertTrue(page.lbl_summary.isHidden(), "the hint already says it once")
+
+    def test_filled_shelf_states_its_scope(self):
+        page = pages_module.LibraryPage(self.shell)
+        self.addCleanup(page.deleteLater)
+        with mock.patch.object(
+            library_page_module.life_service,
+            "load_saved_pages",
+            return_value=[{"id": "p1", "title": "Kept", "url": "https://example.com/"}],
+        ):
+            page.refresh()
+        self.assertFalse(page.lbl_summary.isHidden())
+        self.assertIn("ready to reopen", page.lbl_summary.text())
 
 
 if __name__ == "__main__":

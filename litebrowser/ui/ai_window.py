@@ -25,6 +25,8 @@ from PyQt5.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
+    QSpacerItem,
     QSplitter,
     QStackedWidget,
     QTextEdit,
@@ -59,6 +61,10 @@ _PROMPT_LIBRARY = (
     "What changed in my recent saved pages?",
     "What should I focus on today?",
 )
+# Prompts the rail shows at once; the rest scroll. A design choice expressed
+# in rows, so its pixel height still follows the list's own row metric.
+_PROMPT_ROWS_VISIBLE = 3
+
 _STARTER_PROMPTS = (
     "Summarize this workspace",
     "What should I focus on today?",
@@ -419,6 +425,7 @@ class AIWindow(QMainWindow):
 
         left_card = QFrame()
         left_card.setObjectName("AISide")
+        self._history_card = left_card
         left_layout = QVBoxLayout(left_card)
         left_layout.setContentsMargins(12, 12, 12, 12)
         left_layout.setSpacing(6)
@@ -429,7 +436,9 @@ class AIWindow(QMainWindow):
         self.history_stack = QStackedWidget()
         self.history_empty = components.empty_state(
             "No questions yet",
-            "Questions you ask will collect here, newest first.",
+            "Questions you ask collect here, newest first.",
+            kind="shelf",
+            compact=True,
         )
         self.history_list = QListWidget()
         self.history_list.setObjectName("CafeList")
@@ -463,12 +472,15 @@ class AIWindow(QMainWindow):
 
         right_card = QFrame()
         right_card.setObjectName("AISide")
-        right_layout = QVBoxLayout(right_card)
+        self._rail_card = right_card
+        self._rail_layout = QVBoxLayout(right_card)
+        right_layout = self._rail_layout
         right_layout.setContentsMargins(12, 12, 12, 12)
         right_layout.setSpacing(6)
-        right_layout.addWidget(
-            components.section_header("Sources", "What the answer actually read", kicker="Evidence")
+        self._context_header = components.section_header(
+            "Sources", "What the answer actually read", kicker="Evidence"
         )
+        right_layout.addWidget(self._context_header)
         right_layout.addWidget(self.lbl_context_scope)
         self.context_stack = QStackedWidget()
         self.context_empty = self._build_evidence_empty()
@@ -480,18 +492,20 @@ class AIWindow(QMainWindow):
         self.context_stack.addWidget(self.context_empty)
         self.context_stack.addWidget(self.txt_context)
         right_layout.addWidget(self.context_stack, 3)
-        right_layout.addWidget(
-            components.section_header("Starter prompts", "Double-click to fill the composer", kicker="Try")
+        self.prompt_header = components.section_header(
+            "Starter prompts", "Double-click to fill the composer", kicker="Try"
         )
+        right_layout.addWidget(self.prompt_header)
         self.prompt_list = QListWidget()
         self.prompt_list.setObjectName("CafeList")
         self.prompt_list.setAccessibleName("Starter prompts")
         self.prompt_list.setToolTip("Double-click a prompt to put it in the composer")
-        self.prompt_list.setMinimumHeight(70)
-        self.prompt_list.setMaximumHeight(170)
+        # The height is fitted from the list's own row metric in
+        # _fit_secondary_blocks, so a theme or font change cannot leave a
+        # hard-coded three-row height behind.
         for text in _PROMPT_LIBRARY:
             self.prompt_list.addItem(text)
-        right_layout.addWidget(self.prompt_list, 1)
+        right_layout.addWidget(self.prompt_list)
         body.addWidget(right_card)
         body.setChildrenCollapsible(True)
         body.setStretchFactor(0, 0)
@@ -523,7 +537,15 @@ class AIWindow(QMainWindow):
         self._update_context_summary()
         self._show_thread_empty()
         self._show_context_empty()
+        # Fitting reads laid-out heights, so it runs after the event loop has
+        # settled the layout; coalescing also stops a resize storm from fitting
+        # on stale geometry every pixel.
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.setInterval(0)
+        self._fit_timer.timeout.connect(self._fit_secondary_blocks)
         self._apply_compact_layout()
+        self._fit_timer.start()
         # Make every label selectable and every button copyable via right-click.
         from litebrowser.ui.textselect import enable_text_selection
 
@@ -540,6 +562,8 @@ class AIWindow(QMainWindow):
         # consent label or pushes an action off the composer.
         self._reflow_context_options(width)
         self._reflow_action_row(width)
+        if hasattr(self, "_fit_timer"):
+            self._fit_timer.start()
 
     def _apply_compact_layout(self):
         width = max(0, self.width())
@@ -567,6 +591,7 @@ class AIWindow(QMainWindow):
             # Keep the evidence and conversation panes reachable at every
             # width. History may collapse first on a narrow desk, but its
             # splitter handle stays draggable.
+            self._fit_timer.start()
             center = max(240, width - left - right - 24)
             body.setSizes([left, center, right])
             body.setCollapsible(0, True)
@@ -602,15 +627,26 @@ class AIWindow(QMainWindow):
             return
         while self.actions_grid.count():
             self.actions_grid.takeAt(0)
-        for column in range(6):
+        for column in range(7):
             self.actions_grid.setColumnStretch(column, 0)
         if compact:
-            self.actions_grid.addWidget(self.btn_to_note, 0, 0)
-            self.actions_grid.addWidget(self.btn_to_task, 0, 1)
-            self.actions_grid.addWidget(self.btn_save_set, 1, 0)
-            self.actions_grid.addWidget(self.btn_export_thread, 1, 1)
-            self.actions_grid.addWidget(self.btn_clear_thread, 1, 2)
-            self.actions_grid.setColumnStretch(2, 1)
+            # One left-aligned row: a second row cost the hero ~45px it did not
+            # have at 900px (the row under it then clipped the thread card), and
+            # a stretched cell used to drag "Clear thread" past the window edge.
+            for column, button in enumerate(
+                (
+                    self.btn_to_note,
+                    self.btn_to_task,
+                    self.btn_save_set,
+                    self.btn_export_thread,
+                    self.btn_clear_thread,
+                )
+            ):
+                self.actions_grid.addWidget(button, 0, column, Qt.AlignLeft)
+            self.actions_grid.addItem(
+                QSpacerItem(0, 0, QSizePolicy.Expanding, QSizePolicy.Minimum), 0, 6, 1, 1
+            )
+            self.actions_grid.setColumnStretch(6, 1)
         else:
             for column, button in enumerate(
                 (
@@ -627,23 +663,137 @@ class AIWindow(QMainWindow):
             self.actions_grid.setColumnStretch(2, 1)
         self._actions_compact = compact
 
+    def _fit_secondary_blocks(self):
+        """Size and show the rail's secondary blocks from their own metrics.
+
+        The prompt list is exactly as tall as its rows, and the prompts, the
+        evidence mark and the starter chips appear only when the pane that
+        holds them can fit them. Every number here comes from a row metric or
+        a size hint, so a font, theme or DPI change moves the breakpoints with
+        it instead of leaving pixel thresholds behind.
+        """
+        if getattr(self, "_fitting", False):
+            return
+        self._fitting = True
+        try:
+            rows = min(self.prompt_list.count(), _PROMPT_ROWS_VISIBLE)
+            row_height = self.prompt_list.sizeHintForRow(0) if rows else 0
+            # Deliberately no fallback to a remembered height: a stale number is
+            # what made the rail believe it had room it did not have. If the rows
+            # are not laid out yet, this pass claims no room for them.
+            prompts_sized = bool(rows and row_height > 0)
+            list_height = 0
+            if prompts_sized:
+                list_height = row_height * rows + 2 * self.prompt_list.frameWidth() + 2
+                # Re-setting an identical fixed height would invalidate the
+                # layout on every pass and re-arm the fit timer with it.
+                if self.prompt_list.minimumHeight() != list_height:
+                    self.prompt_list.setFixedHeight(list_height)
+
+            rail = self._rail_layout
+            rail_frame = rail.contentsMargins()
+            prompts_height = (
+                self.prompt_header.sizeHint().height()
+                + list_height
+                + 2 * rail.spacing()
+                + rail_frame.top()
+                + rail_frame.bottom()
+            )
+            evidence_box = self.context_empty.layout()
+            evidence_frame = evidence_box.contentsMargins()
+            evidence_need = (
+                self._context_header.sizeHint().height()
+                + self.lbl_context_scope.sizeHint().height()
+                + self._context_empty_title.height()
+                + self._context_empty_hint.height()
+                + 3 * evidence_box.spacing()
+                + evidence_frame.top()
+                + evidence_frame.bottom()
+            )
+            art = getattr(self, "_evidence_art", None)
+            if art is not None:
+                evidence_need += art.sizeHint().height()
+            # Prompts only when the rail still fits the evidence panel above.
+            rail_roomy = (
+                prompts_sized
+                and self._rail_card.height() >= prompts_height + evidence_need
+            )
+            self.prompt_header.setVisible(rail_roomy)
+            self.prompt_list.setVisible(rail_roomy)
+            # A wrapped Sessions hint needs the same room as the prompts.
+            history_hint = getattr(self.history_empty, "_empty_hint", None)
+            if history_hint is not None:
+                history_hint.setVisible(rail_roomy)
+
+            starters = getattr(self, "_starters_grid", None)
+            if starters is not None and self.thread_stack.currentWidget() is self.thread_empty:
+                thread = self._thread_layout
+                thread_frame = thread.contentsMargins()
+                text_height = (
+                    self._thread_art.height()
+                    + self._thread_title.height()
+                    + self._thread_hint.height()
+                    + 4 * thread.spacing()
+                    + thread_frame.top()
+                    + thread_frame.bottom()
+                )
+                starters.setVisible(
+                    self.thread_stack.height()
+                    >= text_height + starters.required_height(self.thread_stack.width())
+                )
+
+            if art is not None and self.context_stack.currentWidget() is self.context_empty:
+                # Budget the pane arithmetic instead of reading the panel's
+                # geometry: at first layout the stack has not been given its
+                # final height yet, so a measured check hid the mark for good.
+                text_only = (
+                    self._context_empty_title.height()
+                    + self._context_empty_hint.height()
+                    + 3 * evidence_box.spacing()
+                    + evidence_frame.top()
+                    + evidence_frame.bottom()
+                )
+                reserved = (
+                    self._context_header.sizeHint().height()
+                    + self.lbl_context_scope.sizeHint().height()
+                    + (prompts_height if rail_roomy else 0)
+                    + rail_frame.top()
+                    + rail_frame.bottom()
+                )
+                available = self._rail_card.height() - reserved
+                # When the prompts fit, the rail also had to fit this mark in
+                # evidence_need; otherwise spend only what is actually left.
+                art.setVisible(
+                    rail_roomy
+                    or available - text_only >= art.sizeHint().height()
+                )
+        finally:
+            self._fitting = False
+
     def _build_thread_empty(self):
         card = QFrame()
         card.setObjectName("AIEmptyState")
         layout = QVBoxLayout(card)
         layout.setContentsMargins(18, 14, 18, 14)
         layout.setSpacing(5)
-        layout.setAlignment(Qt.AlignCenter)
+        # Not setAlignment(AlignCenter): that shrank every child to its size
+        # hint, so a word-wrapped title got a ~170px column and clipped its own
+        # second line once the pane was narrow. Stretches centre the block and
+        # the labels keep the card's full width.
+        layout.addStretch(1)
 
-        glyph = QLabel("✦")
-        glyph.setObjectName("EmptyGlyph")
-        glyph.setAlignment(Qt.AlignCenter)
-        layout.addWidget(glyph)
+        art = QLabel()
+        art.setObjectName("EmptyArt")
+        art.setPixmap(components.illustration("cup", 64))
+        art.setAlignment(Qt.AlignCenter)
+        layout.addWidget(art)
+        self._thread_art = art
         title = QLabel("A quiet place to ask")
         title.setObjectName("AIEmptyTitle")
         title.setAlignment(Qt.AlignCenter)
         title.setWordWrap(True)
         layout.addWidget(title)
+        self._thread_title = title
         hint = QLabel(
             "Answers and their sources collect here. Start above, or try a starter."
         )
@@ -651,18 +801,29 @@ class AIWindow(QMainWindow):
         hint.setAlignment(Qt.AlignCenter)
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        self._thread_hint = hint
+        self._thread_layout = layout
 
         starters = []
         for prompt in _STARTER_PROMPTS:
             button = QPushButton(prompt)
             button.setObjectName("AIStarter")
+            # A starter reads as a chip, not a full-width bar: cap its width so
+            # the grid can lay two calm prompts side by side at any window size.
+            button.setMaximumWidth(260)
             button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, text=prompt: self._use_prompt(text))
             starters.append(button)
         layout.addSpacing(4)
-        layout.addWidget(
-            components.ResponsiveGrid(starters, minimum_width=150, maximum_columns=2)
+        # 230px per chip: at the narrow end of the window this drops to one
+        # column instead of pushing the second chip past the pane edge. Below
+        # 940px the card itself is too short for them, so they step aside and
+        # the composer above stays the one way in.
+        self._starters_grid = components.ResponsiveGrid(
+            starters, minimum_width=230, maximum_columns=2
         )
+        layout.addWidget(self._starters_grid)
+        layout.addStretch(1)
         return card
 
     def _build_evidence_empty(self):
@@ -672,18 +833,24 @@ class AIWindow(QMainWindow):
         layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(4)
         layout.addStretch(1)
-        glyph = QLabel("✦")
-        glyph.setObjectName("EmptyGlyph")
-        glyph.setAlignment(Qt.AlignCenter)
-        layout.addWidget(glyph)
+
+        art = QLabel()
+        art.setObjectName("EmptyArt")
+        art.setPixmap(components.illustration("page", 36))
+        art.setAlignment(Qt.AlignCenter)
+        layout.addWidget(art)
+        # The mark is the first thing to go when the rail is short: its text
+        # must not lose a line to the panel edge.
+        self._evidence_art = art
         self._context_empty_title = QLabel("No sources yet")
         self._context_empty_title.setObjectName("AIEmptyTitle")
         self._context_empty_title.setAlignment(Qt.AlignCenter)
         self._context_empty_title.setWordWrap(True)
         layout.addWidget(self._context_empty_title)
+        # The rail is narrow; the long version wrapped to six lines and lost its
+        # last line to the panel edge at 900px.
         self._context_empty_hint = QLabel(
-            "After you ask, the notes, pages and tabs the assistant read appear here. "
-            "Nothing is sent until you submit."
+            "Pages and notes the assistant reads appear here. Nothing is sent until you ask."
         )
         self._context_empty_hint.setObjectName("AIEmptyHint")
         self._context_empty_hint.setAlignment(Qt.AlignCenter)
@@ -712,8 +879,7 @@ class AIWindow(QMainWindow):
         else:
             self._context_empty_title.setText("No sources yet")
             self._context_empty_hint.setText(
-                "After you ask, the notes, pages and tabs the assistant read will appear here. "
-                "Nothing is sent until you submit a question."
+                "Pages and notes the assistant reads appear here. Nothing is sent until you ask."
             )
         self.context_stack.setCurrentWidget(self.context_empty)
 

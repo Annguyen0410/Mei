@@ -127,6 +127,15 @@ class TestRunningFromTheGuide(unittest.TestCase):
 
 class TestDialogBuildsHeadless(unittest.TestCase):
     def _open(self):
+        # deleteLater only runs on the next event loop turn, so under a random
+        # test order a previous test's dialog can still be alive with its filter
+        # still applied. Picking "the first" of several then read a one-row
+        # list; close the survivors before opening the one under test.
+        for stale in _app.topLevelWidgets():
+            if stale.windowTitle() == "Help & Guide":
+                stale.close()
+                stale.deleteLater()
+        _app.processEvents()
         shell = _FakeShell()
         for name in (
             "save_current_tab_set",

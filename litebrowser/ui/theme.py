@@ -239,9 +239,9 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
     font-weight: 600;
 }
 #PageSubtitle, #MutedLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
-#SectionTitle { color: %(TEXT)s; font-size: 12px; font-weight: 700; }
+#SectionTitle { color: %(TEXT)s; font-size: 13px; font-weight: 700; }
 #SectionHeaderRow, #SectionActions { background: transparent; }
-#SectionKicker { color: %(TEXT_MUTED)s; font-size: 10px; }
+#SectionKicker { color: %(TEXT_MUTED)s; font-size: 11px; }
 #Numeric, #StatValue { font-family: %(FONT_DISPLAY)s; color: %(TEXT)s; }
 
 /* ---------- shell top bar ---------- */
@@ -369,7 +369,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 
 /* ---------- status strip: a footnote, not a card ---------- */
 #StatusStrip {
-    min-height: 26px;
+    min-height: 30px;
     background-color: transparent;
     border: none;
     border-top: 1px solid %(RULE)s;
@@ -413,9 +413,9 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS)s;
 }
-#SectionCard:hover { border-color: %(RULE_STRONG)s; }
+#SectionCard:hover { border-color: %(ACCENT_QUIET)s; }
 #StatCard { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; }
-#StatCard:hover { border-color: %(RULE_STRONG)s; }
+#StatCard:hover { border-color: %(ACCENT_QUIET)s; }
 #StatCard QLabel { font-weight: 600; }
 #HeroCard {
     background-color: %(SURFACE)s;
@@ -445,34 +445,66 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border-radius: %(RADIUS_XS)s;
 }
 #StatTile:hover { border-color: %(RULE)s; background-color: %(ITEM_HOVER)s; }
-#StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 22px; font-weight: 600; }
+#StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 26px; font-weight: 600; }
 /* A zero is still a fact, but it should not compete with a number that matters. */
-#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 500; }
-#StatLabel { color: %(TEXT_MUTED)s; font-size: 10px; }
+#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 500; font-size: 19px; }
+#StatLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
 #StatRow { background: transparent; }
 #EmptyState {
     background-color: %(SURFACE_SUNK)s;
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS)s;
 }
+/* A compact empty state is a line of prose on the paper, not another card. */
+#EmptyState[compact="true"] {
+    background-color: transparent;
+    border: 0px solid transparent;
+    border-radius: 0;
+}
+#EmptyState QLabel, #EmptyArt { background: transparent; border: none; }
+#EmptyTitle {
+    color: %(TEXT)s;
+    font-family: %(FONT_DISPLAY)s;
+    font-size: 16px;
+    font-weight: 600;
+}
+#EmptyHint { color: %(TEXT_MUTED)s; font-size: 12px; }
+#EmptyState[compact="true"] QLabel#EmptyTitle {
+    font-family: %(FONT_FAMILY)s;
+    font-size: 13px;
+    font-weight: 600;
+}
+#EmptyState[compact="true"] QLabel#EmptyHint { font-size: 11px; }
 #EmptyGlyph { color: %(TEXT_DIM)s; font-size: 16px; }
 
-/* The desk: one emphasised panel, open groupings for the rest. */
+/* The desk: one emphasised panel, open groupings for the rest.
+   The primary block's brass edge is its own #DeskAccent rule (see desk_card in
+   home_page), not a `border-left` here: a base border-left survives a later
+   `border: none` in Qt's stylesheet engine, which painted a brass spine on
+   blocks that asked for no card at all. */
 #DeskPanel {
     background-color: %(SURFACE)s;
     border: 1px solid %(RULE)s;
-    border-left: 3px solid %(ACCENT)s;
     border-radius: %(RADIUS)s;
 }
 #DeskPanel[emphasis="quiet"] {
-    border-left: 1px solid %(RULE)s;
     background-color: %(SURFACE)s;
+    border: 1px solid %(RULE)s;
 }
 #DeskPanel[emphasis="open"] {
-    border: none;
+    border: 0px;
     border-radius: 0;
     background-color: transparent;
 }
+#DeskAccent {
+    background-color: %(ACCENT)s;
+    border: none;
+    border-radius: 0;
+    min-width: 3px;
+    max-width: 3px;
+}
+/* Inner columns of a desk block never paint a second surface of their own. */
+#DeskBody { background-color: transparent; }
 #DeskEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 800; text-transform: uppercase; }
 #DeskTitle { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 19px; font-weight: 600; }
 #DeskLine { color: %(TEXT_MUTED)s; font-size: 12px; }
@@ -494,7 +526,30 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 }
 #Chip:hover, #ChipButton:hover, #SettingsTab:hover { color: %(TEXT)s; border-color: %(RULE_STRONG)s; background-color: %(ITEM_HOVER)s; }
 #Chip:checked, #ChipButton:checked, #SettingsTab:checked { color: %(ACCENT_HOVER)s; background-color: %(ACCENT_WASH)s; border-color: %(ACCENT)s; }
-#SettingsTab { min-height: 26px; padding: 5px 15px; font-size: 11px; }
+/* Settings categories read as one segmented navigation: a rule with an ink mark
+   under the open one, not four separate buttons. */
+#SettingsTab {
+    min-height: 28px;
+    padding: 6px 2px;
+    margin: 0 20px 0 0;
+    background-color: transparent;
+    color: %(TEXT_MUTED)s;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    font-size: 12px;
+    font-weight: 600;
+}
+#SettingsTab:hover {
+    color: %(TEXT)s;
+    background-color: transparent;
+    border-bottom-color: %(RULE_STRONG)s;
+}
+#SettingsTab:checked {
+    color: %(ACCENT_HOVER)s;
+    background-color: transparent;
+    border-bottom: 2px solid %(ACCENT)s;
+}
 
 /* ---------- buttons ---------- */
 QPushButton, #CafeButton {
@@ -598,6 +653,14 @@ QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus {
     border: 1px solid %(ACCENT)s;
 }
 QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled { color: %(TEXT_DIM)s; background-color: %(MAIN_BG_ALT)s; }
+/* Steppers keep their native buttons. Styling a spin subcontrol without an
+   `image` makes Qt skip the arrow glyph entirely, which left an empty slot with
+   a divider in Settings; leaving the buttons alone keeps the arrows visible and
+   only the padding keeps the value clear of them. */
+QSpinBox, QDoubleSpinBox { padding-right: 22px; }
+/* A date field's native calendar button is wider than a spin stepper; 22px put
+   the last digit of "2026-11-28" under it. */
+QDateEdit, QTimeEdit, QDateTimeEdit { padding-right: 30px; }
 QComboBox::drop-down { border: none; width: 22px; }
 QComboBox::down-arrow { width: 9px; height: 9px; }
 QComboBox QAbstractItemView {
@@ -618,12 +681,14 @@ QComboBox QAbstractItemView::item:selected { background-color: %(ACCENT_WASH)s; 
     color: %(TEXT_MUTED)s;
     border: 1px solid transparent;
     border-radius: %(RADIUS_XS)s;
-    padding: 4px 22px 4px 9px;
+    /* Six pixels narrower than the old 22/9: at the bar's tight width the
+       right padding clipped "Google" to "Googl" before the arrow. */
+    padding: 4px 18px 4px 8px;
     font-size: 11px;
     font-weight: 600;
 }
 #SearchEngine:hover, #WorkspaceCombo:hover { background-color: %(ITEM_HOVER)s; border-color: %(RULE)s; color: %(TEXT)s; }
-#SearchEngine::drop-down, #WorkspaceCombo::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 22px; border: none; background: transparent; }
+#SearchEngine::drop-down, #WorkspaceCombo::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 18px; border: none; background: transparent; }
 #SearchEngine::down-arrow, #WorkspaceCombo::down-arrow { width: 9px; height: 9px; }
 #TabFilter {
     min-height: 28px;
@@ -668,18 +733,26 @@ QListWidget::item:selected, QTreeWidget::item:selected, #TabList::item:selected 
     color: %(TEXT)s;
     background-color: %(ACCENT_WASH)s;
     border: 1px solid transparent;
-    border-left: 2px solid %(ACCENT)s;
 }
 QListView#CafeList, QListView#TabList { background-color: transparent; }
-#CafeList::item:selected, #TabList::item:selected { background-color: %(ACCENT_WASH)s; color: %(TEXT)s; }
-/* Where the keyboard is: the open row's left rule thickens while the shelf has
-   focus, so tabbing into the note list is visible without a second outline. */
-#CafeList:focus::item:selected { border-left: 3px solid %(ACCENT)s; }
-#TabList:focus {
-    border: 1px solid %(ACCENT)s;
+#CafeList::item:selected { background-color: %(ACCENT_WASH)s; color: %(TEXT)s; }
+/* The open tab keeps a brass spine: the wash alone disappears against the pane
+   when the tab list is not the focused widget, and the desk must say which page
+   is on screen at a glance. */
+#TabList::item:selected {
+    background-color: %(ACCENT_WASH)s;
+    color: %(TEXT)s;
+    border: 1px solid transparent;
+    border-left: 2px solid %(ACCENT)s;
+}
+/* Keyboard focus has to stay visible. The ring is drawn on the list itself, so
+   an empty list can never grow a border around its placeholder row, and the
+   transparent border reserves the space so focusing never resizes the list. */
+#CafeList, #TabList {
+    border: 1px solid transparent;
     border-radius: %(RADIUS_XS)s;
 }
-#TabList:focus::item:selected { border-left: 3px solid %(ACCENT)s; }
+#CafeList:focus, #TabList:focus { border-color: %(ACCENT_QUIET)s; }
 
 /* Inline omnibar feature finder: a card popped under the command bar. */
 #FeaturePopupList {
@@ -923,7 +996,9 @@ QPushButton#NoteSave:disabled { color: %(TEXT_DIM)s; border-color: %(RULE)s; bac
 #PlanWeek { color: %(TEXT_MUTED)s; font-size: 11px; font-weight: 600; }
 #PlanDayDate { color: %(TEXT_MUTED)s; font-size: 10px; }
 #PlanColumnBody {
-    background-color: %(SURFACE_SUNK)s;
+    /* A lane, not a slab: seven sunken panels read as a rendering fault when
+       the week is empty. */
+    background-color: %(MAIN_BG_ALT)s;
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS)s;
 }
@@ -965,7 +1040,9 @@ QMenu::item:selected { background-color: %(ACCENT_WASH)s; color: %(TEXT)s; }
 QMenu::item:disabled { color: %(TEXT_DIM)s; }
 QMenu::separator { height: 1px; background: %(RULE)s; margin: 5px 8px; }
 
-QCheckBox, QRadioButton { color: %(TEXT)s; spacing: 8px; font-size: 12px; }
+/* Without this Qt paints the widget's Window role behind every checkbox: a
+   cream band across the row on any white card (Settings, AI consent). */
+QCheckBox, QRadioButton { color: %(TEXT)s; spacing: 8px; font-size: 12px; background: transparent; }
 QCheckBox::indicator, QRadioButton::indicator {
     width: 15px; height: 15px; border-radius: 4px;
     border: 1px solid %(RULE_STRONG)s; background: %(INPUT_BG)s;
@@ -1068,7 +1145,7 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     QListWidget::item:selected, QTreeWidget::item:selected {
         background-color: %(ACCENT_WASH)s; color: %(TEXT)s; border-left: 2px solid %(ACCENT)s;
     }
-    QCheckBox, QRadioButton { color: %(TEXT)s; spacing: 8px; }
+    QCheckBox, QRadioButton { color: %(TEXT)s; spacing: 8px; background: transparent; }
     QCheckBox::indicator, QRadioButton::indicator {
         width: 15px; height: 15px; border-radius: 4px;
         border: 1px solid %(RULE_STRONG)s; background: %(INPUT_BG)s;

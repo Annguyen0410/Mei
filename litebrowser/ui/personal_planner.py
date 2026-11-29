@@ -121,8 +121,17 @@ class PlannerPageMixin:
         self.ed_plan_title.setMinimumWidth(120)
         self.ed_plan_date.setAccessibleName("Planned date")
         # Date fields carry a calendar button; without a floor the form squeezed
-        # the year out of "2026-09-30" at 1440px.
-        self.ed_plan_date.setMinimumWidth(122)
+        # the year out of "2026-09-30" at 1440px. The floor is measured from the
+        # date font plus the native calendar button, so a DPI or font change
+        # moves it with the text instead of leaving a magic width behind.
+        # The editor field is laid out inside the widget minus the native
+        # calendar button, so the floor is the real date string plus that
+        # button and the field's own margins (a fixed 122 clipped the last
+        # digit at 1200px).
+        sample = self.ed_plan_date.date().toString(self.ed_plan_date.displayFormat())
+        date_text = self.ed_plan_date.fontMetrics().horizontalAdvance(sample)
+        self.ed_plan_date.setMinimumWidth(date_text + 72)
+        self.ed_plan_due.setMinimumWidth(date_text + 72)
         form.addWidget(QLabel("On"))
         form.addWidget(self.ed_plan_date)
         self.btn_plan_details = components.chip("Details ▾", checkable=True, checked=False)
@@ -634,6 +643,13 @@ class PlannerPageMixin:
                 if course_colors.get(block.get("course_id")):
                     row.setForeground(QColor(course_colors[block.get("course_id")]))
                 day_list.addItem(row)
+        # A quiet day still says so: seven tall blank slabs read as a rendering
+        # failure rather than a week with room in it.
+        for _label, day_list in self.plan_day_lists.values():
+            if day_list.count() == 0:
+                # "Empty day", not "Nothing planned": the narrowest column is
+                # ~100px inside its padding and elided the longer sentence.
+                day_list.addItem(components.hint_list_item("Empty day", "·"))
 
         active = study_session.active_session(self.base_dir)
         # Only when a pour is live or was just credited does the planner ask the

@@ -92,11 +92,16 @@ class CalendarPageMixin:
 
         self.day_events_list = QListWidget()
         self.day_events_list.setObjectName("CafeList")
+        # Both cards list a handful of rows; without a ceiling they stretched to
+        # half the page and read as two empty sheets rather than two lists.
+        self.day_events_list.setMaximumHeight(140)
         right_col.addWidget(self._wrap_list_card("Events on selected day", "Click a date to see its events", self.day_events_list), 1)
 
         self.calendar_list = QListWidget()
         self.calendar_list.setObjectName("CafeList")
+        self.calendar_list.setMaximumHeight(140)
         right_col.addWidget(self._wrap_list_card("Upcoming", "Across all events", self.calendar_list), 1)
+        right_col.addStretch(1)
         body.addLayout(right_col, 1)
         l.addLayout(body, 1)
         self.btn_add_event.clicked.connect(self._add_event)
@@ -151,12 +156,21 @@ class CalendarPageMixin:
             placeholder.setFlags(Qt.NoItemFlags)
             self.day_events_list.addItem(placeholder)
         self.calendar_list.clear()
-        for item in [event for event in events if int(event.get("starts_at", 0) or 0) >= int(time.time())][:20]:
+        upcoming = [
+            event
+            for event in events
+            if int(event.get("starts_at", 0) or 0) >= int(time.time())
+        ][:20]
+        for item in upcoming:
             row = QListWidgetItem(f"{item.get('title', '')} · {_format_ts(int(item.get('starts_at', 0) or 0))}")
             row.setData(Qt.UserRole, item.get("id", ""))
             self.calendar_list.addItem(row)
-        if not self.calendar_list.count():
+        if not upcoming:
             self.calendar_list.addItem(components.hint_list_item("No upcoming events", "○"))
+        # Compact while the cards are only a placeholder; hand the height back
+        # to the list as soon as it has real rows to show.
+        self.day_events_list.setMaximumHeight(140 if not day_items else 16777215)
+        self.calendar_list.setMaximumHeight(140 if not upcoming else 16777215)
 
     def _add_event(self):
         title, ok = QInputDialog.getText(self, "Add event", "Event title:")

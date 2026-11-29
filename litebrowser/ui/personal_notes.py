@@ -581,7 +581,13 @@ class NotesPageMixin:
         # Empty state: a muted hint row (disabled, unselectable) instead of a
         # blank list when the search/filter matches nothing.
         if self.notes_list.count() == 0:
-            hint = components.hint_list_item("No notes match — try another search, or press New note")
+            # The shelf is ~330px wide; the old sentence lost its verb to the
+            # ellipsis. Say the short true thing for each reason.
+            hint = components.hint_list_item(
+                "No notes yet"
+                if not personal_service.list_notes(self.base_dir, "")
+                else "No match — try another search"
+            )
             hint.setFlags(Qt.NoItemFlags)
             self.notes_list.addItem(hint)
         if hasattr(self, "_notes_fs_watcher"):
@@ -752,6 +758,13 @@ class NotesPageMixin:
         self.lbl_note_save.setVisible(active)
         self.btn_save_note.setVisible(active)
         self.btn_note_tools.setVisible(active)
+        # With nothing open the column already carries one empty state; the
+        # note header ("No note selected"), the word count and the Link verbs
+        # repeated or contradicted it.
+        self._note_head.setVisible(active)
+        self.lbl_note_stats.setVisible(active)
+        self.btn_note_link_add.setVisible(active)
+        self.btn_note_link_remove.setVisible(active)
         if not active:
             self.btn_note_tools.setChecked(False)
             self._note_tools.hide()

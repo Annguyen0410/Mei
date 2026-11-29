@@ -331,6 +331,26 @@ class HomeDashboardPage(QWidget):
         )
         layout.addWidget(self.page_store_notice)
 
+        # Locked desk: one panel with one verb. The four blocks each used to
+        # restate "your private desk is locked", and the margin column said it a
+        # fifth time — the same sentence printed across the whole page.
+        self._locked_panel = QWidget()
+        locked_layout = QVBoxLayout(self._locked_panel)
+        locked_layout.setContentsMargins(0, 0, 0, 0)
+        self._locked_state = components.empty_state(
+            "Your private desk is locked",
+            "Open Personal to unlock today's plate, the agenda and your numbers.",
+            kind="cup",
+        )
+        self._locked_cta = QPushButton("Unlock Personal")
+        self._locked_cta.setObjectName("TopAccentButton")
+        self._locked_cta.setMinimumHeight(34)
+        self._locked_cta.clicked.connect(lambda: self.shell.switch_workspace("personal"))
+        self._locked_state.layout().addWidget(self._locked_cta, 0, Qt.AlignHCenter)
+        locked_layout.addWidget(self._locked_state)
+        self._locked_panel.hide()
+        layout.addWidget(self._locked_panel)
+
         # ---- one command line, the full width of the table
         start_block = QWidget()
         start_layout = QVBoxLayout(start_block)
@@ -444,6 +464,17 @@ class HomeDashboardPage(QWidget):
         self.recent_notes.itemDoubleClicked.connect(self._open_agenda_item)
 
         self._apply_home_preferences()
+
+    def _desk_widgets(self):
+        """The parts of Home the locked panel replaces while the desk is closed."""
+        return (
+            "_desk_widget",
+            "_metrics_widget",
+            "_today_widget",
+            "_research_widget",
+            "_reflect_widget",
+            "brief_card",
+        )
 
     def _home_preference(self):
         default_order = ["next", *[key for key in desk_service.DESK_BLOCKS if key != "next"]]
@@ -599,20 +630,35 @@ class HomeDashboardPage(QWidget):
         primary_layout = QVBoxLayout(primary)
         primary_layout.setContentsMargins(0, 0, 0, 0)
         primary_layout.setSpacing(16)
-        primary_layout.addWidget(self._desk_section())
+        desk_widget = self._desk_section()
+        primary_layout.addWidget(desk_widget)
         primary_layout.addWidget(self._more_panel)
-        primary_layout.addWidget(self._metrics_section())
+        metrics_widget = self._metrics_section()
+        primary_layout.addWidget(metrics_widget)
         primary_layout.addStretch(1)
+        self._desk_widget = desk_widget
+        self._metrics_widget = metrics_widget
 
         secondary = QWidget()
         secondary.setObjectName("HomeMarginColumn")
         secondary_layout = QVBoxLayout(secondary)
         secondary_layout.setContentsMargins(0, 0, 0, 0)
         secondary_layout.setSpacing(16)
-        secondary_layout.addWidget(self._today_card())
-        secondary_layout.addWidget(self._research_workspace_card())
-        secondary_layout.addWidget(self._reflect_card())
+        today_widget = self._today_card()
+        research_widget = self._research_workspace_card()
+        reflect_widget = self._reflect_card()
+        for card in (today_widget, research_widget, reflect_widget):
+            # The margin column's cards hug their content; the stretch below them
+            # absorbs spare height instead of turning one quiet sentence into a
+            # 250px empty rectangle.
+            card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        secondary_layout.addWidget(today_widget)
+        secondary_layout.addWidget(research_widget)
+        secondary_layout.addWidget(reflect_widget)
         secondary_layout.addStretch(1)
+        self._today_widget = today_widget
+        self._research_widget = research_widget
+        self._reflect_widget = reflect_widget
 
         return _EditorialSplit(primary, secondary)
 
@@ -808,10 +854,9 @@ class HomeDashboardPage(QWidget):
         self.btn_research_manage.setEnabled(True)
         if not workspace:
             self.lbl_research_workspace.setText("No active research desk yet.")
-            self.lbl_research_links.setText(
-                "Save a tab set from Browser → Options → Sessions & Spaces to link it here."
-            )
+            self.lbl_research_links.setText("Save a tab set from Browser → Options → Sessions & Spaces.")
             self.research_items.clear()
+            self.research_items.clearSelection()
             self.research_items.setVisible(False)
             return
         counts = [f"{len(workspace.get('tabs', []))} tabs"]
@@ -877,7 +922,25 @@ class HomeDashboardPage(QWidget):
         card.setObjectName("DeskPanel")
         card.setProperty("emphasis", emphasis)
         card.setProperty("deskBlock", key)
-        layout = QVBoxLayout(card)
+        # A block hugs its own content. Four equal-height cards once left the next
+        # step as a large empty rectangle, because a busier neighbour stretched
+        # the whole grid row.
+        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        card_row = QHBoxLayout(card)
+        card_row.setContentsMargins(0, 0, 0, 0)
+        card_row.setSpacing(0)
+        if emphasis == "primary":
+            # The one brass edge is painted by this rule, not by the shared card
+            # border (see #DeskPanel in theme.py for why).
+            spine = QFrame()
+            spine.setObjectName("DeskAccent")
+            spine.setFixedWidth(3)
+            spine.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+            card_row.addWidget(spine)
+        body = QWidget()
+        body.setObjectName("DeskBody")
+        card_row.addWidget(body, 1)
+        layout = QVBoxLayout(body)
         if emphasis == "open":
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(4)
@@ -912,6 +975,12 @@ class HomeDashboardPage(QWidget):
         listing.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         listing.itemDoubleClicked.connect(self._open_desk_row)
         layout.addWidget(listing)
+        # An empty block is a line of prose, not a list with one grey row in it:
+        # a single placeholder row also picks up the list's selection paint,
+        # which drew a border the block never meant to have.
+        empty = components.empty_state("Nothing here", compact=True, kind="clock")
+        empty.hide()
+        layout.addWidget(empty)
         if key == "next":
             self.btn_desk_continue = QPushButton("▶ Continue")
             self.btn_desk_continue.setObjectName("TopAccentButton")
@@ -927,7 +996,7 @@ class HomeDashboardPage(QWidget):
             actions.addWidget(self.btn_desk_continue)
             actions.addWidget(self.btn_desk_ritual)
             layout.addLayout(actions)
-        self._desk_cards[key] = {"card": card, "list": listing, "badge": badge}
+        self._desk_cards[key] = {"card": card, "list": listing, "badge": badge, "empty": empty}
         return card
 
     def _refresh_desk(self):
@@ -962,14 +1031,31 @@ class HomeDashboardPage(QWidget):
                 listing.addItem(item)
             if not rows:
                 listing.addItem(components.hint_list_item(block.get("empty") or "Nothing here", "○"))
+                listing.clearSelection()
+                if hasattr(widgets.get("empty"), "_empty_title"):
+                    widgets["empty"]._empty_title.setText(block.get("empty") or "Nothing here")
+                listing.hide()
+                widgets["empty"].show()
+            else:
+                widgets["empty"].hide()
+                listing.show()
             self._fit_desk_list(key)
             if key == "next":
                 action = block.get("flow") or {}
                 label = action.get("label") or "▶ Continue"
                 self.btn_desk_continue.setAccessibleName(label)
-                self.btn_desk_continue.setText(label if len(label) <= 28 else label[:25] + "…")
+                # The verb keeps the loop's own words; a hard 25-character cut
+                # used to break titles mid-word. Qt clips a button's text, so the
+                # full sentence (and the reason) lives in the tooltip.
+                self.btn_desk_continue.setText(label)
                 self.btn_desk_continue.setEnabled(bool(action))
-                self.btn_desk_continue.setToolTip(action.get("reason") or "The loop is clear")
+                # A disabled filled button is just a pale brass block; the ghost
+                # Study session verb is the only action on a clear desk.
+                self.btn_desk_continue.setVisible(bool(action))
+                self.btn_desk_continue.setToolTip(
+                    "\n".join(part for part in (label, action.get("reason", "")) if part)
+                    or "The loop is clear"
+                )
 
     def _open_desk_row(self, item):
         """A desk row either runs a command or routes to wherever it lives."""
@@ -1074,6 +1160,14 @@ class HomeDashboardPage(QWidget):
         agenda_layout.setContentsMargins(8, 8, 8, 8)
         agenda_layout.setSpacing(0)
         agenda_layout.addWidget(self.recent_tasks)
+        self._agenda_empty = components.empty_state(
+            "Nothing scheduled today",
+            "Deadlines, inbox tasks and focus blocks for today land here.",
+            compact=True,
+            kind="clock",
+        )
+        self._agenda_empty.hide()
+        agenda_layout.addWidget(self._agenda_empty)
         layout.addWidget(agenda_card)
         return section
 
@@ -1130,6 +1224,7 @@ class HomeDashboardPage(QWidget):
             self.reflect_items.addItem(item)
         if self.reflect_items.count() == 0:
             self.reflect_items.addItem(components.hint_list_item("Nothing was skipped this week", "✓"))
+            self.reflect_items.clearSelection()
         self._fit_reflect_list()
         has_rows = bool(review.get("neglected"))
         self.btn_reflect_study.setEnabled(has_rows)
@@ -1178,6 +1273,8 @@ class HomeDashboardPage(QWidget):
         self.btn_flow_next.setText("Continue")
         self.btn_flow_next.setToolTip(action.get("reason") or "The loop is clear")
         self.btn_flow_next.setEnabled(bool(action))
+        # "Continue" next to a header that has nothing to continue is a dead verb.
+        self.btn_flow_next.setVisible(bool(action))
 
     def _run_flow_next(self):
         action = getattr(self, "_flow_next", None) or study_flow.next_step(self.shell.profile_dir)
@@ -1233,29 +1330,33 @@ class HomeDashboardPage(QWidget):
             )
         )
         if locked:
-            # Home is public chrome, not a bypass around Personal's passcode.
+            # Home is public chrome, not a bypass around Personal's passcode — and
+            # the locked desk is one panel, not the same sentence printed inside
+            # every block.
             for key in self._stat_labels:
                 self._set_stat(key, "—")
             for listing in (self.recent_notes, self.recent_tasks, self.recent_closed, self.reflect_items):
                 listing.clear()
-                listing.addItem(components.hint_list_item("Unlock Personal to continue", "○"))
+                listing.clearSelection()
             for key, widgets in self._desk_cards.items():
                 widgets["list"].clear()
-                widgets["list"].addItem(components.hint_list_item("Your private desk is locked", "○"))
+                widgets["list"].clearSelection()
+                widgets["empty"].hide()
                 widgets["badge"].setText("—")
                 widgets["badge"].setObjectName("Badge")
                 _repolish(widgets["badge"])
                 self._fit_desk_list(key)
             self._flow_next = {}
             self._desk = {}
-            self.lbl_desk.setText("Your quiet corner is ready. Open Personal to unlock your desk.")
+            self.lbl_desk.clear()
             self.lbl_desk.setToolTip("")
-            self.lbl_flow.setText("Private workspace locked")
+            self.lbl_flow.clear()
             self.lbl_reflect.clear()
             self.lbl_brief.setText("Unlock Personal to see your morning brief.")
             self.lbl_research_workspace.setText("Unlock Personal to see your research desk.")
             self.lbl_research_links.clear()
             self.research_items.clear()
+            self.research_items.clearSelection()
             self.research_items.setVisible(False)
             self._active_research = None
             self.btn_research_resume.setVisible(False)
@@ -1263,16 +1364,28 @@ class HomeDashboardPage(QWidget):
             self.btn_research_capture.setEnabled(False)
             self.btn_reflect_study.setVisible(False)
             self.btn_desk_continue.setEnabled(False)
+            self.btn_desk_continue.setVisible(False)
             self.btn_flow_next.setEnabled(False)
-            rows = self.recent_tasks.count()
-            row_height = self.recent_tasks.sizeHintForRow(0) if rows else 26
-            self.recent_tasks.setFixedHeight(max(34, min(230, row_height * max(1, rows) + 8)))
+            self.btn_flow_next.setVisible(False)
+            self.btn_desk_ritual.setEnabled(False)
             self._fit_reflect_list()
             self.week_chart._counts = [0] * 7
             self.domain_chart._rows = []
             self.week_chart.update()
             self.domain_chart.update()
+            self._locked_panel.show()
+            for name in self._desk_widgets():
+                widget = getattr(self, name, None)
+                if widget is not None:
+                    widget.hide()
             return
+        self._locked_panel.hide()
+        for name in self._desk_widgets():
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.show()
+        self.lbl_desk.show()
+        self.btn_desk_ritual.setEnabled(True)
         snapshot = life_service.get_dashboard_snapshot(self.shell.profile_dir)
         self._refresh_research_workspace()
         self.btn_research_capture.setEnabled(True)
@@ -1294,6 +1407,7 @@ class HomeDashboardPage(QWidget):
             self.recent_notes.addItem(row)
         if self.recent_notes.count() == 0:
             self.recent_notes.addItem(components.hint_list_item("No notes yet"))
+            self.recent_notes.clearSelection()
 
         self.recent_tasks.clear()
         # One day across both systems: planner deadlines + planner blocks + the
@@ -1314,6 +1428,12 @@ class HomeDashboardPage(QWidget):
             self.recent_tasks.addItem(row)
         if self.recent_tasks.count() == 0:
             self.recent_tasks.addItem(components.hint_list_item("Nothing scheduled today", "○"))
+            self.recent_tasks.clearSelection()
+        self.recent_tasks.setVisible(bool(agenda["items"]))
+        self._agenda_empty.setVisible(not agenda["items"])
+        # The loop's pulse sentence repeats the desk headline; it is only useful
+        # when there are agenda rows for it to explain.
+        self.lbl_flow.setVisible(bool(agenda["items"]))
         # Agenda rows decide the height too: an empty day is one quiet line,
         # not a 150px hole that pushes the research desk down the page.
         rows = self.recent_tasks.count()
@@ -1330,6 +1450,7 @@ class HomeDashboardPage(QWidget):
             self.recent_closed.addItem(row)
         if self.recent_closed.count() == 0:
             self.recent_closed.addItem(components.hint_list_item("Nothing closed recently", "○"))
+            self.recent_closed.clearSelection()
 
         self._refresh_flow()
         self._refresh_desk()

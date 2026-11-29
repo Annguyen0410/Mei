@@ -201,6 +201,7 @@ class BoardsPageMixin:
         # the paper, so the canvas itself stays unobstructed.
         head = QWidget()
         head.setObjectName("BoardHead")
+        self._board_head = head
         head_row = QHBoxLayout(head)
         head_row.setContentsMargins(2, 0, 2, 0)
         head_row.setSpacing(6)
@@ -474,6 +475,9 @@ class BoardsPageMixin:
             # the stage now says what it is and offers the one next step.
             self.lbl_board_title.setText("No board open")
             self.lbl_board_title.setToolTip("")
+            # The stage's own empty state names the state and offers New board;
+            # a second title and a disabled zoom cluster above it add nothing.
+            self._board_head.setVisible(False)
             has_boards = self.boards_list.count() > 0
             self._board_empty_title.setText("Choose a board" if has_boards else "No boards yet")
             self._board_empty_hint.setText(
@@ -483,6 +487,7 @@ class BoardsPageMixin:
             )
             self.lbl_board_hint.setText("")
             return
+        self._board_head.setVisible(True)
         boards = life_service.load_boards(self.base_dir)
         for board in boards:
             if board.get("id") == self.current_board_id:

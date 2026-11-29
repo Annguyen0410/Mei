@@ -13,8 +13,8 @@ Two generations of helpers live here on purpose:
   older helpers, re-skinned in place because dozens of pages and tests call
   them with these exact signatures.
 """
-from PyQt5.QtCore import Qt, QSize
-from PyQt5.QtGui import QColor, QFont
+from PyQt5.QtCore import QPointF, QRectF, Qt, QSize
+from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from litebrowser.core.log import get_logger
 
 _log = get_logger("components")
@@ -97,6 +97,28 @@ class ResponsiveGrid(QWidget):
         # trigger single-column reflow inside a QScrollArea.
         hint = super().minimumSizeHint()
         return QSize(min(hint.width(), self._minimum_width), hint.height())
+
+    def required_height(self, width: int) -> int:
+        """Height this grid needs at ``width``, from its own row metrics.
+
+        A caller that decides whether a chip row fits can ask the grid instead
+        of guessing what its wrapping will do: ``sizeHint`` describes one row,
+        while a narrow pane may reflow the same chips onto three.
+        """
+        if not self._widgets:
+            return 0
+        columns = max(
+            1,
+            min(
+                self._maximum_columns,
+                len(self._widgets),
+                (max(0, int(width)) + 12) // (self._minimum_width + 12),
+            ),
+        )
+        rows = (len(self._widgets) + columns - 1) // columns
+        row_height = max(widget.sizeHint().height() for widget in self._widgets)
+        spacing = self._grid.spacing()
+        return rows * row_height + (rows - 1) * spacing
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -307,36 +329,179 @@ def section_header(title: str, subtitle: str = "", action: QPushButton | None = 
     return row
 
 
-def empty_state(text: str, hint: str = "") -> QFrame:
-    """A centered, muted empty-state panel used where a list is empty."""
+def illustration(kind: str = "page", width: int = 64) -> QPixmap:
+    """A small line drawing for an empty surface, painted from theme tokens.
+
+    Empty panels used to be a lone muted sentence floating in a large tinted
+    rectangle.  A quiet mark gives the surface intent without shipping an asset
+    or inventing a second visual language: every stroke comes from the active
+    palette, so it follows theme and accent like the rest of the chrome.
+    Static on purpose — motion belongs to state changes, not decoration.
+    """
+    from litebrowser.ui import theme
+
+    palette = theme.palette()
+    width = max(24, int(width))
+    height = max(20, int(width * 0.72))
+    pixmap = QPixmap(width, height)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    w, h = float(width), float(height)
+    stroke = max(1.4, width / 46.0)
+    line = QPen(QColor(palette["RULE_STRONG"]), stroke)
+    line.setCapStyle(Qt.RoundCap)
+    line.setJoinStyle(Qt.RoundJoin)
+    mark = QPen(QColor(palette["ACCENT"]), stroke)
+    mark.setCapStyle(Qt.RoundCap)
+    faint = QPen(QColor(palette["BORDER_SOFT"]), max(1.2, width / 54.0))
+    faint.setCapStyle(Qt.RoundCap)
+    kind = (kind or "page").lower()
+
+    if kind == "cup":
+        painter.setPen(line)
+        cup = QPainterPath()
+        cup.moveTo(w * 0.26, h * 0.36)
+        cup.lineTo(w * 0.72, h * 0.36)
+        cup.lineTo(w * 0.66, h * 0.66)
+        cup.quadTo(w * 0.49, h * 0.74, w * 0.32, h * 0.66)
+        cup.closeSubpath()
+        painter.drawPath(cup)
+        painter.drawArc(QRectF(w * 0.68, h * 0.42, w * 0.18, h * 0.16), -70 * 16, 230 * 16)
+        painter.setPen(faint)
+        painter.drawEllipse(QRectF(w * 0.24, h * 0.74, w * 0.52, h * 0.07))
+        painter.setPen(mark)
+        for x in (0.40, 0.56):
+            steam = QPainterPath()
+            steam.moveTo(w * x, h * 0.30)
+            steam.cubicTo(w * (x + 0.05), h * 0.24, w * (x - 0.05), h * 0.17, w * x, h * 0.11)
+            painter.drawPath(steam)
+    elif kind == "shelf":
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.14, h * 0.64), QPointF(w * 0.86, h * 0.64))
+        painter.drawLine(QPointF(w * 0.14, h * 0.80), QPointF(w * 0.86, h * 0.80))
+        for left, top, book_w in ((0.22, 0.34, 0.10), (0.35, 0.26, 0.085), (0.47, 0.30, 0.075)):
+            painter.setPen(line)
+            painter.drawRoundedRect(QRectF(w * left, h * top, w * book_w, h * 0.64 - h * top), 2, 2)
+        painter.setPen(mark)
+        painter.drawRoundedRect(QRectF(w * 0.58, h * 0.40, w * 0.075, h * 0.24), 2, 2)
+    elif kind == "folder":
+        painter.setPen(line)
+        folder = QPainterPath()
+        folder.moveTo(w * 0.18, h * 0.32)
+        folder.lineTo(w * 0.42, h * 0.32)
+        folder.lineTo(w * 0.47, h * 0.40)
+        folder.lineTo(w * 0.82, h * 0.40)
+        folder.lineTo(w * 0.82, h * 0.80)
+        folder.lineTo(w * 0.18, h * 0.80)
+        folder.closeSubpath()
+        painter.drawPath(folder)
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.27, h * 0.57), QPointF(w * 0.73, h * 0.57))
+    elif kind == "clock":
+        painter.setPen(line)
+        painter.drawEllipse(QRectF(w * 0.22, h * 0.10, w * 0.56, w * 0.56))
+        painter.setPen(mark)
+        painter.drawLine(QPointF(w * 0.50, h * 0.38), QPointF(w * 0.50, h * 0.24))
+        painter.drawLine(QPointF(w * 0.50, h * 0.38), QPointF(w * 0.62, h * 0.45))
+    elif kind == "spark":
+        painter.setPen(mark)
+        painter.drawLine(QPointF(w * 0.50, h * 0.12), QPointF(w * 0.50, h * 0.40))
+        painter.drawLine(QPointF(w * 0.50, h * 0.52), QPointF(w * 0.50, h * 0.80))
+        painter.drawLine(QPointF(w * 0.30, h * 0.46), QPointF(w * 0.70, h * 0.46))
+    else:  # a sheet of paper, the default mark
+        painter.setPen(line)
+        sheet = QPainterPath()
+        sheet.moveTo(w * 0.26, h * 0.12)
+        sheet.lineTo(w * 0.62, h * 0.12)
+        sheet.lineTo(w * 0.74, h * 0.27)
+        sheet.lineTo(w * 0.74, h * 0.88)
+        sheet.lineTo(w * 0.26, h * 0.88)
+        sheet.closeSubpath()
+        painter.drawPath(sheet)
+        painter.setPen(mark)
+        painter.drawLine(QPointF(w * 0.62, h * 0.12), QPointF(w * 0.62, h * 0.27))
+        painter.drawLine(QPointF(w * 0.62, h * 0.27), QPointF(w * 0.74, h * 0.27))
+        painter.setPen(faint)
+        for y in (0.46, 0.58, 0.70):
+            painter.drawLine(QPointF(w * 0.34, h * y), QPointF(w * 0.66, h * y))
+    painter.end()
+    return pixmap
+
+
+def empty_state(
+    text: str,
+    hint: str = "",
+    action=None,
+    kind: str = "page",
+    compact: bool = False,
+) -> QFrame:
+    """A designed empty surface: a quiet mark, one sentence, one optional verb.
+
+    ``action`` is a ready-made button (the caller owns its behaviour), so this
+    helper never invents a route.  The historical two-argument calls keep
+    working, and ``_empty_title`` / ``_empty_hint`` stay available because pages
+    rewrite them in place when the empty state's reason changes.
+    """
     card = QFrame()
     card.setObjectName("EmptyState")
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(18, 18, 18, 18)
-    layout.setSpacing(6)
-    layout.setAlignment(Qt.AlignVCenter)
+    if compact:
+        card.setProperty("compact", True)
 
-    glyph = QLabel("✦")
-    glyph.setObjectName("EmptyGlyph")
-    glyph.setAlignment(Qt.AlignCenter)
-    layout.addWidget(glyph)
+    art = QLabel()
+    art.setObjectName("EmptyArt")
+    art.setPixmap(illustration(kind, 38 if compact else 66))
+    art.setAlignment(Qt.AlignCenter)
 
-    lbl = QLabel(text)
-    lbl.setAlignment(Qt.AlignCenter)
-    lbl.setObjectName("MutedLabel")
-    lbl.setWordWrap(True)
-    layout.addWidget(lbl)
-    card._empty_title = lbl
+    title = QLabel(text)
+    title.setObjectName("EmptyTitle")
+    title.setWordWrap(True)
 
-    if hint:
-        sub = QLabel(hint)
-        sub.setAlignment(Qt.AlignCenter)
+    sub = QLabel(hint) if hint else None
+    if sub is not None:
+        sub.setObjectName("EmptyHint")
         sub.setWordWrap(True)
-        sub.setObjectName("MutedLabel")
-        layout.addWidget(sub)
+
+    if compact:
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(10)
+        layout.addWidget(art, 0, Qt.AlignVCenter)
+        text_col = QVBoxLayout()
+        text_col.setContentsMargins(0, 0, 0, 0)
+        text_col.setSpacing(1)
+        # Without the stretches the column's spare height is split between the
+        # two labels (a rail grew a gap between icon and sentence), and with one
+        # only the pair hugged the top while the mark stayed centred.
+        text_col.addStretch(1)
+        text_col.addWidget(title)
+        if sub is not None:
+            text_col.addWidget(sub)
+        text_col.addStretch(1)
+        layout.addLayout(text_col, 1)
+        if action is not None:
+            layout.addWidget(action, 0, Qt.AlignVCenter)
+        title.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        if sub is not None:
+            sub.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     else:
-        sub = None
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(7)
+        layout.setAlignment(Qt.AlignCenter)
+        layout.addWidget(art, 0, Qt.AlignHCenter)
+        layout.addWidget(title)
+        if sub is not None:
+            layout.addWidget(sub)
+        if action is not None:
+            layout.addWidget(action, 0, Qt.AlignHCenter)
+        title.setAlignment(Qt.AlignHCenter)
+        if sub is not None:
+            sub.setAlignment(Qt.AlignHCenter)
+
+    card._empty_title = title
     card._empty_hint = sub
+    card._empty_art = art
     return card
 
 

@@ -119,6 +119,29 @@ class TestPlannerCourseUI(unittest.TestCase):
         self.assertEqual(stored["duration_minutes"], 90)
         self.assertEqual(stored["course_id"], course["id"])
 
+    def test_empty_day_hint_is_inert_and_drops_still_reschedule(self):
+        win = self._window()
+        # An empty day shows one hint row, not a selectable/draggable pseudo-item.
+        for _label, day_list in win.plan_day_lists.values():
+            self.assertEqual(day_list.count(), 1)
+            hint = day_list.item(0)
+            self.assertFalse(bool(hint.flags() & Qt.ItemIsSelectable))
+            self.assertFalse(bool(hint.flags() & Qt.ItemIsDragEnabled))
+            self.assertFalse(hint.data(Qt.UserRole))
+
+        item = personal_plan.create_item(
+            self.base, "Drag me", due_date=personal_plan.week_key()
+        )
+        win._refresh_plan()
+        target_day = win.plan_day_lists[1][1].day_key
+        self.assertTrue(win._planner_drop_item(item["id"], target_day))
+        stored = next(
+            row
+            for row in personal_plan.load_plan(self.base)["items"]
+            if row["id"] == item["id"]
+        )
+        self.assertEqual(stored["scheduled_date"], target_day)
+
 
 if __name__ == "__main__":
     unittest.main()

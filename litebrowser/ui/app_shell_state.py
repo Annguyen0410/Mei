@@ -151,7 +151,13 @@ class WindowStateMixin:
         # The sliding brass marker follows the buttons' new geometry.
         sync = getattr(self, "_sync_rail_indicator", None)
         if callable(sync):
-            QtCore.QTimer.singleShot(0, lambda: sync(animate=False))
+            def _sync_safe():
+                try:
+                    sync(animate=False)
+                except RuntimeError:
+                    pass  # the window is already gone
+
+            QtCore.QTimer.singleShot(0, _sync_safe)
 
     def _save_window_state(self):
         geom = self.geometry()

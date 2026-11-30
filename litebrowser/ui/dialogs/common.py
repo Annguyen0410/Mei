@@ -310,22 +310,28 @@ def message_dialog(parent, title, text, buttons=None, default=None):
         dlg.setWindowOpacity(0.0)
 
         def _animate():
-            anim = QtCore.QVariantAnimation(dlg)
-            anim.setStartValue(0.0)
-            anim.setEndValue(1.0)
-            anim.setDuration(duration)
-            anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
-            start = dlg.pos() + QtCore.QPoint(0, -8)
+            try:
+                anim = QtCore.QVariantAnimation(dlg)
+                anim.setStartValue(0.0)
+                anim.setEndValue(1.0)
+                anim.setDuration(duration)
+                anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+                start = dlg.pos() + QtCore.QPoint(0, -8)
 
-            def _tick(value):
-                t = float(value)
-                dlg.setWindowOpacity(t)
-                dlg.move(start + QtCore.QPoint(0, int(round(8 * t))))
+                def _tick(value):
+                    try:
+                        t = float(value)
+                        dlg.setWindowOpacity(t)
+                        dlg.move(start + QtCore.QPoint(0, int(round(8 * t))))
+                    except RuntimeError:
+                        pass  # the dialog is already gone
 
-            anim.valueChanged.connect(_tick)
-            anim.finished.connect(anim.deleteLater)
-            dlg._open_animation = anim
-            anim.start()
+                anim.valueChanged.connect(_tick)
+                anim.finished.connect(anim.deleteLater)
+                dlg._open_animation = anim
+                anim.start()
+            except RuntimeError:
+                pass  # the dialog is already gone
 
         QtCore.QTimer.singleShot(0, _animate)
 

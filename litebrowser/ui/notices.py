@@ -15,6 +15,12 @@ Both are one-shot: nothing loops while the window sits idle, and Reduced/System
 motion makes each of them appear instantly (the shared prefs motion helper
 returns zero). Fades are painted alpha on the surfaces and interpolated button
 colors — never ``QGraphicsOpacityEffect`` over native controls.
+
+Lifetime rule: every signal here connects to a bound method and every timer is
+owned and referenced by its widget. A signal wired to a plain closure leaves
+that callable to the garbage collector while the connection still holds it;
+firing the freed callable took the whole process down with an access violation
+in the event loop.
 """
 from __future__ import annotations
 
@@ -70,6 +76,8 @@ class InlineNotice(QtWidgets.QWidget):
         self._base_dir = base_dir
         self._progress = 1.0
         self._animation = None
+        self._anim_start = QtCore.QPoint()
+        self._anim_rise = 8
         self._primary_rect = QtCore.QRect()
         self._secondary_rect = QtCore.QRect()
         if detail or name:
@@ -129,18 +137,19 @@ class InlineNotice(QtWidgets.QWidget):
         anim.setEndValue(1.0)
         anim.setDuration(duration)
         anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
-
-        def _tick(value):
-            t = float(value)
-            self._progress = t
-            self.move(start + QtCore.QPoint(0, int(round(8 * t))))
-            self._style_buttons(t)
-            self.update()
-
-        anim.valueChanged.connect(_tick)
+        self._anim_start = start
+        self._anim_rise = 8
+        anim.valueChanged.connect(self._on_anim_tick)
         anim.finished.connect(anim.deleteLater)
         self._animation = anim
         anim.start()
+
+    def _on_anim_tick(self, value):
+        t = float(value)
+        self._progress = t
+        self.move(self._anim_start + QtCore.QPoint(0, int(round(self._anim_rise * t))))
+        self._style_buttons(t)
+        self.update()
 
     def _style_buttons(self, progress: float):
         """Fade the two verbs with the surface (painted-alpha equivalent)."""
@@ -241,6 +250,9 @@ class _Toast(QtWidgets.QWidget):
         self._base_dir = base_dir
         self._progress = 0.0
         self._animation = None
+        self._expiry = None
+        self._anim_start = QtCore.QPoint()
+        self._anim_rise = -8
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
         tokens = theme_ui.palette(base_dir=base_dir)
@@ -267,17 +279,42 @@ class _Toast(QtWidgets.QWidget):
         anim.setEndValue(1.0)
         anim.setDuration(duration)
         anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
-
-        def _tick(value):
-            t = float(value)
-            self._progress = t
-            self.move(start + QtCore.QPoint(0, int(round(-8 * t))))
-            self.update()
-
-        anim.valueChanged.connect(_tick)
+        self._anim_start = start
+        self._anim_rise = -8
+        anim.valueChanged.connect(self._on_anim_tick)
         anim.finished.connect(anim.deleteLater)
         self._animation = anim
         anim.start()
+
+    def _on_anim_tick(self, value):
+        t = float(value)
+        self._progress = t
+        self.move(self._anim_start + QtCore.QPoint(0, int(round(self._anim_rise * t))))
+        self.update()
+
+    # -- expiry -------------------------------------------------------------
+
+    def start_expiry(self, ms: int = 3000):
+        """Dismiss after ``ms``.
+
+        The timer is owned and referenced by the toast and expiry is a bound
+        method — see the module docstring for why a closure here crashed the
+        process.
+        """
+        timer = QtCore.QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(self._on_expire)
+        self._expiry = timer
+        timer.start(ms)
+
+    def _on_expire(self):
+        try:
+            self.hide()
+            self.deleteLater()
+        except RuntimeError:
+            pass  # the toast is already gone
+
+    # -- painting -----------------------------------------------------------
 
     def paintEvent(self, _event):
         tokens = theme_ui.palette(base_dir=self._base_dir)
@@ -325,10 +362,5 @@ def show_toast(parent, message: str, base_dir=None):
     toast.move(x, y)
     toast.raise_()
     toast.show()
-
-    def _expire():
-        toast.hide()
-        toast.deleteLater()
-
-    QtCore.QTimer.singleShot(3000, _expire)
+    toast.start_expiry()
     return toast

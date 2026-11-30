@@ -129,10 +129,13 @@ class TestDialogBuildsHeadless(unittest.TestCase):
     def _open(self):
         # deleteLater only runs on the next event loop turn, so under a random
         # test order a previous test's dialog can still be alive with its filter
-        # still applied. Picking "the first" of several then read a one-row
-        # list; close the survivors before opening the one under test.
+        # still applied (the dialog matrix types "probe — ứng" into every line
+        # edit it finds). Picking "the first" of several then read a one-row
+        # list. Closing them is not enough — deferred deletion can lag — so
+        # rename the survivors out of the title match before opening.
         for stale in _app.topLevelWidgets():
             if stale.windowTitle() == "Help & Guide":
+                stale.setWindowTitle("Help & Guide (stale)")
                 stale.close()
                 stale.deleteLater()
         _app.processEvents()

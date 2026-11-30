@@ -4,6 +4,45 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on `PyQ
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, and the full PyInstaller command (`--collect-all PyQt6.QtWebEngine*`) to produce the `.exe`.
 
+> ## 1.0.4.0 — Quiet chrome, one font, and a crash-proof startup
+>
+> This build finishes the visual unification pass and closes the class of
+> startup crashes the packaged exe had picked up.
+>
+> - **Double-clicking Mei.exe can no longer kill the app.** A windowed exe
+>   launched from Explorer receives an invalid stdout; the cold-start metric
+>   printed into it and raised `OSError 22` before the first paint. Broken
+>   std streams are swapped for devnull at startup and the metric is guarded,
+>   so no telemetry line can take the process down.
+> - **One typeface, two weights.** Segoe UI everywhere — 400 for reading,
+>   600 for emphasis — and the active row is the only weight contrast in any
+>   list. The obsolete Qt5 weight scale in `components._font` now maps to the
+>   Qt6 enum instead of passing raw numbers.
+> - **Browser chrome that tells the truth.** The tab counter counts the rows
+>   the panel lists, the address bar is one rounded field (Secure chip, URL,
+>   and a clear × only while focused), the tab desk and topbar collapse and
+>   expand with a control that is always reachable, and the panel / AI dock
+>   buttons toggle their panels instead of only opening a menu.
+> - **Settings applies live.** "Apply UI preferences" no longer kills the
+>   window: `message_dialog` resolves the profile accent by walking the
+>   parent chain, so a dialog raised from Settings can no longer throw
+>   `TypeError` out of a Qt slot and abort the process. Confirmations arrive
+>   as toasts instead of native message boxes.
+> - **The packaged exe keeps its icon and identity.** Frozen builds resolve
+>   `icon.png` beside `Mei.exe` and register an AppUserModelID, so the
+>   taskbar button is no longer generic.
+> - **Idea Boards: a toolbar that stays put.** Two fixed rows replace the
+>   wrapping flow layout that resized the bar mid-click, ink controls dim
+>   instead of appearing and vanishing, opacity is a slider, and boards
+>   export as PNG.
+> - **AI workspace folds remember themselves.** Every section folds with an
+>   animated ramp and the splitter layout persists per profile.
+> - **Calendar and planner fixes.** The date-picker popup is styled in the
+>   Mei palette (weekend red suppressed through weekday text formats, today
+>   ringed in the accent), and the weekly plan form opens on today's date.
+> - **Version consistency enforced.** `pyproject.toml`, `core/product.py`
+>   and the changelog carry one version, checked by the test suite.
+>
 > ## 1.0.3.0 — A release that can finish
 >
 > This build repairs the pipeline that hands Mei to people and makes storage/update failures

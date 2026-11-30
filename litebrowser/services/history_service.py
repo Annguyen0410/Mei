@@ -132,14 +132,14 @@ def log_event(base_dir: str, kind: str, title: str, detail: str = "", meta: dict
         # One navigation is one visit: the same address logged again within the
         # minute folds into the existing row and the best title wins.
         if event["kind"] == "browser-visit":
-            key = _visit_key(event.get("detail") or event.get("title"))
+            key = _visit_key((event.get("detail") or event.get("title") or "").strip())
             for old in events[:40]:
                 old_ts = old.get("ts")
                 if not isinstance(old_ts, (int, float)) or now - old_ts > 60:
                     continue
                 if (old.get("kind") or "").lower() != "browser-visit":
                     continue
-                if _visit_key(old.get("detail") or old.get("title")) != key:
+                if _visit_key((old.get("detail") or old.get("title") or "").strip()) != key:
                     continue
                 if _urlish(old.get("title", ""), old.get("detail", ""), old.get("meta")) and not _urlish(
                     event["title"], event["detail"], event.get("meta")

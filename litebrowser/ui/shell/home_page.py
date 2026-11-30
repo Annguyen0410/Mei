@@ -33,7 +33,6 @@ from litebrowser.services import (
     brief_service,
     desk_service,
     flashcard_service,
-    focus_service,
     life_service,
     personal_service,
     security,

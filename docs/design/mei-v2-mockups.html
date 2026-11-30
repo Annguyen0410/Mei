@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mei — Quiet Table rework</title>
+<style>
+  :root{
+    --paper:#F7F3EA; --paper-alt:#EFE8DB; --rail:#F2ECDF; --card:#FCF9F2;
+    --input:#FFFDF8; --border:#DED3C0; --border-soft:#E3DACA;
+    --ink:#302D27; --muted:#6B6459;
+    --sage:#5F6E55; --sage-hover:#47543D; --sage-soft:#E7EADF;
+    --brass:#D9A94F; --brass-hover:#F0C168; --brass-soft:#E5B763; --on-brass:#43301A;
+    --item-hover:#F1EBDF; --item-sel:#E4E8DB;
+  }
+  html{background:var(--background);}
+  body{
+    margin:0; font-family:"Segoe UI",system-ui,sans-serif; color:var(--ink);
+    font-size:13px; line-height:1.5;
+  }
+  .wrap{padding:0 24px 48px;}
+  .cap{
+    font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--muted); margin:34px 0 10px;
+  }
+  .win{
+    background:var(--paper); border:1px solid var(--border);
+    border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 var(--border-soft);
+  }
+  /* ---------- shared bits ---------- */
+  .appbar{
+    display:flex; align-items:center; gap:14px;
+    padding:10px 16px; background:var(--card); border-bottom:1px solid var(--border-soft);
+  }
+  .brand{display:flex; align-items:center; gap:8px;}
+  .brand .m{
+    width:26px;height:26px;border-radius:7px;background:var(--sage);color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    font-family:Georgia,serif;font-size:14px;
+  }
+  .brand b{font-family:Georgia,serif;font-size:15px;font-weight:600;}
+  .brand small{display:block;font-size:8px;letter-spacing:.12em;color:var(--muted);}
+  .omni{
+    flex:1; display:flex; align-items:center; gap:8px;
+    background:var(--input); border:1px solid var(--border); border-radius:999px;
+    padding:7px 14px; color:var(--muted); font-size:12px; max-width:640px;
+  }
+  .omni.focus{border-color:var(--sage); box-shadow:0 0 0 3px var(--sage-soft);}
+  .appbar .right{margin-left:auto; display:flex; gap:16px; color:var(--muted); font-size:11px;}
+  .body{display:flex; min-height:520px;}
+  .rail{
+    width:145px; flex:none; background:var(--rail); border-right:1px solid var(--border);
+    padding:12px 10px; font-size:11px;
+  }
+  .rail .grp{font-size:8.5px;letter-spacing:.13em;color:var(--muted);margin:14px 6px 6px;}
+  .rail .it{
+    display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;
+    color:var(--ink);cursor:default;transition:background .12s ease;
+  }
+  .rail .it:hover{background:var(--item-hover);}
+  .rail .it.on{background:var(--item-sel);font-weight:600;position:relative;}
+  .rail .it.on::before{
+    content:"";position:absolute;left:-10px;top:7px;bottom:7px;width:2px;
+    background:var(--brass);border-radius:2px;
+  }
+  .content{flex:1; padding:18px 22px 14px; min-width:0;}
+  .statusbar{
+    display:flex;justify-content:space-between;
+    border-top:1px solid var(--border-soft);padding:7px 16px;
+    font-size:10px;color:var(--muted);background:var(--paper);
+  }
+  .statusbar .k{color:var(--brass-hover);font-weight:600;}
+  .card{
+    background:var(--card); border:1px solid var(--border-soft); border-radius:14px;
+    padding:16px 18px; transition:transform .12s ease,border-color .12s ease;
+  }
+  .card:hover{transform:translateY(-1px);border-top-color:var(--brass-soft);}
+  .eyebrow{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);}
+  .ttl{font-family:Georgia,serif;font-size:15px;font-weight:600;margin:2px 0 2px;}
+  .sub{font-size:11px;color:var(--muted);}
+  .btn-brass{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    background:var(--brass);color:var(--on-brass);font-weight:600;font-size:12.5px;
+    border:none;border-radius:10px;padding:11px 20px;cursor:default;
+    background-image:linear-gradient(90deg,var(--brass-hover),var(--brass-hover));
+    background-size:0% 100%;background-repeat:no-repeat;
+    transition:background-size .16s ease;
+  }
+  .btn-brass:hover{background-size:100% 100%;}
+  .btn-text{
+    background:none;border:none;color:var(--ink);font-size:12px;padding:6px 2px;
+    cursor:default;border-bottom:1px solid transparent;
+  }
+  .btn-text:hover{border-bottom-color:var(--muted);}
+  .btn-quiet{
+    background:var(--paper-alt);border:1px solid var(--border-soft);color:var(--ink);
+    font-size:11.5px;border-radius:9px;padding:8px 14px;cursor:default;
+  }
+  .row{
+    display:flex;align-items:center;gap:10px;height:40px;padding:0 6px;
+    border-radius:8px;transition:background .12s ease;
+  }
+  .row:hover{background:var(--item-hover);}
+  .row .t{flex:1;font-size:12px;}
+  .row .m{font-size:10.5px;color:var(--muted);}
+  .row.sel{background:var(--item-sel);position:relative;}
+  .row.sel::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;background:var(--sage);border-radius:2px;}
+  .row.late{position:relative;}
+  .row.late::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--brass);border-radius:3px;}
+  .pill{
+    display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:999px;
+    background:var(--sage-soft);color:var(--sage-hover);font-size:10px;font-weight:600;
+  }
+  .seg{
+    display:inline-flex;background:var(--paper-alt);border-radius:10px;padding:3px;gap:2px;
+    font-size:11px;
+  }
+  .seg .s{padding:5px 12px;border-radius:8px;color:var(--muted);display:flex;gap:6px;align-items:center;}
+  .seg .s.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 0 var(--border-soft);}
+  .bar{height:6px;border-radius:999px;background:var(--paper-alt);overflow:hidden;}
+  .bar i{display:block;height:100%;width:28%;background:var(--sage);border-radius:999px;}
+  .ital{font-style:italic;color:var(--muted);font-size:11.5px;}
+  hr.soft{border:none;border-top:1px solid var(--border-soft);margin:10px 0;}
+  svg{display:block;}
+  .grid2{display:grid;grid-template-columns:60fr 40fr;gap:12px;}
+  .grid-eq{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media (max-width:680px){.grid2,.grid-eq{grid-template-columns:1fr;}}
+
+  /* ---------- greeting + steam ---------- */
+  .greet{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;}
+  .greet h1{font-family:Georgia,serif;font-size:31px;font-weight:600;margin:2px 0 3px;}
+  .mug{position:relative;width:22px;height:22px;margin-top:30px;}
+  .steam{position:absolute;left:50%;bottom:100%;width:22px;height:26px;pointer-events:none;}
+  .steam span{
+    position:absolute;bottom:0;width:3px;height:3px;border-radius:999px;
+    background:var(--muted);opacity:.35;animation:rise 6s ease-in-out infinite;
+  }
+  .steam span:nth-child(1){left:4px;animation-delay:0s;}
+  .steam span:nth-child(2){left:10px;animation-delay:1.4s;}
+  .steam span:nth-child(3){left:16px;animation-delay:2.8s;}
+  @keyframes rise{
+    0%{transform:translateY(0) scale(1);opacity:0;}
+    15%{opacity:.35;}
+    80%{opacity:0;}
+    100%{transform:translateY(-22px) scale(1.6);opacity:0;}
+  }
+  .clock{font-size:11px;color:var(--muted);text-align:right;line-height:1.7;}
+
+  /* ---------- browser ---------- */
+  .toolbar{
+    display:flex;align-items:center;gap:10px;padding:6px 14px;
+    background:var(--card);border-bottom:1px solid var(--border-soft);height:44px;
+  }
+  .navbtn{
+    width:32px;height:32px;border-radius:8px;border:none;background:none;
+    display:flex;align-items:center;justify-content:center;color:var(--ink);cursor:default;
+  }
+  .navbtn:hover{background:var(--item-hover);}
+  .addr{
+    flex:1;display:flex;align-items:center;gap:9px;height:36px;max-width:820px;
+    background:var(--input);border:1px solid var(--border);border-radius:999px;padding:0 15px;
+    font-size:12px;color:var(--muted);
+  }
+  .addr b{color:var(--ink);font-weight:600;}
+  .vpn{
+    display:flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:999px;
+    background:var(--sage-soft);color:var(--sage-hover);font-size:10px;font-weight:600;
+  }
+  .tabstrip{
+    display:flex;align-items:flex-end;gap:4px;height:36px;padding:0 10px;
+    background:var(--rail);border-bottom:1px solid var(--border);
+  }
+  .tab{
+    display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;
+    border-radius:8px 8px 0 0;font-size:11.5px;color:var(--ink);cursor:default;
+  }
+  .tab.on{background:var(--card);border:1px solid var(--border-soft);border-bottom-color:var(--card);}
+  .tab.sleep{color:var(--muted);}
+  .fav{width:13px;height:13px;border-radius:4px;background:var(--sage);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:8px;font-family:Georgia,serif;}
+  .panel{
+    width:220px;flex:none;background:var(--rail);border-right:1px solid var(--border);
+    padding:12px 10px;display:flex;flex-direction:column;gap:8px;font-size:11px;
+  }
+  .find{
+    background:var(--input);border:1px solid var(--border);border-radius:9px;
+    padding:8px 11px;color:var(--muted);font-size:11px;
+  }
+  .grp-h{font-size:8.5px;letter-spacing:.13em;color:var(--muted);margin:8px 4px 2px;}
+  .webwrap{flex:1;background:var(--paper-alt);padding:10px;min-width:0;}
+  .web{
+    height:100%;min-height:380px;border:1px solid var(--border);border-radius:10px;
+    background:linear-gradient(180deg,#fff,#f4f1ea);overflow:hidden;
+  }
+  .web .hero{height:64px;background:#e9e2d2;display:flex;align-items:center;padding:0 22px;
+    font-family:Georgia,serif;font-size:15px;color:#4a443a;}
+  .web .cols{display:flex;gap:18px;padding:20px 22px;}
+  .web .col{flex:1;}
+  .web .ln{height:8px;border-radius:4px;background:#e7e1d4;margin-bottom:9px;}
+  .web .ln.s{width:62%;}
+  .progress{height:2px;background:var(--paper-alt);}
+  .progress i{display:block;height:100%;width:46%;background:var(--sage);}
+
+  /* ---------- personal ---------- */
+  .subnav{display:flex;gap:2px;border-bottom:1px solid var(--border-soft);margin:10px 0 12px;flex-wrap:wrap;}
+  .subnav .n{
+    padding:9px 13px;font-size:12px;color:var(--muted);position:relative;cursor:default;
+  }
+  .subnav .n.on{color:var(--ink);font-weight:600;}
+  .subnav .n.on::after{
+    content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;background:var(--brass);border-radius:2px;
+  }
+  .sumline{font-size:12.5px;color:var(--muted);margin:4px 0 14px;}
+  .sumline b{font-family:Georgia,serif;font-size:15px;color:var(--ink);font-weight:600;}
+  .heat{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;}
+  .heat .wk{display:grid;grid-template-rows:repeat(7,1fr);gap:3px;}
+  .heat i{width:100%;aspect-ratio:1;border-radius:3px;background:var(--paper-alt);}
+  .heat i.l1{background:#dfe5d4;} .heat i.l2{background:#c2cdb2;} .heat i.l3{background:#96a686;} .heat i.l4{background:var(--sage);}
+  .legend{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);margin-top:9px;}
+  .legend i{width:9px;height:9px;border-radius:2.5px;background:var(--paper-alt);}
+  .scrollbox{max-height:220px;overflow:hidden;}
+
+  /* ---------- settings ---------- */
+  .srail{width:180px;flex:none;background:var(--rail);border-right:1px solid var(--border);padding:12px 10px;font-size:12px;}
+  .acc{border:1px solid var(--border-soft);border-radius:14px;background:var(--card);margin-bottom:12px;overflow:hidden;}
+  .acc-h{display:flex;align-items:center;justify-content:space-between;padding:15px 18px;}
+  .acc-h h2{font-family:Georgia,serif;font-size:17px;font-weight:600;margin:0;}
+  .acc-b{padding:2px 18px 18px;}
+  .swatches{display:flex;gap:12px;flex-wrap:wrap;}
+  .sw{width:120px;}
+  .sw .pic{height:70px;border-radius:10px;border:1px solid var(--border-soft);overflow:hidden;display:flex;}
+  .sw .pic .a{width:32%;} .sw .pic .b{flex:1;padding:9px;}
+  .sw .nm{font-size:10.5px;color:var(--muted);margin-top:5px;}
+  .sw .nm.on{color:var(--ink);font-weight:600;}
+  .accents{display:flex;gap:10px;align-items:center;margin-top:14px;}
+  .dot{width:22px;height:22px;border-radius:999px;}
+  .dot.on{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--brass);}
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;}
+  .sw2{width:40px;height:22px;border-radius:999px;background:var(--sage);position:relative;flex:none;}
+  .sw2::after{content:"";position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:999px;background:#fff;}
+  .toast{
+    display:inline-flex;align-items:center;gap:12px;background:var(--card);
+    border:1px solid var(--border-soft);border-radius:10px;padding:10px 14px;font-size:11px;
+    box-shadow:0 2px 0 var(--border-soft);
+  }
+  .toast a{color:var(--sage-hover);font-weight:600;border-bottom:1px solid var(--sage-soft);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="cap">1 · Home — one entry point, one next action</div>
+<div class="win">
+  <div class="appbar">
+    <div class="brand"><div class="m">M</div><div><b>Mei</b><small>THE QUIET TABLE</small></div></div>
+    <div class="omni">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      search, jump, or run a command
+    </div>
+    <div class="right"><span>Snapshot</span><span>Insights</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="grp">START</div>
+      <div class="it on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg> Home</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></svg> Browser</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> History</div>
+      <div class="grp">MAKE &amp; KEEP</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg> AI</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6M9 11h6"/></svg> Personal</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 4h9a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M16 6h3v14h-3"/></svg> Library</div>
+      <div class="grp">SETUP</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg> Settings</div>
+    </div>
+    <div class="content">
+      <div class="greet">
+        <div>
+          <div class="eyebrow" style="color:#8a7a58;">Saturday · 28 November</div>
+          <h1>Good afternoon.</h1>
+          <div class="sub">A quiet table for what matters today.</div>
+        </div>
+        <div style="display:flex;gap:14px;align-items:flex-start;">
+          <div class="mug">
+            <div class="steam"><span></span><span></span><span></span></div>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M5 8h11v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 9h2a2.5 2.5 0 0 1 0 5h-2"/><path d="M4 22h13"/></svg>
+          </div>
+          <div class="clock">14:32<br>v1.0.3.0</div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card">
+            <div class="eyebrow">Next step</div>
+            <div class="ttl" style="font-size:17px;">Nothing is due this week.</div>
+            <div class="sub" style="margin:2px 0 14px;">Give the week one shape when you're ready.</div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <button class="btn-brass">Plan your week</button>
+              <button class="btn-text">Study session</button>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <div class="ttl">Today</div>
+              <div class="sub">3 of 5</div>
+            </div>
+            <hr class="soft">
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><div class="t">Deep work block</div><div class="m">09:00</div></div>
+            <div class="row late"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8a7a58" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg><div class="t">Review draft notes</div><div class="m">10:30 · still waiting</div></div>
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M5 12l4.5 4.5L19 7"/></svg><div class="t">Send the weekly recap</div><div class="m">16:00</div></div>
+          </div>
+          <div class="card" style="padding:11px 18px;">
+            <div class="sub">No research desk. Save a tab set from Browser to link one.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card">
+            <div class="ttl">Loose ends</div>
+            <div style="margin:10px 0 6px;">
+              <div class="seg">
+                <div class="s on">Due <span class="pill">2</span></div>
+                <div class="s">Unfinished <span class="pill">1</span></div>
+                <div class="s">Waiting</div>
+              </div>
+            </div>
+            <div class="row"><div class="t">Outline the proposal</div><div class="m">Fri</div></div>
+            <div class="row"><div class="t">Call the print shop</div><div class="m">Mon</div></div>
+            <div style="padding:8px 6px;"><button class="btn-text" style="font-size:11px;">open planner</button></div>
+          </div>
+          <div class="card">
+            <div class="ttl">This week</div>
+            <div style="font-family:Georgia,serif;font-size:15px;margin:10px 0 8px;">42 of 150 min poured</div>
+            <div class="bar"><i></i></div>
+            <div class="sub" style="margin-top:8px;">2 days poured · 1 skipped · nothing to make up</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:12px;"><button class="btn-text" style="font-size:11px;color:#6B6459;">Customize home</button></div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="k">Workspace:</span> home</span><span>Offline-ready</span></div>
+</div>
+
+<div class="cap">2 · Browser — two bars, one tab strip, framed web view</div>
+<div class="win">
+  <div class="appbar">
+    <div class="brand"><div class="m">M</div><div><b>Mei</b><small>THE QUIET TABLE</small></div></div>
+    <div class="omni">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      search, jump, or run a command
+    </div>
+    <div class="right"><span>Snapshot</span><span>Insights</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></button>
+    <div class="addr">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5F6E55" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <span><b>google.com</b>/search?q=quiet+design</span>
+    </div>
+    <div class="vpn">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>
+      VPN
+    </div>
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/></svg></button>
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></button>
+    <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
+  </div>
+  <div class="tabstrip">
+    <div class="tab on"><div class="fav">G</div> Google <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+    <div class="tab sleep"><div class="fav" style="background:#b9ad97;">N</div> Night reading
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M20 13.5A8 8 0 0 1 10.5 4 8 8 0 1 0 20 13.5z"/></svg>
+    </div>
+    <button class="navbtn" style="height:28px;width:28px;margin-bottom:1px;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+  <div class="progress"><i></i></div>
+  <div class="body" style="min-height:420px;">
+    <div class="panel">
+      <div class="seg" style="font-size:10px;">
+        <div class="s on" style="padding:4px 8px;">Live</div>
+        <div class="s" style="padding:4px 8px;">Saved</div>
+        <div class="s" style="padding:4px 8px;">History</div>
+        <div class="s" style="padding:4px 8px;">Down</div>
+      </div>
+      <div class="find">Find a tab…</div>
+      <div class="grp-h">LIVE</div>
+      <div class="row sel"><div class="fav">G</div><div class="t">Google</div></div>
+      <div class="grp-h">SLEEPING</div>
+      <div class="row"><div class="fav" style="background:#b9ad97;">N</div><div class="t" style="color:#6B6459;">Night reading</div>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M20 13.5A8 8 0 0 1 10.5 4 8 8 0 1 0 20 13.5z"/></svg>
+      </div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
+        <button class="btn-quiet" style="width:100%;">+ New tab</button>
+        <div style="display:flex;align-items:center;gap:6px;color:#6B6459;font-size:11px;padding:2px 4px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>
+          Control
+        </div>
+      </div>
+    </div>
+    <div class="webwrap">
+      <div class="web">
+        <div class="hero">Quiet design, warm light.</div>
+        <div class="cols">
+          <div class="col"><div class="ln"></div><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln s"></div></div>
+          <div class="col"><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln"></div><div class="ln s"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="k">Workspace:</span> browser</span><span>1 live</span></div>
+</div>
+
+<div class="cap">3 · Personal — one nav level, a heatmap instead of empty charts</div>
+<div class="win">
+  <div class="body" style="min-height:0;">
+    <div class="rail">
+      <div class="grp">MAKE &amp; KEEP</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg> AI</div>
+      <div class="it on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6M9 11h6"/></svg> Personal</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 4h9a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M16 6h3v14h-3"/></svg> Library</div>
+    </div>
+    <div class="content">
+      <div class="greet" style="margin-bottom:0;">
+        <div>
+          <div class="eyebrow" style="color:#8a7a58;">Personal</div>
+          <h1 style="font-size:27px;">Your day, at a glance.</h1>
+          <div class="sub">Nothing open. 25 minutes would be a fine start.</div>
+        </div>
+        <button class="navbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
+      </div>
+      <div class="subnav">
+        <div class="n on">Overview</div><div class="n">Notes</div><div class="n">Plan</div>
+        <div class="n">Tasks</div><div class="n">Review</div><div class="n">Calendar</div>
+        <div class="n">Boards</div><div class="n">Files</div><div class="n">Sites</div>
+        <div class="n" style="color:#6B6459;">More ▾</div>
+      </div>
+      <div class="sumline"><b>12</b> open · <b>3</b> today · <b>2</b> waiting · <b>45</b> min poured · <b>4</b> saved</div>
+      <div class="grid-eq">
+        <div class="card">
+          <div class="eyebrow">Focus history</div>
+          <div class="ttl" style="margin-bottom:10px;">Twelve weeks</div>
+          <div class="heat">
+            <div class="wk"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="wk"><i></i><i class="l1"></i><i></i><i></i><i class="l1"></i><i></i><i></i></div>
+            <div class="wk"><i class="l1"></i><i class="l2"></i><i class="l1"></i><i></i><i class="l1"></i><i class="l1"></i><i></i></div>
+            <div class="wk"><i></i><i class="l1"></i><i class="l3"></i><i class="l2"></i><i></i><i></i><i></i></div>
+            <div class="wk"><i class="l2"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i class="l1"></i><i></i><i></i></div>
+            <div class="wk"><i></i><i class="l1"></i><i class="l2"></i><i class="l4"></i><i class="l2"></i><i class="l1"></i><i></i></div>
+            <div class="wk"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i></i><i></i></div>
+            <div class="wk"><i></i><i class="l2"></i><i class="l4"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i></i></div>
+            <div class="wk"><i class="l1"></i><i class="l3"></i><i class="l3"></i><i class="l2"></i><i></i><i class="l1"></i><i></i></div>
+            <div class="wk"><i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l2"></i><i></i><i></i></div>
+            <div class="wk"><i></i><i></i><i class="l1"></i><i class="l2"></i><i class="l1"></i><i></i><i></i></div>
+            <div class="wk"><i></i><i></i><i></i><i class="l1"></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="legend">less <i></i><i style="background:#dfe5d4;"></i><i style="background:#c2cdb2;"></i><i style="background:#96a686;"></i><i style="background:#5F6E55;"></i> more</div>
+        </div>
+        <div class="card">
+          <div class="eyebrow">Focus streak</div>
+          <div class="ttl" style="margin-bottom:8px;">Slow weeks count too</div>
+          <div style="font-family:Georgia,serif;font-size:17px;margin:14px 0 6px;">Focus streak: 0 days</div>
+          <div class="sub">Pour one block to begin.</div>
+          <hr class="soft">
+          <div class="sub">Best this season: 6 days, in the week of Oct 12.</div>
+        </div>
+      </div>
+      <div class="grid-eq" style="margin-top:12px;">
+        <div class="card">
+          <div class="ttl">Tasks</div>
+          <div class="scrollbox">
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="5" y="5" width="14" height="14" rx="3"/></svg><div class="t">Outline the proposal</div><div class="m">Fri</div></div>
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="5" y="5" width="14" height="14" rx="3"/></svg><div class="t">Call the print shop</div><div class="m">Mon</div></div>
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M5 12l4.5 4.5L19 7"/></svg><div class="t">Archive last term's notes</div><div class="m">done</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="ttl">Calendar</div>
+          <div class="scrollbox">
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><div class="t">Deep work block</div><div class="m">09:00</div></div>
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><div class="t">Review notes</div><div class="m">14:00</div></div>
+            <div class="row"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><div class="t">Weekly recap</div><div class="m">Fri</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="k">Workspace:</span> personal</span><span>Offline-ready</span></div>
+</div>
+
+<div class="cap">4 · Settings — live preview, no Apply button</div>
+<div class="win">
+  <div class="body" style="min-height:0;">
+    <div class="srail">
+      <div class="grp" style="font-size:8.5px;letter-spacing:.13em;color:#6B6459;margin:4px 6px 8px;">SETTINGS</div>
+      <div class="it on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg> Appearance</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Privacy</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8"/><path d="M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.7L4 16"/><path d="M4 20v-4h4"/></svg> Sync</div>
+      <div class="it"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg> Maintenance</div>
+    </div>
+    <div class="content" style="max-width:860px;">
+      <div class="eyebrow" style="color:#8a7a58;">Settings</div>
+      <h1 style="font-family:Georgia,serif;font-size:25px;font-weight:600;margin:2px 0 3px;">Tune the table, once.</h1>
+      <div class="sub" style="margin-bottom:14px;">Changes show here as you make them, then settle on their own.</div>
+
+      <div class="acc">
+        <div class="acc-h"><h2>Look</h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="acc-b">
+          <div class="swatches">
+            <div class="sw">
+              <div class="pic"><div class="a" style="background:#F2ECDF;"></div><div class="b" style="background:#F7F3EA;"><div class="ln" style="background:#e5ddcc;height:6px;"></div><div class="ln s" style="background:#e5ddcc;height:6px;"></div></div></div>
+              <div class="nm on">Quiet Table</div>
+            </div>
+            <div class="sw">
+              <div class="pic"><div class="a" style="background:#221E19;"></div><div class="b" style="background:#2A2620;"><div class="ln" style="background:#4a4238;height:6px;"></div><div class="ln s" style="background:#4a4238;height:6px;"></div></div></div>
+              <div class="nm">Cafe Night</div>
+            </div>
+            <div class="sw">
+              <div class="pic"><div class="a" style="background:#F8F0DE;"></div><div class="b" style="background:#FCF7EC;"><div class="ln" style="background:#EADCC0;height:6px;"></div><div class="ln s" style="background:#EADCC0;height:6px;"></div></div></div>
+              <div class="nm">Morning Paper</div>
+            </div>
+          </div>
+          <div class="accents">
+            <div class="sub" style="margin-right:4px;">Accent</div>
+            <div class="dot on" style="background:#D9A94F;"></div>
+            <div class="dot" style="background:#5F6E55;"></div>
+            <div class="dot" style="background:#A9603F;"></div>
+            <div class="dot" style="background:#3AB5A4;"></div>
+            <div class="dot" style="background:#9B7FE0;"></div>
+            <div class="dot" style="background:#DD6292;"></div>
+          </div>
+          <hr class="soft">
+          <div class="switchrow">
+            <div><div style="font-size:12px;">Day / night schedule</div><div class="sub">Cafe Night after 19:00, Quiet Table at dawn.</div></div>
+            <div class="sw2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc">
+        <div class="acc-h"><h2>Motion</h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 15l6-6 6 6"/></svg>
+        </div>
+        <div class="acc-b">
+          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+            <div class="seg"><div class="s">Full</div><div class="s on">Calm</div><div class="s">Off</div></div>
+            <div class="card" style="width:170px;padding:12px 14px;">
+              <div class="sub" style="margin-bottom:8px;">live preview</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-brass" style="padding:8px 14px;font-size:11px;">Pour</button>
+                <div class="bar" style="flex:1;"><i style="width:55%;"></i></div>
+              </div>
+            </div>
+            <div class="sub" style="flex:1;min-width:180px;">Calm keeps entrances short and drops idle motion.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc">
+        <div class="acc-h"><h2>Extras</h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+      </div>
+      <div class="acc">
+        <div class="acc-h"><h2>Study reminders</h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6459" stroke-width="1.5"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="acc-b"><div class="sub">A gentle nudge at 14:00 on weekdays.</div></div>
+      </div>
+
+      <div class="toast" style="margin-top:6px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5F6E55" stroke-width="1.5"><path d="M5 12l4.5 4.5L19 7"/></svg>
+        Theme updated.
+        <a>Undo</a>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="k">Workspace:</span> settings</span><span>Offline-ready</span></div>
+</div>
+
+</div>
+</body>
+</html>

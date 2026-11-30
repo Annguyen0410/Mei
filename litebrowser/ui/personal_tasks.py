@@ -38,7 +38,9 @@ class TasksPageMixin:
         # three full boxes competed with the field you actually type in.
         self.btn_add_task = primary_button("Add task")
         self.btn_toggle_task = icon_button("✓", "Tick the selected task off (or put it back)")
-        self.btn_remove_task = icon_button("🗑", "Delete the selected task")
+        self.btn_toggle_task.setAccessibleName("Complete task")
+        self.btn_remove_task = icon_button("×", "Delete the selected task")
+        self.btn_remove_task.setAccessibleName("Delete task")
         top_row.addWidget(self.ed_task_title, 1)
         top_row.addWidget(self.cmb_task_bucket)
         top_row.addWidget(self.btn_add_task)
@@ -63,7 +65,7 @@ class TasksPageMixin:
             row.setData(Qt.UserRole, item.get("id", ""))
             self.tasks_list.addItem(row)
         if self.tasks_list.count() == 0:
-            hint = components.hint_list_item("No tasks yet — type a title above and press Add task", "○")
+            hint = components.hint_list_item("Add your first task above.", "○")
             hint.setFlags(Qt.NoItemFlags)
             self.tasks_list.addItem(hint)
 

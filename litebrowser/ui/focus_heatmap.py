@@ -1,6 +1,6 @@
 """Personal-space extraction (was 2900+ lines).
 
-FocusHeatmap paints a 12-week daily streak strip with a month date axis;
+FocusHeatmap paints a 12-week daily streak ribbon with a month date-axis;
 ReviewMixin owns the flashcard review page (queue, flip, SM-2 grading,
 keyboard shortcuts). They only touch attributes PersonalWindow already owns
 (base_dir, nav_buttons, _flash).
@@ -8,34 +8,37 @@ keyboard shortcuts). They only touch attributes PersonalWindow already owns
 
 from PyQt5.QtCore import QSize, Qt
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPen
-from PyQt5.QtWidgets import QWidget
+from PyQt5.QtWidgets import QToolTip, QWidget
 
 from litebrowser.services import focus_service
 from litebrowser.ui import theme
 
 _DAYS = 12 * 7  # twelve weeks, one cell per day, oldest → today
-_GAP = 1  # px between neighbouring days
-_WEEK_GAP = 6  # extra px between week blocks (GitHub-contribution style)
-_CELL_MIN = 4
-_CELL_MAX = 18
-_MARGIN = 16  # horizontal padding around the strip
-_TITLE_TOP = 15  # baseline of the streak headline
-_AXIS_TOP = 25  # top of the month date-axis text
-_STRIP_TOP = _AXIS_TOP + 13  # y of the row of day cells
-_BOTTOM_PAD = 8
-_CAPTION_PAD = 15  # extra room for the "today" date caption under the strip
+_DAY_GAP = 3  # px between neighbouring days
+_WEEK_GAP = 9  # extra px between week blocks (a readable weekly rhythm)
+_CELL_MIN = 6
+_CELL_MAX = 16
+_MARGIN = 18  # horizontal padding around the strip
+_TITLE_BASE = 17  # baseline of the streak headline
+_AXIS_BASE = 44  # baseline of the month date-axis labels
+_STRIP_TOP = 54  # top of the row of day cells
+_BOTTOM_BASE_PAD = 8  # gap between the strip and the bottom row
+_BOTTOM_BASE = 16  # height of the caption/legend row
+_SWATCH = 8  # legend swatch size
+_RADIUS = 3  # cell corner radius
 
 
 class FocusHeatmap(QWidget):
-    """Horizontal daily-activity strip from focus_sessions.json.
+    """Horizontal daily-activity ribbon from focus_sessions.json.
 
-    One square cell per calendar day (oldest on the left, today on the
-    right), painted wide so it fills the card's horizontal space.  A month
-    date-axis sits above the strip - labels read ``Jun 2026  Jul  Aug  Sep``
-    - and today is ringed and captioned so the row reads as a real calendar
-    instead of an anonymous bar.  Intensity follows minutes focused; the math
-    lives in focus_service.compute_daily_minutes / compute_streaks so this
-    view and the dashboard can never disagree.
+    One rounded cell per calendar day (oldest on the left, today on the
+    right), laid out as a quiet twelve-week ribbon: week blocks separated so
+    the rhythm reads at a glance. A month date-axis sits above the strip,
+    "today" is drawn with a thin accent outline, and the bottom row carries
+    the date on the left and the less/more legend on the right — nothing
+    overlaps anything. Intensity follows minutes focused; the math lives in
+    focus_service.compute_daily_minutes / compute_streaks so this view and
+    the dashboard can never disagree.
     """
 
     def __init__(self, parent=None):
@@ -74,12 +77,11 @@ class FocusHeatmap(QWidget):
     # -- sizing --------------------------------------------------------
     def _cell_size(self, width: int) -> int:
         separators = (_DAYS // 7 - 1) * _WEEK_GAP
-        available = max(1, int(width) - 2 * _MARGIN - (_DAYS - 1) * _GAP - separators)
+        available = max(1, int(width) - 2 * _MARGIN - (_DAYS - 1) * _DAY_GAP - separators)
         return max(_CELL_MIN, min(_CELL_MAX, available // _DAYS))
 
     def _content_height(self, cell: int) -> int:
-        extra = _CAPTION_PAD if cell >= 5 else 0
-        return _STRIP_TOP + cell + _BOTTOM_PAD + extra
+        return _STRIP_TOP + cell + _BOTTOM_BASE_PAD + _BOTTOM_BASE + 8
 
     def hasHeightForWidth(self):
         return True
@@ -101,28 +103,31 @@ class FocusHeatmap(QWidget):
         cell = self._cell_size(self.width())
         today = _dt.date.today()
 
-        title_font = painter.font()
-        title_font.setBold(True)
-        painter.setFont(title_font)
-        painter.setPen(QColor(p["TEXT"]))
-        painter.drawText(
-            _MARGIN, _TITLE_TOP, f"🔥 Focus streak: {self._streak} days · longest {self._longest}"
-        )
-
-        # Column x positions; week blocks separated so the strip reads like a
-        # GitHub contribution calendar rather than one dense line.
+        # Column x positions; week blocks separated so the ribbon reads as a
+        # rhythm of weeks rather than one dense line of dust.
         x = _MARGIN
         cols = []
         for col in range(_DAYS):
             if col > 0 and col % 7 == 0:
                 x += _WEEK_GAP
             cols.append((col, x))
-            x += cell + _GAP
+            x += cell + _DAY_GAP
 
-        # ---- month date-axis: label each month start, with the year on the
-        # first label and on every January (reads as day/month/year).
+        # ---- the streak sentence: the one line that says how it is going
+        title_font = painter.font()
+        title_font.setWeight(600)
+        painter.setFont(title_font)
+        painter.setPen(QColor(p["TEXT"]))
+        if self._streak:
+            streak_line = f"Focus streak: {self._streak} days · longest {self._longest}"
+        else:
+            streak_line = "Focus streak: 0 days — pour one block to begin."
+        painter.drawText(_MARGIN, _TITLE_BASE, streak_line)
+
+        # ---- month date-axis: a quiet label at each month start, with the
+        # year on the first label and on every January.
         axis_font = painter.font()
-        axis_font.setBold(False)
+        axis_font.setWeight(400)
         if axis_font.pointSize() > 7:
             axis_font.setPointSize(axis_font.pointSize() - 1)
         painter.setFont(axis_font)
@@ -146,51 +151,82 @@ class FocusHeatmap(QWidget):
             if day_x + text_w > self.width() - _MARGIN:  # would pass the padding
                 break
             painter.setPen(QColor(p["TEXT_MUTED"]))
-            painter.drawText(day_x, _AXIS_TOP, text)
+            painter.drawText(day_x, _AXIS_BASE, text)
             prev_right = day_x + text_w
 
-        # ---- day cells: one square per calendar day ----
+        # ---- day cells: one rounded square per calendar day
         max_minutes = max([1] + list(self._minutes.values()))
-        today_col_x = None
         for col, day_x in cols:
             days_back = _DAYS - 1 - col
             day = today - _dt.timedelta(days=days_back)
             minutes = self._minutes.get(day.isoformat(), 0)
             if minutes <= 0:
-                # Faint-but-visible block so the strip reads as a day
-                # calendar instead of invisible gaps between active days.
-                base = QColor(p["MAIN_BG_ALT"])
-                color = QColor(
-                    min(255, base.red() + 14),
-                    min(255, base.green() + 14),
-                    min(255, base.blue() + 14),
-                )
+                # Empty days are plain paper-alt squares: quiet, not gold.
+                color = QColor(p["MAIN_BG_ALT"])
             else:
                 t = min(1.0, minutes / max_minutes)
-                base = QColor(p["ACCENT"])
-                soft = QColor(p["MAIN_BG_ALT"])
-                color = QColor(
-                    int(soft.red() + (base.red() - soft.red()) * t),
-                    int(soft.green() + (base.green() - soft.green()) * t),
-                    int(soft.blue() + (base.blue() - soft.blue()) * t),
-                )
+                color = self._intensity_color(p, t)
             painter.setPen(Qt.NoPen)
             painter.setBrush(color)
-            painter.drawRoundedRect(day_x, _STRIP_TOP, cell, cell, 2, 2)
+            painter.drawRoundedRect(day_x, _STRIP_TOP, cell, cell, _RADIUS, _RADIUS)
             if col == _DAYS - 1:
-                today_col_x = day_x
-        if today_col_x is not None:
-            # Accent ring marks "today" so oldest → today reads clearly.
-            painter.setPen(QPen(QColor(p["ACCENT"]), 2))
-            painter.setBrush(Qt.NoBrush)
-            painter.drawRoundedRect(
-                today_col_x - 2, _STRIP_TOP - 2, cell + 4, cell + 4, 4, 4
-            )
-            if cell >= 5:
-                # Date caption under the strip, right-aligned at the card
-                # padding so it can never be clipped by the card edge.
-                cap = today.strftime("%b %d, %Y · today")
-                painter.setPen(QColor(p["TEXT_MUTED"]))
-                cap_w = fm.horizontalAdvance(cap)
-                painter.drawText(self.width() - _MARGIN - cap_w, _STRIP_TOP + cell + 12, cap)
+                # "Today": a thin accent outline on the last cell — the ring
+                # is the cell's own size, not a box floating around it.
+                painter.setPen(QPen(QColor(p["ACCENT"]), 1.5))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawRoundedRect(
+                    int(day_x + 0.75), int(_STRIP_TOP + 0.75), cell - 1, cell - 1, _RADIUS, _RADIUS
+                )
+
+        # ---- bottom row: today's date on the left, the legend on the right
+        baseline = _STRIP_TOP + cell + _BOTTOM_BASE_PAD + _BOTTOM_BASE - 4
+        painter.setFont(axis_font)
+        painter.setPen(QColor(p["TEXT_MUTED"]))
+        painter.drawText(_MARGIN, baseline, f"Today · {today.strftime('%d %b %Y')}")
+
+        legend_text_w = fm.horizontalAdvance("less") + fm.horizontalAdvance("more")
+        swatches_w = 5 * _SWATCH + 4 * 3
+        x = self.width() - _MARGIN - legend_text_w - swatches_w - 12
+        painter.drawText(x, baseline, "less")
+        x += fm.horizontalAdvance("less") + 6
+        for level in (0, 1, 2, 3, 4):
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(self._intensity_color(p, level / 4))
+            painter.drawRoundedRect(x, baseline - _SWATCH + 1, _SWATCH, _SWATCH, 2, 2)
+            x += _SWATCH + 3
+        x += 3
+        painter.setPen(QColor(p["TEXT_MUTED"]))
+        painter.drawText(x, baseline, "more")
         painter.end()
+
+    @staticmethod
+    def _intensity_color(p: dict, t: float) -> QColor:
+        base = QColor(p["ACCENT"])
+        soft = QColor(p["MAIN_BG_ALT"])
+        return QColor(
+            int(soft.red() + (base.red() - soft.red()) * t),
+            int(soft.green() + (base.green() - soft.green()) * t),
+            int(soft.blue() + (base.blue() - soft.blue()) * t),
+        )
+
+    def mouseMoveEvent(self, event):
+        """Per-day tooltip under the cursor: the date and what was poured."""
+        import datetime as _dt
+
+        if not isinstance(self._tokens, dict):
+            return
+        cell = self._cell_size(self.width())
+        pos = event.position().toPoint()
+        x = _MARGIN
+        for col in range(_DAYS):
+            if col > 0 and col % 7 == 0:
+                x += _WEEK_GAP
+            if x <= pos.x() <= x + cell and _STRIP_TOP <= pos.y() <= _STRIP_TOP + cell:
+                day = _dt.date.today() - _dt.timedelta(days=_DAYS - 1 - col)
+                minutes = self._minutes.get(day.isoformat(), 0)
+                text = f"{day.strftime('%a %b %d')} — " + (
+                    f"{minutes} min poured" if minutes else "no pour"
+                )
+                QToolTip.showText(event.globalPosition().toPoint(), text, self)
+                return
+            x += cell + _DAY_GAP

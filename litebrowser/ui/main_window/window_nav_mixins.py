@@ -104,6 +104,11 @@ class NavLifecycleMixin:
         style.unpolish(cluster)
         style.polish(cluster)
         cluster.update()
+        # The clear "x" follows the field's focus: visible only while the
+        # address is being edited, gone the moment focus leaves.
+        sync = getattr(self, "_sync_url_clear_visibility", None)
+        if callable(sync):
+            sync(bool(focused))
 
     def _open_bookmark_in_new_tab(self, item):
         data = item.data(0, Qt.UserRole)
@@ -268,6 +273,16 @@ class NavLifecycleMixin:
         self.load_progress.setValue(value)
         self.load_progress.show()
         self.load_progress.raise_()
+
+    def show_toast(self, message: str):
+        """Small bottom-of-window confirmation (paper pill, sage dot, 3s).
+
+        Mirrors AppShell.show_toast so the passcode flow can confirm on any
+        window without a modal box.
+        """
+        from litebrowser.ui.notices import show_toast
+
+        show_toast(self, message)
 
     def _flash_status(self, message: str):
         """Non-modal toast: transient feedback without dialog spam (v6.4 used

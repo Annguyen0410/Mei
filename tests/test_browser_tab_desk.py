@@ -90,12 +90,35 @@ class TestTabDeskStates(unittest.TestCase):
         self.assertEqual(self.host.counts, (1, 1))
         self.assertEqual(self.host.lbl_tab_count.text(), "1 live · 1 sleeping")
 
+    def test_the_counter_matches_what_the_panel_lists(self):
+        # Every row the Tabs panel shows counts, whatever workspace tag it
+        # carries: the counter used to skip rows whose workspace metadata did
+        # not match the window's, and read "0 live · 0 sleeping" beside open
+        # tabs.
+        self.host.current_workspace_id = "primary-workspace"
+        item = QListWidgetItem()
+        item.setSizeHint(QSize(224, 32))
+        widget = TabListItemWidget(self.manager, item, "Foreign desk")
+        self.host.tab_list.addItem(item)
+        self.host.tab_list.setItemWidget(item, widget)
+        item.setData(TAB_WIDGET_ROLE, widget)
+        item.setData(TAB_PINNED_ROLE, False)
+        item.setData(
+            TAB_META_ROLE,
+            {"title": "Foreign desk", "url": "https://example.test", "hibernated": False},
+        )
+        self.host.browsers.append(_FakeBrowser())
+        self.manager.update_tab_count()
+        self.assertEqual(self.host.counts, (2, 1))
+
     def test_active_row_is_weighted_apart_from_resting_rows(self):
         self.manager.refresh_active_rows(0)
         self.assertTrue(self.widgets[0][1]._active)
-        self.assertIn("font-weight: 700", self.widgets[0][1].lbl_title.styleSheet())
+        # One family, two weights: 400 everywhere, 600 for the live tab.
+        self.assertIn("font-weight: 600", self.widgets[0][1].lbl_title.styleSheet())
         self.assertFalse(self.widgets[1][1]._active)
-        self.assertNotIn("font-weight: 700", self.widgets[1][1].lbl_title.styleSheet())
+        self.assertIn("font-weight: 400", self.widgets[1][1].lbl_title.styleSheet())
+        self.assertNotIn("font-weight: 600", self.widgets[1][1].lbl_title.styleSheet())
 
     def test_pin_uses_the_state_chip_without_prefixing_the_title(self):
         item, widget = self.widgets[0]

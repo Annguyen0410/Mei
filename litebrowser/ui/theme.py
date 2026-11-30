@@ -95,7 +95,7 @@ QPushButton#PrimaryButton {
     border: 1px solid %(ACCENT)s;
     border-radius: %(RADIUS_SM)s;
     padding: 6px 16px;
-    font-weight: 700;
+    font-weight: 600;
 }
 QPushButton#PrimaryButton:hover { background-color: %(ACCENT_FILL_HOVER)s; border-color: %(ACCENT_FILL_HOVER)s; }
 QPushButton#PrimaryButton:disabled {
@@ -130,7 +130,29 @@ QPushButton#DangerButton {
 QPushButton#DangerButton:hover { background-color: %(DANGER_SOFT)s; border-color: %(DANGER)s; color: %(DANGER)s; }
 QPushButton[compactIcon="true"] { padding: 0; min-width: 0; min-height: 0; font-size: 15px; }
 QToolButton[compactIcon="true"] { padding: 0; min-width: 0; min-height: 0; }
-QCalendarWidget QAbstractItemView { selection-background-color: %(ACCENT)s; selection-color: %(TEXT_ON_ACCENT)s; outline: none; }
+QCalendarWidget { background-color: %(CARD_BG)s; border: 1px solid %(RULE)s; }
+QCalendarWidget QWidget#qt_calendar_navigationbar {
+    background-color: %(MAIN_BG)s; border: none; padding: 5px 8px;
+}
+QCalendarWidget QToolButton#qt_calendar_prevmonth,
+QCalendarWidget QToolButton#qt_calendar_nextmonth { color: %(TEXT_MUTED)s; background-color: transparent; border: none; padding: 2px; }
+QCalendarWidget QToolButton#qt_calendar_prevmonth:hover,
+QCalendarWidget QToolButton#qt_calendar_nextmonth:hover { background-color: %(ITEM_HOVER)s; color: %(TEXT)s; }
+QCalendarWidget QToolButton#qt_calendar_monthbutton,
+QCalendarWidget QToolButton#qt_calendar_yearbutton {
+    color: %(TEXT)s; background-color: transparent; border: none; padding: 2px 8px; font-weight: 600;
+}
+QCalendarWidget QToolButton#qt_calendar_monthbutton:hover,
+QCalendarWidget QToolButton#qt_calendar_yearbutton:hover { background-color: %(ITEM_HOVER)s; }
+QCalendarWidget QSpinBox#qt_calendar_yearedit {
+    color: %(TEXT)s; background-color: %(INPUT_BG)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_XS)s; padding: 2px 4px; font-weight: 600;
+}
+QCalendarWidget QAbstractItemView {
+    background-color: %(CARD_BG)s; color: %(TEXT)s;
+    selection-background-color: %(ACCENT)s; selection-color: %(TEXT_ON_ACCENT)s;
+    alternate-background-color: %(CARD_BG)s; outline: none;
+}
+QCalendarWidget QAbstractItemView:disabled { color: %(TEXT_MUTED)s; background-color: %(CARD_BG)s; }
 QCalendarWidget QToolButton { color: %(TEXT)s; background-color: transparent; border: none; padding: 0 5px; }
 QCalendarWidget QToolButton:hover { background-color: %(ITEM_HOVER)s; }
 QMenu#DialogOverflowMenu { padding: 6px; }
@@ -206,7 +228,7 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
 #Eyebrow, #MastheadEyebrow {
     color: %(CLAY)s;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
 }
 #DisplayTitle, #MastheadTitle {
@@ -239,7 +261,7 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
     font-weight: 600;
 }
 #PageSubtitle, #MutedLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
-#SectionTitle { color: %(TEXT)s; font-size: 13px; font-weight: 700; }
+#SectionTitle { color: %(TEXT)s; font-size: 13px; font-weight: 600; }
 #SectionHeaderRow, #SectionActions { background: transparent; }
 #SectionKicker { color: %(TEXT_MUTED)s; font-size: 11px; }
 #Numeric, #StatValue { font-family: %(FONT_DISPLAY)s; color: %(TEXT)s; }
@@ -257,7 +279,7 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
     font-size: 19px;
-    font-weight: 700;
+    font-weight: 600;
     background: transparent;
     border: none;
     min-width: 30px;
@@ -268,12 +290,12 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
     font-size: 19px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #BrandSub {
     color: %(CLAY)s;
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
 }
 #ShellOmnibar {
@@ -294,7 +316,7 @@ QPushButton#TopAccentButton {
     border: 1px solid %(ACCENT)s;
     border-radius: %(RADIUS_SM)s;
     padding: 6px 14px;
-    font-weight: 700;
+    font-weight: 600;
 }
 QPushButton#TopAccentButton:hover { background-color: %(ACCENT_FILL_HOVER)s; border-color: %(ACCENT_FILL_HOVER)s; }
 QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_DIM)s; border-color: %(RULE)s; }
@@ -308,7 +330,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 #RailSectionLabel {
     color: %(TEXT_MUTED)s;
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
     padding: 14px 10px 4px 10px;
 }
@@ -317,10 +339,16 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
     font-size: 17px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 2px 6px 0 6px;
 }
 #RailProfile { color: %(TEXT_MUTED)s; font-size: 10px; padding: 0 6px 6px 6px; }
+#RailIndicator {
+    /* The active item's marker: a brass 2px left bar that slides between rows
+       (the checked rows no longer draw their own left border). */
+    background-color: %(ACCENT)s;
+    border: none;
+}
 #NavButton {
     min-height: 32px;
     text-align: left;
@@ -341,17 +369,15 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 #NavButton:checked {
     color: %(ACCENT_HOVER)s;
     background-color: %(ACCENT_WASH)s;
-    border-left: 2px solid %(ACCENT)s;
-    font-weight: 700;
+    font-weight: 600;
 }
-#NavButton:focus { border-left-color: %(ACCENT)s; color: %(TEXT)s; }
+#NavButton:focus { color: %(TEXT)s; }
 #NavButton[iconOnly="true"] {
     padding: 7px 0;
     text-align: center;
     font-size: 15px;
     font-weight: 600;
 }
-#NavButton[iconOnly="true"]:checked { border-left-width: 2px; }
 #NavToggle {
     color: %(TEXT_MUTED)s;
     background: transparent;
@@ -363,7 +389,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     max-height: 26px;
     padding: 0;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #NavToggle:hover { color: %(TEXT)s; background-color: %(ITEM_HOVER)s; border-color: %(RULE_STRONG)s; }
 
@@ -382,11 +408,11 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border: none;
     padding: 3px 2px;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #TabCounter, #ZoomLabel { color: %(TEXT_MUTED)s; font-size: 10px; font-weight: 600; }
 #TabDeskTitle { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 12px; font-weight: 600; }
-#SiteStatePill, #Pill { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; padding: 3px 10px; font-size: 10px; font-weight: 700; }
+#SiteStatePill, #Pill { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; padding: 3px 10px; font-size: 10px; font-weight: 600; }
 #ZoomLabel { background-color: transparent; border: none; padding: 2px 6px; }
 #SiteStatePill, #ZoomLabel, #StatusPill, #Chip, #Pill { border-radius: %(RADIUS_PILL)s; }
 
@@ -426,7 +452,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border-radius: %(RADIUS_PILL)s;
     padding: 3px 10px;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #HeroBadge, #BadgeAccent {
     background-color: %(MAIN_BG_ALT)s;
@@ -447,7 +473,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 #StatTile:hover { border-color: %(RULE)s; background-color: %(ITEM_HOVER)s; }
 #StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 26px; font-weight: 600; }
 /* A zero is still a fact, but it should not compete with a number that matters. */
-#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 500; font-size: 19px; }
+#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 400; font-size: 19px; }
 #StatLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
 #StatRow { background: transparent; }
 #EmptyState {
@@ -505,7 +531,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 }
 /* Inner columns of a desk block never paint a second surface of their own. */
 #DeskBody { background-color: transparent; }
-#DeskEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+#DeskEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 600; text-transform: uppercase; }
 #DeskTitle { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 19px; font-weight: 600; }
 #DeskLine { color: %(TEXT_MUTED)s; font-size: 12px; }
 #DeskHint { color: %(TEXT_MUTED)s; font-size: 11px; }
@@ -587,7 +613,7 @@ QPushButton::menu-indicator, QToolButton::menu-indicator { image: none; width: 0
     border-radius: %(RADIUS_XS)s;
     padding: 4px 6px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #TopIconButton:hover { background-color: %(ITEM_HOVER)s; border-color: %(RULE)s; color: %(TEXT)s; }
 #TopIconButton:checked { background-color: %(ACCENT_WASH)s; border-color: %(ACCENT)s; color: %(ACCENT_HOVER)s; }
@@ -599,7 +625,7 @@ QPushButton::menu-indicator, QToolButton::menu-indicator { image: none; width: 0
     border-radius: %(RADIUS_XS)s;
     padding: 5px 10px;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 600;
 }
 #ToolbarChip:hover { color: %(TEXT)s; background-color: %(ITEM_HOVER)s; border-color: %(RULE_STRONG)s; }
 #SidebarPanelBtn {
@@ -610,7 +636,7 @@ QPushButton::menu-indicator, QToolButton::menu-indicator { image: none; width: 0
     border-radius: %(RADIUS_XS)s;
     padding: 4px 6px;
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #SidebarPanelBtn:hover { color: %(TEXT)s; background-color: %(ITEM_HOVER)s; border-color: %(RULE)s; }
 #SidebarPanelBtn:checked { color: %(ACCENT_HOVER)s; background-color: %(ACCENT_WASH)s; border-color: %(ACCENT)s; }
@@ -618,9 +644,23 @@ QPushButton::menu-indicator, QToolButton::menu-indicator { image: none; width: 0
     min-width: 22px; min-height: 22px;
     background-color: transparent; color: %(TEXT_MUTED)s;
     border: 1px solid %(RULE)s; border-radius: %(RADIUS_XS)s;
-    padding: 0 4px; font-size: 12px; font-weight: 700;
+    padding: 0 4px; font-size: 12px; font-weight: 600;
 }
 #SidebarCollapse:hover { color: %(TEXT)s; background-color: %(ITEM_HOVER)s; border-color: %(RULE_STRONG)s; }
+#TopbarExpand {
+    min-width: 30px; min-height: 24px;
+    background-color: %(ACCENT_WASH)s; color: %(TEXT)s;
+    border: 1px solid %(ACCENT)s; border-radius: %(RADIUS_SM)s;
+    padding: 1px 9px; font-size: 13px; font-weight: 600;
+}
+#TopbarExpand:hover { background-color: %(ITEM_HOVER)s; border-color: %(ACCENT_HOVER)s; }
+/* The topbar styles its own QToolButtons as bare glyphs
+   (#TopBar QToolButton, specificity 101) — the expand chip must out-rank it. */
+#TopBar QToolButton#TopbarExpand {
+    background-color: %(ACCENT_WASH)s; color: %(TEXT)s;
+    border: 1px solid %(ACCENT)s; border-radius: %(RADIUS_SM)s;
+}
+#TopBar QToolButton#TopbarExpand:hover { background-color: %(ITEM_HOVER)s; border-color: %(ACCENT_HOVER)s; }
 #OptionsBtn {
     min-height: 30px;
     background-color: transparent;
@@ -782,7 +822,7 @@ QHeaderView::section {
     border-bottom: 1px solid %(RULE)s;
     padding: 6px;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 /* ---------- the reading desk: browser chrome ---------- */
@@ -794,7 +834,14 @@ QHeaderView::section {
     border-radius: %(RADIUS)s;
     padding: 3px;
 }
-#TopBarCluster, #AddressCluster {
+#TopBarCluster {
+    /* The toolbar row is a flat strip of controls; the ONLY rounded field in
+       the address area is #AddressCluster. A second rounded frame around the
+       row made the field read as nested boxes inside nested boxes. */
+    background: transparent;
+    border: none;
+}
+#AddressCluster {
     background-color: %(MAIN_BG_ALT)s;
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS_XS)s;
@@ -802,21 +849,21 @@ QHeaderView::section {
 #AddressCluster[focused="true"] { background-color: %(INPUT_BG)s; border-color: %(ACCENT)s; }
 #AddressCluster #UrlBar,
 #AddressCluster #UrlBar:hover,
-#AddressCluster #UrlBar:focus { background: transparent; border: none; padding: 6px 8px; font-size: 12px; font-weight: 500; }
+#AddressCluster #UrlBar:focus { background: transparent; border: none; padding: 6px 8px; font-size: 12px; font-weight: 400; }
 #UrlBar {
     min-height: 28px;
     background-color: %(MAIN_BG_ALT)s;
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS_SM)s;
     padding: 6px 10px;
-    font-weight: 500;
+    font-weight: 400;
 }
 #UrlBar:focus { background-color: %(INPUT_BG)s; border-color: %(ACCENT)s; }
 #TopBar QToolButton {
     min-width: 26px; min-height: 26px;
     background-color: transparent; color: %(TEXT_MUTED)s;
     border: 1px solid transparent; border-radius: %(RADIUS_XS)s;
-    padding: 4px 6px; font-size: 12px; font-weight: 700;
+    padding: 4px 6px; font-size: 12px; font-weight: 600;
 }
 #TopBar QToolButton:hover { background-color: %(ITEM_HOVER)s; color: %(TEXT)s; border-color: %(RULE)s; }
 #WebContainer { background-color: %(MAIN_BG)s; border: none; border-radius: 0; }
@@ -827,7 +874,7 @@ QHeaderView::section {
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS_XS)s;
     padding: 7px 12px;
-    font-weight: 700;
+    font-weight: 600;
 }
 #NewTabBtn:hover { background-color: %(ACCENT_SOFT)s; border-color: %(ACCENT)s; }
 #OptionsBtn { border-color: transparent; }
@@ -878,7 +925,7 @@ QHeaderView::section {
 #AIContextSummary, #AIHint { color: %(TEXT_MUTED)s; font-size: 10px; }
 #AIPrivacy { color: %(TEXT_MUTED)s; font-size: 10px; }
 #AIPrivacy[remote="true"] { color: %(DANGER)s; }
-#AIStatus { color: %(TEXT_MUTED)s; font-size: 10px; font-weight: 700; }
+#AIStatus { color: %(TEXT_MUTED)s; font-size: 10px; font-weight: 600; }
 #AIStatus[state="busy"] { color: %(ACCENT_HOVER)s; }
 #AIStatus[state="error"] { color: %(DANGER)s; }
 #AIEmptyState, #AIEvidenceEmpty {
@@ -1082,7 +1129,7 @@ QGroupBox {
 }
 QGroupBox::title {
     subcontrol-origin: margin; subcontrol-position: top left;
-    padding: 0 6px; color: %(CLAY)s; font-size: 10px; font-weight: 700;
+    padding: 0 6px; color: %(CLAY)s; font-size: 10px; font-weight: 600;
 }
 
 QCalendarWidget QWidget#qt_calendar_navigationbar { background-color: %(MAIN_BG_ALT)s; }
@@ -1091,6 +1138,50 @@ QCalendarWidget QAbstractItemView:enabled {
     selection-background-color: %(ACCENT)s; selection-color: %(TEXT_ON_ACCENT)s;
 }
 """ % p + _VERB_QSS % p
+
+
+def calendar_qss(mode: str | None = None, accent: str | None = None, base_dir: str | None = None):
+    """The quiet calendar picker as a self-contained stylesheet.
+
+    The app-wide QSS carries calendar rules too, but the picker is a
+    ``Qt::Popup`` and the sheet does not always reach it (the weekday headers
+    kept the stock red weekend paint — see the r8 captures). The calendar
+    therefore styles itself. Scope stays ``QCalendarWidget ...`` so it also
+    covers the inner navigation bar and weekday header.
+    """
+    tokens = palette(mode, accent, base_dir)
+    return """
+QCalendarWidget { background-color: %(CARD_BG)s; border: 1px solid %(RULE)s; }
+QCalendarWidget QWidget#qt_calendar_navigationbar {
+    background-color: %(MAIN_BG)s; border: none; padding: 5px 8px;
+}
+QCalendarWidget QToolButton#qt_calendar_prevmonth,
+QCalendarWidget QToolButton#qt_calendar_nextmonth {
+    color: %(TEXT_MUTED)s; background-color: transparent; border: none; padding: 2px;
+}
+QCalendarWidget QToolButton#qt_calendar_prevmonth:hover,
+QCalendarWidget QToolButton#qt_calendar_nextmonth:hover {
+    background-color: %(ITEM_HOVER)s; color: %(TEXT)s;
+}
+QCalendarWidget QToolButton#qt_calendar_monthbutton,
+QCalendarWidget QToolButton#qt_calendar_yearbutton {
+    color: %(TEXT)s; background-color: transparent; border: none;
+    padding: 2px 8px; font-weight: 600;
+}
+QCalendarWidget QToolButton#qt_calendar_monthbutton:hover,
+QCalendarWidget QToolButton#qt_calendar_yearbutton:hover {
+    background-color: %(ITEM_HOVER)s;
+}
+QCalendarWidget QSpinBox { color: %(TEXT)s; background-color: transparent; border: none; }
+QCalendarWidget QAbstractItemView {
+    background-color: %(CARD_BG)s; color: %(TEXT)s; border: none;
+    selection-background-color: %(ACCENT_WASH)s; selection-color: %(TEXT)s;
+}
+QCalendarWidget QHeaderView::section {
+    background-color: transparent; color: %(TEXT_MUTED)s; border: none;
+    padding: 4px 0; font-weight: 600;
+}
+""" % tokens
 
 
 def dialog_qss(mode: str = "minimal", accent: str | None = None):
@@ -1112,7 +1203,7 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
         font-size: 20px;
         font-weight: 600;
     }
-    QLabel#DialogEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+    QLabel#DialogEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 600; text-transform: uppercase; }
     QLabel#DialogBody { color: %(TEXT_MUTED)s; font-size: 12px; }
     QFrame#DialogHeader { border: none; border-bottom: 1px solid %(RULE)s; }
     QFrame#DialogFooter { border: none; border-top: 1px solid %(RULE)s; }
@@ -1126,7 +1217,7 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     QPushButton:disabled { color: %(TEXT_DIM)s; background-color: transparent; border-color: %(RULE)s; }
     QPushButton:default {
         background-color: %(ACCENT)s; color: %(TEXT_ON_ACCENT)s;
-        border-color: %(ACCENT)s; font-weight: 700;
+        border-color: %(ACCENT)s; font-weight: 600;
     }
     QPushButton:default:hover { background-color: %(ACCENT_FILL_HOVER)s; border-color: %(ACCENT_FILL_HOVER)s; }
     QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDateEdit, QTimeEdit, QDateTimeEdit {
@@ -1175,7 +1266,7 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     #PageHeader { background: transparent; }
     #PageTitle { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 20px; font-weight: 600; }
     #PageSubtitle, #MutedLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
-    #SectionTitle { color: %(TEXT)s; font-weight: 700; }
+    #SectionTitle { color: %(TEXT)s; font-weight: 600; }
     #StatTile { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; }
     #StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; }
     #StatLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
@@ -1189,8 +1280,8 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     #Chip { background-color: transparent; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s; padding: 5px 13px; font-size: 11px; font-weight: 600; }
     #Chip:hover { border-color: %(RULE_STRONG)s; color: %(TEXT)s; }
     #Chip:checked { background-color: %(ACCENT_WASH)s; color: %(ACCENT_HOVER)s; border-color: %(ACCENT)s; }
-    #Badge { background-color: transparent; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s; padding: 2px 10px; font-size: 10px; font-weight: 700; }
-    #BadgeAccent { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s; padding: 2px 10px; font-size: 10px; font-weight: 700; }
+    #Badge { background-color: transparent; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s; padding: 2px 10px; font-size: 10px; font-weight: 600; }
+    #BadgeAccent { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s; padding: 2px 10px; font-size: 10px; font-weight: 600; }
     """ % p + _VERB_QSS % p
 
 
@@ -1212,7 +1303,7 @@ def collapse_btn_qss(mode: str = "cafe-night", accent: str | None = None):
     QToolButton {
         background: transparent; color: %(TEXT_MUTED)s; border: 1px solid transparent;
         border-radius: 8px; min-width: 32px; min-height: 32px; font-size: 14px;
-        font-weight: 700; padding: 0;
+        font-weight: 600; padding: 0;
     }
     QToolButton:hover { color: %(TEXT)s; background: %(ITEM_HOVER)s; border-color: %(RULE)s; }
     QToolButton[collapsed="true"] {

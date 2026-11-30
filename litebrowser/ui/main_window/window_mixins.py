@@ -60,7 +60,7 @@ class DockingMixin:
         self.lbl_split_title.setObjectName("PageTitle")
         f = self.lbl_split_title.font()
         f.setPointSize(9)
-        f.setBold(True)
+        f.setWeight(600)
         self.lbl_split_title.setFont(f)
         header_layout.addWidget(self.lbl_split_title, 1)
         self.btn_split_reload = QToolButton()
@@ -185,7 +185,7 @@ class DockingMixin:
         self.lbl_panel_title.setObjectName("PageTitle")
         f = self.lbl_panel_title.font()
         f.setPointSize(9)
-        f.setBold(True)
+        f.setWeight(600)
         self.lbl_panel_title.setFont(f)
         header_layout.addWidget(self.lbl_panel_title, 1)
         self.btn_panel_pop = QToolButton()
@@ -232,6 +232,23 @@ class DockingMixin:
         self.panel_body_layout.addWidget(self.panel_view)
         return self.panel_view
 
+    def _toggle_web_panel_quick(self):
+        """Left-click expands/compresses the web panel in one gesture.
+
+        The rail button used to open the preset menu on every click, so it
+        could never expand or compress anything by itself. Now the click
+        toggles the last panel (or opens the chooser the very first time),
+        and right-click still picks a different preset.
+        """
+        if self.panel_dock.isVisible():
+            self.close_web_panel()
+            return
+        title, url = prefs.get_last_web_panel(self.base_dir)
+        if url:
+            self.toggle_web_panel(title or "Panel", url)
+        else:
+            self.show_web_panel_menu()
+
     def toggle_web_panel(self, title="", url=""):
         """Toggle semantics matching real panel docks:
         - click the SAME preset while open -> close the dock
@@ -256,6 +273,7 @@ class DockingMixin:
                 panel_view.setUrl(QUrl(url))
         if not visible:
             self.panel_dock.show()
+            self.btn_rail_panels.setChecked(True)
             prefs.set_web_panel_visible(self.base_dir, True)
             self._apply_dock_sizes()
         panel_view.setFocus()

@@ -46,6 +46,63 @@ def clear_activity(base_dir: str) -> int:
     return removed
 
 
+def _visit_key(url: str) -> str:
+    """Normalized address used to recognize one page across title churn."""
+    key = (url or "").strip().lower()
+    for prefix in ("https://", "http://"):
+        if key.startswith(prefix):
+            key = key[len(prefix):]
+            break
+    if key.startswith("www."):
+        key = key[4:]
+    return key.rstrip("/")
+
+
+def _urlish(title: str, detail: str, meta: dict | None = None) -> bool:
+    """True when a "title" is just the address wearing a hat."""
+    url = ((meta or {}).get("url") or detail or "").strip()
+    candidate = (title or "").strip().rstrip("/").lower()
+    if not candidate:
+        return True
+    return candidate in {url.rstrip("/").lower(), _visit_key(url), _visit_key(url).split("/")[0]}
+
+
+def group_visit_rows(items) -> list:
+    """One navigation is one visit: fold repeats within the same minute.
+
+    ``record_history`` logs a stop before the page has a title and again once
+    it does, so one visit used to appear three times (URL, host, real title).
+    Keep one row per address per minute with the best title, and normalize the
+    pair: a title that is just the address becomes the host.
+    """
+    kept = {}
+    rows = []
+    for item in items:
+        if (item.get("kind") or "").lower() != "browser-visit":
+            rows.append(item)
+            continue
+        row = dict(item)
+        url = (row.get("meta") or {}).get("url") or row.get("detail") or row.get("title") or ""
+        key = (_visit_key(url), int(row.get("ts", 0) or 0) // 60)
+        first = kept.get(key)
+        if first is None:
+            kept[key] = row
+            rows.append(row)
+            continue
+        if _urlish(first.get("title", ""), first.get("detail", ""), first.get("meta")) and not _urlish(
+            row.get("title", ""), row.get("detail", ""), row.get("meta")
+        ):
+            first["title"] = row.get("title", "")
+    for row in rows:
+        if (row.get("kind") or "").lower() != "browser-visit":
+            continue
+        url = (row.get("meta") or {}).get("url") or row.get("detail") or ""
+        host = _visit_key(url).split("/")[0]
+        if host and _urlish(row.get("title", ""), row.get("detail", ""), row.get("meta")):
+            row["title"] = host
+    return rows
+
+
 def log_event(base_dir: str, kind: str, title: str, detail: str = "", meta: dict | None = None):
     with profile_locked(base_dir):
         data = load_activity(base_dir)
@@ -72,6 +129,27 @@ def log_event(base_dir: str, kind: str, title: str, detail: str = "", meta: dict
                 and 0 <= now - first["ts"] <= 2
             ):
                 return first
+        # One navigation is one visit: the same address logged again within the
+        # minute folds into the existing row and the best title wins.
+        if event["kind"] == "browser-visit":
+            key = _visit_key(event.get("detail") or event.get("title"))
+            for old in events[:40]:
+                old_ts = old.get("ts")
+                if not isinstance(old_ts, (int, float)) or now - old_ts > 60:
+                    continue
+                if (old.get("kind") or "").lower() != "browser-visit":
+                    continue
+                if _visit_key(old.get("detail") or old.get("title")) != key:
+                    continue
+                if _urlish(old.get("title", ""), old.get("detail", ""), old.get("meta")) and not _urlish(
+                    event["title"], event["detail"], event.get("meta")
+                ):
+                    old["title"] = event["title"]
+                    payload = dict(data)
+                    payload.setdefault("version", 1)
+                    payload.setdefault("events", [])
+                    write_json(activity_path(base_dir), payload)
+                return old
         events.insert(0, event)
         data["events"] = events[:3000]
         payload = dict(data)

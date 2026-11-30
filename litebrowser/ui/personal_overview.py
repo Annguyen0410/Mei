@@ -11,6 +11,7 @@ from litebrowser.qt import QtWidgets
 QFileDialog = QtWidgets.QFileDialog
 QFrame = QtWidgets.QFrame
 QHBoxLayout = QtWidgets.QHBoxLayout
+QLabel = QtWidgets.QLabel
 QListWidget = QtWidgets.QListWidget
 QMessageBox = QtWidgets.QMessageBox
 QVBoxLayout = QtWidgets.QVBoxLayout
@@ -19,6 +20,31 @@ QWidget = QtWidgets.QWidget
 from litebrowser.services import (focus_service, life_service, personal_service)
 from litebrowser.ui import components
 from litebrowser.ui.personal_support import (_format_ts)
+
+
+def overview_summary_line(
+    tasks: int = 0, events: int = 0, boards: int = 0, notes: int = 0, focus_minutes: int = 0
+) -> str:
+    """One horizontal summary line: inline numbers, never a row of zeros.
+
+    Zero is not news. When there is nothing to count, the line says what to do
+    about it instead.
+    """
+    segments = []
+    for value, label in (
+        (tasks, "open"),
+        (events, "coming"),
+        (boards, "boards"),
+        (notes, "notes"),
+        (focus_minutes, "min poured"),
+    ):
+        if value:
+            segments.append(f"{value} {label}")
+    if not segments:
+        # The header sentence above already invites the first pour; this line
+        # is just the grouped "all clear" strip.
+        return "All clear."
+    return " · ".join(segments)
 
 
 class OverviewPageMixin:
@@ -31,29 +57,18 @@ class OverviewPageMixin:
         l = QVBoxLayout(w)
         l.setContentsMargins(22, 18, 22, 18)
         l.setSpacing(16)
-        l.addWidget(
-            components.masthead(
-                _time.strftime("Personal · %A %d %B"),
-                "Your day, at a glance",
-                "The open loop in one place: what is active, what is coming, and how the week is going.",
-            )
+        self._overview_masthead = components.masthead(
+            _time.strftime("Personal · %A %d %B"),
+            "Your day, at a glance",
+            "Nothing open. 25 minutes would be a fine start.",
         )
+        l.addWidget(self._overview_masthead)
 
-        stats_row = QHBoxLayout()
-        stat_specs = (
-            ("lbl_overview_tasks", "pending tasks"),
-            ("lbl_overview_events", "upcoming events"),
-            ("lbl_overview_boards", "boards"),
-            ("lbl_overview_notes", "notes"),
-            ("lbl_overview_focus", "min focus today"),
-        )
-        tiles = []
-        for attr, label in stat_specs:
-            tile = components.stat_tile("0", label)
-            tiles.append(tile)
-            setattr(self, attr, tile._value)
-        stats_row.addWidget(components.stat_row(tiles), 1)
-        l.addLayout(stats_row)
+        # Numbers as one quiet line with inline counts, not five zero tiles.
+        self.lbl_overview_summary = QLabel("")
+        self.lbl_overview_summary.setObjectName("DisplayDeck")
+        self.lbl_overview_summary.setWordWrap(True)
+        l.addWidget(self.lbl_overview_summary)
 
         # Focus streak heatmap (12 weeks, Duolingo-style) — visible motivation.
         self.focus_heatmap = FocusHeatmap()
@@ -101,12 +116,26 @@ class OverviewPageMixin:
 
     def _refresh_overview(self):
         snapshot = life_service.get_dashboard_snapshot(self.base_dir)
-        self.lbl_overview_tasks.setText(f"{snapshot['tasks_pending']}")
-        self.lbl_overview_events.setText(f"{len(snapshot['events_upcoming'])}")
-        self.lbl_overview_boards.setText(f"{snapshot['boards_total']}")
-        self.lbl_overview_notes.setText(f"{len(personal_service.list_notes(self.base_dir))}")
+        tasks = snapshot["tasks_pending"]
+        events = len(snapshot["events_upcoming"])
+        boards = snapshot["boards_total"]
+        notes = len(personal_service.list_notes(self.base_dir))
         minutes = focus_service.today_focus_seconds(self.base_dir) // 60
-        self.lbl_overview_focus.setText(f"{minutes}")
+        self.lbl_overview_summary.setText(
+            overview_summary_line(
+                tasks=tasks, events=events, boards=boards, notes=notes, focus_minutes=minutes
+            )
+        )
+        # The header sentence follows the data: a quiet invitation when nothing
+        # is open, plain reassurance when the loop has items in it.
+        deck = (
+            "Nothing open. 25 minutes would be a fine start."
+            if not any((tasks, events, boards, notes, minutes))
+            else "The open loop in one place: what is active, what is coming, and how the week is going."
+        )
+        deck_lbl = getattr(self._overview_masthead, "_masthead_deck", None)
+        if deck_lbl is not None:
+            deck_lbl.setText(deck)
         if getattr(self, "focus_heatmap", None) is not None:
             self.focus_heatmap.refresh(self.base_dir)
         self.overview_focus_list.clear()

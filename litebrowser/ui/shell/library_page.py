@@ -62,6 +62,7 @@ class LibraryPage(QWidget):
 
         filter_label = QLabel("SHOW")
         filter_label.setObjectName("MutedLabel")
+        self.library_filter_label = filter_label
         hero_layout.addWidget(filter_label)
         self.library_filter_buttons = {}
         for key, label in (
@@ -81,6 +82,7 @@ class LibraryPage(QWidget):
         # room for all eight. A flow keeps their own width and wraps when narrow.
         chip_row = QWidget()
         chip_row.setObjectName("LibraryFilterRow")
+        self.library_filter_row = chip_row
         chip_flow = FlowLayout(chip_row, margin=0, hspacing=6, vspacing=6)
         for button in self.library_filter_buttons.values():
             chip_flow.addWidget(button)
@@ -109,12 +111,20 @@ class LibraryPage(QWidget):
             "notes": components.stat_tile("0", "notes"),
             "tasks": components.stat_tile("0", "tasks"),
         }
-        layout.addWidget(components.stat_row(list(self.library_stats.values())))
+        self.library_stats_row = components.stat_row(list(self.library_stats.values()))
+        layout.addWidget(self.library_stats_row)
 
         shelf_card, shelf_layout = _panel("Browse your shelf", "Open any item to continue where you left off")
         self.lbl_summary = QLabel("Preparing your shelf...")
         self.lbl_summary.setObjectName("MutedLabel")
         shelf_layout.addWidget(self.lbl_summary)
+        self.library_empty = components.empty_state(
+            "Your shelf is empty",
+            "Save a page from the Browser or add a note to start it.",
+            kind="shelf",
+        )
+        self.library_empty.hide()
+        shelf_layout.addWidget(self.library_empty)
 
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("CafeList")
@@ -228,17 +238,25 @@ class LibraryPage(QWidget):
             )
             list_item.setData(Qt.UserRole, item)
             self.list_widget.addItem(list_item)
+        whole_shelf_empty = not items and not q and self._library_filter == "all" and not unavailable
+        # An empty shelf gets one quiet state; the filter row and the stats
+        # would only make noise above it.
+        self.library_filter_label.setVisible(not whole_shelf_empty)
+        self.library_filter_row.setVisible(not whole_shelf_empty)
+        self.library_stats_row.setVisible(not whole_shelf_empty)
+        self.library_empty.setVisible(whole_shelf_empty)
         if self.list_widget.count() == 0:
             # One placeholder line, not a placeholder plus the same sentence in
             # the summary above it.
-            if unavailable:
-                hint = "Library data is unavailable — the files are preserved."
-            elif q or self._library_filter != "all":
-                hint = "Nothing on this shelf matches — try Everything."
-            else:
-                hint = "No saved items yet — pages you keep will land here."
-            self.list_widget.addItem(components.hint_list_item(hint))
             self.lbl_summary.setVisible(False)
+            if not whole_shelf_empty:
+                if unavailable:
+                    hint = "Library data is unavailable — the files are preserved."
+                elif q or self._library_filter != "all":
+                    hint = "Nothing on this shelf matches — try Everything."
+                else:
+                    hint = "No saved items yet — pages you keep will land here."
+                self.list_widget.addItem(components.hint_list_item(hint))
         else:
             scope = self.library_filter_buttons.get(self._library_filter).text().lower()
             self.lbl_summary.setVisible(True)

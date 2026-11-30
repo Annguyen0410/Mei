@@ -136,7 +136,10 @@ class TestPersonalPlan(unittest.TestCase):
         self.assertGreaterEqual(page_source.count("start.daysTo("), 2)
         self.assertIn("self.DragDropMode.DragDrop", day_source)
         self.assertIn("_planner_sync_due_date", build_source)
-        self.assertIn("Guide: choose a date", build_source)
+        # The manual line is a tooltip on the week columns now, not a paragraph
+        # under the form (docs/design/mei-quiet-table-screens-3.md).
+        self.assertIn("Tick to complete", build_source)
+        self.assertIn("plan_columns_wrap.setToolTip", build_source)
 
     def test_weekly_plan_manages_courses_from_the_desktop(self):
         import inspect

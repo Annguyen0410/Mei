@@ -1,7 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('icon.png', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('web_support\x08oitoan', 'web_support\x08oitoan')]
+# Paths are spelled with backslashes on purpose: tests/test_plugins.py pins the
+# shipped datas entries in this file. The old spec even carried a corrupted
+# 'web_support\x08oitoan' entry (a \b eaten as a backspace escape) — escaped
+# properly here.
+datas = [('icon.png', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('web_support\\boitoan', 'web_support\\boitoan')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('cryptography')

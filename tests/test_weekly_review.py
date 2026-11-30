@@ -163,14 +163,16 @@ class TestWeeklyDigest(_ProfileCase):
         self.assertEqual(review["items_studied"], 1)
         self.assertIn("Nothing is being left behind", study_flow.review_line(review))
 
-    def test_the_line_carries_the_spark_and_the_first_regret(self):
+    def test_the_line_carries_the_minutes_and_the_first_regret(self):
+        # The text sparkline is gone: Home paints a real progress bar now, so
+        # the line carries the bar's caption and the first regret instead.
         self._seed_pours({0: 25})
         personal_plan.create_item(self.base, "Late essay", due_date="2020-01-01")
         line = study_flow.review_line(study_flow.weekly_review(self.base))
-        self.assertIn("25 min in 7 days", line)
+        self.assertIn("25 of 150 min poured", line)
         self.assertIn("1/7 days poured", line)
         self.assertIn("Late essay", line)
-        self.assertIn("▁", line, "the spark is a text chart, not a number")
+        self.assertNotIn("▁", line, "the bar is painted, not spelled with underscores")
 
     def test_the_review_is_a_line_per_idea_for_the_card(self):
         self._seed_pours({0: 25})
@@ -192,8 +194,9 @@ class TestHomeReflectCard(_ProfileCase):
     def test_the_card_reports_the_week(self):
         self._seed_pours({0: 25})
         self.page.refresh()
-        self.assertIn("25 min in 7 days", self.page.lbl_reflect.text())
+        self.assertIn("25 of 150 min poured", self.page.lbl_reflect.text())
         self.assertIn("poured", self.page.lbl_reflect.text())
+        self.assertEqual(self.page.reflect_bar._minutes, 25)
 
     def test_the_card_lists_what_was_skipped(self):
         personal_plan.create_item(self.base, "Late essay", due_date="2020-01-01")

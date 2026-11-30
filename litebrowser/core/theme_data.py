@@ -673,13 +673,13 @@ DEFAULTS = {
     # Typography: an editorial serif for display type and numerals, a legible
     # humanist sans for the working interface, mono only for technical values.
     # Locally installed families only — no font download, no network.
-    "FONT_DISPLAY": 'Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Times New Roman", serif',
+    "FONT_DISPLAY": '"Segoe UI", "Segoe UI Variable Text", "Helvetica Neue", Arial, sans-serif',
     "FONT_UI": '"Segoe UI", "Segoe UI Variable Text", "Helvetica Neue", Arial, sans-serif',
     "FONT_MONO": '"Cascadia Mono", Consolas, "JetBrains Mono", "Courier New", monospace',
     # Kept for API compatibility; actual fallback is applied at app level via
     # QFont.setFamilies in litebrowser.main (QSS font-family cannot fall back).
     "FONT_FAMILY": '"Segoe UI", "Segoe UI Symbol", "Segoe UI Emoji", "Helvetica Neue", Arial, sans-serif',
-    "TITLE_FONT": 'Georgia, "Times New Roman", serif',
+    "TITLE_FONT": '"Segoe UI", sans-serif',
 }
 
 # Accent presets: each is a (base, hover, soft, focus) tuple. The user picks one in

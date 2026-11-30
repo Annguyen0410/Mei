@@ -78,7 +78,6 @@ from litebrowser.ui.personal_widgets import (  # noqa: F401  facade re-exports
     NOTE_ROW_ROLE,
     WIKILINK_RE,
     BoardRowDelegate,
-    BoardSettingsHost,
     CategoryDropList,
     EdgeItem,
     FlowLayout,
@@ -492,6 +491,10 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         # stops consuming CPU / network in the background; reload the cached
         # URL when returning so the user sees the same site instantly.
         self._update_site_preview_activity(key == "sites")
+        # The planner's quick-add row lands on today whenever the Plan page is
+        # opened fresh (see PlannerMixin._reset_planner_form_dates).
+        if key == "plan" and hasattr(self, "_reset_planner_form_dates"):
+            self._reset_planner_form_dates()
         # Refresh the review queue when entering the Review page.
         if key == "review" and getattr(self, "lbl_review_stats", None) is not None:
             self._refresh_review()

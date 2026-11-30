@@ -147,28 +147,56 @@ class TestHistoryBehavior(_PagesBase):
         page = pages_module.HistoryPage(self.shell)
         self.addCleanup(page.deleteLater)
         page.refresh()  # must not raise on a fresh profile
-        self.assertEqual(page.history_stats["all"]._value.text(), "0")
+        self.assertTrue(page.lbl_history_context.isHidden(), "no records, no numbers")
 
-    def test_stat_tiles_count_the_timeline_instead_of_staying_at_zero(self):
+    def test_context_line_counts_the_timeline_it_lists(self):
         history_service.log_event(self.base, "browser-visit", "example.com", "https://example.com/")
         history_service.log_event(self.base, "note", "Draft", "memory://note")
         page = pages_module.HistoryPage(self.shell)
         self.addCleanup(page.deleteLater)
         page.refresh()
-        self.assertEqual(page.history_stats["all"]._value.text(), "2")
-        self.assertEqual(page.history_stats["visits"]._value.text(), "1")
-        self.assertEqual(page.history_stats["workspace"]._value.text(), "1")
+        self.assertIn("1 visit", page.lbl_history_context.text())
+        self.assertIn("1 note", page.lbl_history_context.text())
+
+    def test_one_navigation_stays_one_visit_row(self):
+        # urlChanged logs the same page three ways — bare URL, host title, real
+        # title — but one visit is one row, with the best title.
+        url = "https://www.google.com/"
+        history_service.log_event(self.base, "browser-visit", url, url, {"url": url})
+        history_service.log_event(self.base, "browser-visit", "google.com", url, {"url": url})
+        history_service.log_event(self.base, "browser-visit", "Google", url, {"url": url})
+        page = pages_module.HistoryPage(self.shell)
+        self.addCleanup(page.deleteLater)
+        page.refresh()
+        stored = history_service.list_activity(self.base)
+        self.assertEqual(len(stored), 1, "one navigation is one visit")
+        self.assertEqual(stored[0]["title"], "Google", "the real title wins")
+        rows = [
+            page.list_widget.item(i)
+            for i in range(page.list_widget.count())
+            if page.list_widget.item(i).flags() & Qt.ItemIsSelectable
+        ]
+        self.assertEqual(len(rows), 1, "day headers are not rows")
+        self.assertIn("Google", rows[0].text())
+        self.assertIn("1 visit", page.lbl_history_context.text())
+
+    def test_url_titles_normalize_to_the_host(self):
+        rows = history_service.group_visit_rows(
+            [{"kind": "browser-visit", "title": "https://www.google.com/", "detail": "https://www.google.com/", "ts": 100}]
+        )
+        self.assertEqual(rows[0]["title"], "google.com")
 
 
 class TestLibraryBehavior(_PagesBase):
-    def test_empty_shelf_shows_one_inert_hint_instead_of_a_repeated_summary(self):
+    def test_empty_shelf_shows_one_quiet_state_instead_of_noise(self):
         page = pages_module.LibraryPage(self.shell)
         self.addCleanup(page.deleteLater)
         page.refresh()
-        self.assertEqual(page.list_widget.count(), 1)
-        hint = page.list_widget.item(0)
-        self.assertFalse(bool(hint.flags() & Qt.ItemIsSelectable))
-        self.assertTrue(page.lbl_summary.isHidden(), "the hint already says it once")
+        self.assertFalse(page.library_empty.isHidden(), "one illustrated state carries the message")
+        self.assertEqual(page.list_widget.count(), 0, "the state is a widget, not a row")
+        self.assertTrue(page.lbl_summary.isHidden(), "the state already says it once")
+        self.assertTrue(page.library_filter_row.isHidden(), "filters add noise on an empty shelf")
+        self.assertTrue(page.library_stats_row.isHidden())
 
     def test_filled_shelf_states_its_scope(self):
         page = pages_module.LibraryPage(self.shell)

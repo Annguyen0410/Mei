@@ -201,12 +201,14 @@ class TestConnectionPillOnlySpeaksWhenItHasSomethingToSay(unittest.TestCase):
                 self.assertTrue(self.host.lbl_site_state.isVisible(), url)
                 self.assertEqual(self.host.lbl_site_state.text(), label)
 
-    def test_a_narrow_window_still_hides_it_and_re_shows_it(self):
+    def test_it_stays_through_narrow_widths(self):
+        # The chip is part of the one rounded address field ("Secure" on the
+        # left), so it no longer hides at tight widths — only a fully collapsed
+        # toolbar takes it away.
         self.host._apply_site_state_pill("https://example.com")
         self.host._site_pill_fits = False
         self.host._sync_site_pill_visibility()
-        self.assertFalse(self.host.lbl_site_state.isVisible())
-        self.host._site_pill_fits = True
+        self.assertTrue(self.host.lbl_site_state.isVisible())
         self.host._sync_site_pill_visibility()
         self.assertTrue(self.host.lbl_site_state.isVisible())
 
@@ -216,6 +218,36 @@ class TestConnectionPillOnlySpeaksWhenItHasSomethingToSay(unittest.TestCase):
         self.assertFalse(self.host.lbl_site_state.isVisible())
         self.host._toggle_topbar()
         self.assertTrue(self.host.lbl_site_state.isVisible())
+
+    def test_the_clear_x_appears_only_while_the_field_has_focus(self):
+        self.host.url_bar.setText("https://example.com")
+        self.host._sync_url_clear_visibility(False)
+        self.assertFalse(self.host.url_clear_action.isVisible())
+        self.host._sync_url_clear_visibility(True)
+        self.assertTrue(self.host.url_clear_action.isVisible())
+        self.host._sync_url_clear_visibility(False)
+        self.assertFalse(self.host.url_clear_action.isVisible())
+        self.host.url_bar.clear()
+        self.host._sync_url_clear_visibility(True)
+        self.assertFalse(self.host.url_clear_action.isVisible())
+
+    def test_every_toolbar_control_has_a_tooltip_and_an_accessible_name(self):
+        # The icon-only chrome speaks through its tooltips; nothing in the
+        # address row may ship unnamed.
+        for button in (
+            self.host.btn_back,
+            self.host.btn_forward,
+            self.host.btn_reload,
+            self.host.btn_vpn_hub,
+            self.host.btn_ai,
+            self.host.btn_page_menu,
+            self.host.btn_toggle_topbar,
+            self.host.btn_panels,
+            self.host.search_engine,
+        ):
+            with self.subTest(control=button.objectName() or type(button).__name__):
+                self.assertTrue(button.toolTip().strip())
+                self.assertTrue(button.accessibleName().strip())
 
     def test_the_labels_table_still_covers_every_state(self):
         # The pill's width reservation is measured from all five labels even though

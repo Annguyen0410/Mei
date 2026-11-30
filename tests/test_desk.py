@@ -390,13 +390,15 @@ class TestHomeDesk(unittest.TestCase):
         self.assertNotIn("Turn “Krebs cycle” into cards", row_text, "the button already says that")
         self.assertIn("Krebs cycle", self.page.btn_desk_continue.text())
 
-    def test_zero_metrics_stay_quiet_and_nonzero_ones_speak_up(self):
-        self.page.refresh()
-        value = self.page._stat_tiles["task"]._value
-        self.assertTrue(value.property("quiet"))
-        life_service.add_task(self.base, "One more thing")
-        self.page.refresh()
-        self.assertFalse(value.property("quiet"))
+    def test_zero_numbers_become_a_sentence_now_the_numbers_live_on_personal(self):
+        # Numbers moved off Home to Personal's one summary line
+        # (docs/design/mei-quiet-table-redesign.md). Zero is a sentence, not "0".
+        from litebrowser.ui.personal_overview import overview_summary_line
+
+        self.assertFalse(hasattr(self.page, "_stat_tiles"), "Home shows no numbers strip")
+        self.assertEqual(overview_summary_line(), "All clear.")
+        self.assertEqual(overview_summary_line(tasks=0, boards=2, notes=0), "2 boards")
+        self.assertNotIn("0", overview_summary_line(tasks=0, events=0, boards=1))
 
     def test_empty_research_desk_is_a_sentence_not_an_empty_box(self):
         self.page.refresh()

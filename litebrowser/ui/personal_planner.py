@@ -30,7 +30,7 @@ QWidget = QtWidgets.QWidget
 from litebrowser.services import (study_flow)
 from litebrowser.core import app_version
 from litebrowser.ui import components
-from litebrowser.ui.personal_widgets import (PlannerDayList, _BlockDialog, _CourseDialog, _MinuteTimeSpin)
+from litebrowser.ui.personal_widgets import (PlannerDayList, _BlockDialog, _CourseDialog, _MinuteTimeSpin, install_mei_calendar)
 
 
 class PlannerPageMixin:
@@ -100,6 +100,11 @@ class PlannerPageMixin:
         self._planner_due_follows_schedule = True
         self.ed_plan_date.dateChanged.connect(self._planner_sync_due_date)
         self.ed_plan_due.dateChanged.connect(self._planner_due_date_edited)
+        # Themed calendar on both date fields: Monday-first, quiet weekends,
+        # and a popup that keeps its whole grid (the stock one cropped the
+        # last week row under the themed fonts).
+        install_mei_calendar(self.ed_plan_date, self.base_dir)
+        install_mei_calendar(self.ed_plan_due, self.base_dir)
         self.cmb_plan_priority = QComboBox()
         self.cmb_plan_priority.addItems(["low", "medium", "high", "urgent"])
         self.cmb_plan_course = QComboBox()
@@ -113,7 +118,7 @@ class PlannerPageMixin:
         self.btn_plan_add = primary_button("Add item")
         self.btn_plan_add.setToolTip("Create the item and show it on its planned day")
         self.btn_plan_delete = icon_button("🗑", "Delete the selected planner item or focus block")
-        self.btn_plan_study = ghost_button("▶ Study")
+        self.btn_plan_study = ghost_button("Study")
         self.btn_plan_study.setToolTip(
             "Pour a focus session for the selected item or block; the minutes are credited back"
         )
@@ -211,12 +216,13 @@ class PlannerPageMixin:
         setup_layout.addWidget(courses_card)
 
         self.lbl_plan_guide = QLabel(
-            "Guide: choose a date, add an item, tick it when complete, drag it to reschedule, or select it and delete it."
+            "Tick to complete · drag to reschedule · double-click a focus block to edit"
         )
         self.lbl_plan_guide.setObjectName("MutedLabel")
         self.lbl_plan_guide.setWordWrap(True)
-        self.lbl_plan_guide.setText("Tick to complete · drag to reschedule · double-click a focus block to edit")
-        l.addWidget(self.lbl_plan_guide)
+        # The manual line reads better as a tooltip than as another paragraph;
+        # it explains the columns, so it lives on them.
+        self.lbl_plan_guide.setVisible(False)
         self.lbl_plan_study = QLabel("")
         self.lbl_plan_study.setObjectName("MutedLabel")
         self.lbl_plan_study.setWordWrap(True)
@@ -225,6 +231,9 @@ class PlannerPageMixin:
         self.lbl_plan_summary.setObjectName("MutedLabel")
         l.addWidget(self.lbl_plan_summary)
         self.plan_columns_wrap = QWidget()
+        self.plan_columns_wrap.setToolTip(
+            "Tick to complete · drag to reschedule · double-click a focus block to edit"
+        )
         columns = QHBoxLayout(self.plan_columns_wrap)
         columns.setContentsMargins(0, 0, 0, 0)
         columns.setSpacing(5)
@@ -295,6 +304,21 @@ class PlannerPageMixin:
     def _planner_today(self):
         self._planner_week_start = personal_plan.week_key()
         self._refresh_plan()
+
+    def _reset_planner_form_dates(self):
+        """The quick-add row always lands on today.
+
+        The date fields are ephemeral — the "New assignment or task..." row —
+        so coming back to the planner shows the current day unless something
+        is being typed. The picker used to open wherever the last spin of its
+        year spinner left it (a year ahead), and read as "next year".
+        """
+        if self.ed_plan_title.text().strip():
+            return  # mid-edit: leave the picked dates alone
+        today = QDate.currentDate()
+        self.ed_plan_date.setDate(today)
+        self._planner_due_follows_schedule = True
+        self._planner_sync_due_date(today)
 
     def _planner_add_item(self):
         title = self.ed_plan_title.text().strip()
@@ -535,6 +559,7 @@ class PlannerPageMixin:
             editor = QDateEdit(QDate.currentDate())
             editor.setCalendarPopup(True)
             editor.setDisplayFormat("yyyy-MM-dd")
+            install_mei_calendar(editor, self.base_dir)
             parsed = QDate.fromString(semester.get(key, ""), "yyyy-MM-dd")
             if parsed.isValid():
                 editor.setDate(parsed)
@@ -574,15 +599,30 @@ class PlannerPageMixin:
         week = personal_plan.items_for_week(self.base_dir, self._planner_week_start)
         self._refresh_plan_courses(week["courses"])
         start = QDate.fromString(week["week_start"], "yyyy-MM-dd")
-        self.lbl_plan_week.setText(f"{week['week_start']} → {week['week_end']}")
+        end = QDate.fromString(week["week_end"], "yyyy-MM-dd")
+        if start.year() == end.year() and start.month() == end.month():
+            week_range = f"{start.day()} – {end.day()} {start.toString('MMMM yyyy')}"
+        elif start.year() == end.year():
+            week_range = f"{start.day()} {start.toString('MMM')} – {end.day()} {end.toString('MMM yyyy')}"
+        else:
+            week_range = f"{start.toString('d MMM yyyy')} – {end.toString('d MMM yyyy')}"
+        self.lbl_plan_week.setText(week_range)
         # The term settings are part of the plan store, so the button that opens
         # them also reports them (with no name set it stays a plain invitation).
         semester_name = (personal_plan.load_plan(self.base_dir).get("semester") or {}).get("name", "")
-        self.btn_plan_settings.setText(f"⚙ {semester_name}" if semester_name else "⚙ Semester")
+        self.btn_plan_settings.setText(semester_name if semester_name else "Semester")
         completed = sum(1 for item in week["items"] if item.get("completed"))
-        self.lbl_plan_summary.setText(
-            f"{len(week['items'])} planned item(s) · {completed} completed · {len(week['time_blocks'])} focus block(s)"
-        )
+        planned = len(week["items"])
+        blocks = len(week["time_blocks"])
+        if not (planned or completed or blocks):
+            # Zero is a sentence, not three of them.
+            self.lbl_plan_summary.setText("Nothing planned yet.")
+        else:
+            self.lbl_plan_summary.setText(
+                f"{planned} planned item{'s' if planned != 1 else ''} · "
+                f"{completed} completed · "
+                f"{blocks} focus block{'s' if blocks != 1 else ''}"
+            )
         for offset, (day_label, day_list) in self.plan_day_lists.items():
             day = start.addDays(offset)
             day_key = day.toString("yyyy-MM-dd")
@@ -647,9 +687,9 @@ class PlannerPageMixin:
         # failure rather than a week with room in it.
         for _label, day_list in self.plan_day_lists.values():
             if day_list.count() == 0:
-                # "Empty day", not "Nothing planned": the narrowest column is
-                # ~100px inside its padding and elided the longer sentence.
-                day_list.addItem(components.hint_list_item("Empty day", "·"))
+                # A quiet day says so in one short line, never a tall blank
+                # slab that reads like a rendering failure.
+                day_list.addItem(components.hint_list_item("Nothing planned", "·"))
 
         active = study_session.active_session(self.base_dir)
         # Only when a pour is live or was just credited does the planner ask the

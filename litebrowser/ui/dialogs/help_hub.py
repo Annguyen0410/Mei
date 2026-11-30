@@ -160,7 +160,7 @@ def show_browser_control_center(parent):
     layout.setSpacing(12)
 
     title = QLabel("Help & Guide")
-    title.setStyleSheet("font-size: 20px; font-weight: 700;")
+    title.setStyleSheet("font-size: 20px; font-weight: 600;")
     title.setWordWrap(True)
     layout.addWidget(title)
 
@@ -231,7 +231,7 @@ def show_browser_control_center(parent):
         card_layout.setContentsMargins(14, 14, 14, 14)
         card_layout.setSpacing(8)
         lbl = QLabel(heading)
-        lbl.setStyleSheet("font-size: 15px; font-weight: 700;")
+        lbl.setStyleSheet("font-size: 15px; font-weight: 600;")
         lbl.setWordWrap(True)
         card_layout.addWidget(lbl)
         body = QLabel(desc)

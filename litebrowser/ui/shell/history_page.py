@@ -2,13 +2,13 @@
 
 Moved verbatim; its public surface is re-exported through ``shell.pages``.
 """
+import datetime as _dt
 import os
 import time
 
-from litebrowser.qt import QtCore, QtWidgets
+from litebrowser.qt import QtCore, QtGui, QtWidgets
 
 Qt = QtCore.Qt
-QCheckBox = QtWidgets.QCheckBox
 QComboBox = QtWidgets.QComboBox
 QFileDialog = QtWidgets.QFileDialog
 QFrame = QtWidgets.QFrame
@@ -16,6 +16,8 @@ QHBoxLayout = QtWidgets.QHBoxLayout
 QLabel = QtWidgets.QLabel
 QLineEdit = QtWidgets.QLineEdit
 QListWidget = QtWidgets.QListWidget
+QListWidgetItem = QtWidgets.QListWidgetItem
+QMenu = QtWidgets.QMenu
 QMessageBox = QtWidgets.QMessageBox
 QPushButton = QtWidgets.QPushButton
 QVBoxLayout = QtWidgets.QVBoxLayout
@@ -25,6 +27,40 @@ from litebrowser.core import storage_utils
 from litebrowser.services import history_service, security
 from litebrowser.ui import components
 from litebrowser.ui.shell._page_support import _activity_item, _format_ts, _panel
+
+# One kind word per record family, so the context line reads like speech.
+_KIND_WORDS = {
+    "browser-visit": ("visit", "visits"),
+    "visit": ("visit", "visits"),
+    "page": ("visit", "visits"),
+    "browser": ("visit", "visits"),
+    "tab": ("visit", "visits"),
+    "download": ("download", "downloads"),
+    "note": ("note", "notes"),
+    "vault_note": ("note", "notes"),
+    "task": ("task", "tasks"),
+    "bookmark": ("bookmark", "bookmarks"),
+    "saved-page": ("saved page", "saved pages"),
+    "ai-question": ("question", "questions"),
+    "board": ("board", "boards"),
+    "board-node": ("board", "boards"),
+    "calendar": ("event", "events"),
+    "event": ("event", "events"),
+    "planner-item": ("plan item", "plan items"),
+    "planner-course": ("plan item", "plan items"),
+    "planner-block": ("plan item", "plan items"),
+    "flashcard": ("card", "cards"),
+    "account": ("account change", "account changes"),
+}
+
+
+def _middle_cut(text: str, limit: int = 64) -> str:
+    """Keep both ends of a URL readable when it runs long."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    head = (limit - 1) // 2
+    return text[:head] + "…" + text[-(limit - 1 - head):]
 
 class HistoryPage(QWidget):
     def __init__(self, shell):
@@ -51,27 +87,38 @@ class HistoryPage(QWidget):
         controls_row.setSpacing(8)
         self.cmb_kind = QComboBox()
         self.cmb_kind.addItems(["all", "browser-visit", "bookmark", "note", "task", "calendar", "board", "download", "saved-page", "ai-question", "account"])
+        self.cmb_kind.setMaximumWidth(150)
         controls_row.addWidget(self.cmb_kind)
         self.ed_search = QLineEdit()
         self.ed_search.setPlaceholderText("Search URLs, notes, tasks, AI questions, downloads, boards...")
         self.ed_search.setMinimumWidth(0)
-        self.cmb_kind.setMaximumWidth(150)
         controls_row.addWidget(self.ed_search, 1)
-        self.btn_refresh = QPushButton("Refresh")
-        self.btn_export = QPushButton("Export backup")
-        self.btn_import = QPushButton("Import backup")
-        self.btn_clear_activity = QPushButton("Clear all")
-        self.btn_refresh.setObjectName("TopAccentButton")
-        controls_row.addWidget(self.btn_refresh)
         hero_layout.addLayout(controls_row)
-        backup_row = QHBoxLayout()
-        backup_row.addWidget(self.btn_export)
-        backup_row.addWidget(self.btn_import)
-        backup_row.addStretch(1)
-        self.btn_clear_activity.setObjectName("DangerButton")
-        backup_row.addWidget(self.btn_clear_activity)
-        hero_layout.addLayout(backup_row)
         layout.addWidget(hero)
+
+        # The header stays search + filter. The verbs live on the timeline they
+        # act on, and export/import tuck into one Backup menu.
+        self.btn_refresh = QPushButton("Refresh")
+        self.btn_refresh.setObjectName("TopAccentButton")
+        self.btn_clear_activity = QPushButton("Clear all")
+        self.btn_clear_activity.setObjectName("DangerButton")
+        self.btn_backup = QPushButton("Backup")
+        self.btn_backup.setObjectName("GhostButton")
+        self.btn_backup.setToolTip("Export or import a profile backup")
+        backup_menu = QMenu(self.btn_backup)
+        backup_menu.setToolTipsVisible(True)
+        self.act_export = QtGui.QAction("Export backup…", self)
+        self.act_import = QtGui.QAction("Import backup…", self)
+        self.act_zip_include_browser_data = QtGui.QAction("Include browser state in backup", self)
+        self.act_zip_include_browser_data.setCheckable(True)
+        self.act_zip_include_browser_data.setToolTip(
+            "Includes WebEngine cache and site storage. Larger and slower; restart after importing browser state."
+        )
+        backup_menu.addAction(self.act_export)
+        backup_menu.addAction(self.act_import)
+        backup_menu.addSeparator()
+        backup_menu.addAction(self.act_zip_include_browser_data)
+        self.btn_backup.setMenu(backup_menu)
 
         self.page_store_notice = components.PageStoreNotice(
             self.shell,
@@ -80,29 +127,30 @@ class HistoryPage(QWidget):
         )
         layout.addWidget(self.page_store_notice)
 
-        self.history_stats = {
-            "all": components.stat_tile("0", "activity records"),
-            "visits": components.stat_tile("0", "browser visits"),
-            "workspace": components.stat_tile("0", "workspace updates"),
-        }
-        layout.addWidget(components.stat_row(list(self.history_stats.values())))
+        # One line of context replaces three big zeros. It counts exactly what
+        # the list below shows — same query, same lock rule — and a zero is a
+        # word left out, not a number printed.
+        self.lbl_history_context = QLabel("")
+        self.lbl_history_context.setObjectName("MutedLabel")
+        self.lbl_history_context.setWordWrap(True)
+        layout.addWidget(self.lbl_history_context)
 
         self.lbl_summary = QLabel("")
         self.lbl_summary.setObjectName("MutedLabel")
         self.lbl_summary.setWordWrap(True)
+        timeline_actions = QWidget()
+        timeline_actions_layout = QHBoxLayout(timeline_actions)
+        timeline_actions_layout.setContentsMargins(0, 0, 0, 0)
+        timeline_actions_layout.setSpacing(6)
+        timeline_actions_layout.addWidget(self.btn_refresh)
+        timeline_actions_layout.addWidget(self.btn_backup)
+        timeline_actions_layout.addWidget(self.btn_clear_activity)
         activity_card, activity_layout = _panel(
             "Your activity",
             "A readable timeline of browser visits and workspace changes",
+            timeline_actions,
         )
         activity_layout.addWidget(self.lbl_summary)
-
-        self.chk_zip_include_browser_data = QCheckBox(
-            "Include browser state in backup (larger export)"
-        )
-        self.chk_zip_include_browser_data.setObjectName("MutedLabel")
-        # It qualifies the export verbs, so it belongs on their row rather than
-        # floating between the stat tiles and the activity panel.
-        backup_row.insertWidget(2, self.chk_zip_include_browser_data)
 
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("CafeList")
@@ -113,8 +161,8 @@ class HistoryPage(QWidget):
         self.ed_search.returnPressed.connect(self.refresh)
         self.cmb_kind.currentIndexChanged.connect(self.refresh)
         self.btn_refresh.clicked.connect(self.refresh)
-        self.btn_export.clicked.connect(self.export_backup)
-        self.btn_import.clicked.connect(self.import_backup)
+        self.act_export.triggered.connect(self.export_backup)
+        self.act_import.triggered.connect(self.import_backup)
         self.btn_clear_activity.clicked.connect(self.clear_activity)
 
     def clear_activity(self):
@@ -153,33 +201,44 @@ class HistoryPage(QWidget):
         locked = security.has_passcode(self.shell.profile_dir) and not private_access
         if locked:
             items = [item for item in items if item.get("kind") in visible_when_locked]
-            self.btn_export.setEnabled(False)
-            self.btn_import.setEnabled(False)
+            self.act_export.setEnabled(False)
+            self.act_import.setEnabled(False)
         else:
-            self.btn_export.setEnabled(True)
-            self.btn_import.setEnabled(True)
-        # The tiles were hard-coded to zero, so a full timeline still read as an
-        # empty profile. They count the whole store, not the filtered view, and
-        # follow the same lock rule as the rows so the two can never disagree.
-        if unavailable:
-            all_items = []
-        elif not query and kind == "all":
-            all_items = items
-        else:
-            all_items = history_service.list_activity(self.shell.profile_dir)
-            if locked:
-                all_items = [item for item in all_items if item.get("kind") in visible_when_locked]
-        visit_kinds = ("browser-visit", "visit", "page", "browser", "tab", "download")
-        visits = sum(1 for item in all_items if item.get("kind") in visit_kinds)
-        self.history_stats["all"]._value.setText(str(len(all_items)))
-        self.history_stats["visits"]._value.setText(str(visits))
-        self.history_stats["workspace"]._value.setText(str(len(all_items) - visits))
+            self.act_export.setEnabled(True)
+            self.act_import.setEnabled(True)
+        # One navigation is one visit: fold the URL/host/title repeats that
+        # per-navigation logging leaves behind (see history_service).
+        rows = history_service.group_visit_rows(items)
         self.list_widget.clear()
-        for item in items:
-            stamp = _format_ts(int(item.get("ts", 0) or 0))
-            row = _activity_item(item.get("kind", ""), item.get("title", ""), item.get("detail", ""), stamp)
+        current_day = None
+        for item in rows:
+            stamp_ts = int(item.get("ts", 0) or 0)
+            day = _dt.date.fromtimestamp(stamp_ts) if stamp_ts else None
+            if day != current_day:
+                current_day = day
+                header = QListWidgetItem(day.strftime("%A %d %B") if day else "Earlier")
+                header.setFlags(Qt.NoItemFlags)
+                header.setFont(components._font(13, components.WEIGHT_DEMI, components.DISPLAY_FAMILY))
+                self.list_widget.addItem(header)
+            stamp = _format_ts(stamp_ts)
+            row = _activity_item(
+                item.get("kind", ""),
+                item.get("title", ""),
+                _middle_cut(item.get("detail", "")),
+                stamp,
+            )
             row.setData(Qt.UserRole, item)
             self.list_widget.addItem(row)
+        counts = {}
+        for item in rows:
+            word = _KIND_WORDS.get((item.get("kind") or "").lower(), ("record", "records"))
+            counts[word] = counts.get(word, 0) + 1
+        segments = [
+            f"{n} {word[0] if n == 1 else word[1]}"
+            for word, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][1]))
+        ]
+        self.lbl_history_context.setVisible(bool(segments))
+        self.lbl_history_context.setText(" · ".join(segments))
         if self.list_widget.count() == 0:
             if unavailable:
                 hint = "Activity history is unavailable — Mei kept the original file."
@@ -190,14 +249,16 @@ class HistoryPage(QWidget):
             self.list_widget.addItem(components.hint_list_item(hint))
             self.lbl_summary.setVisible(False)
         elif query or kind != "all":
-            # The stat tiles already state the total; this line only earns its
-            # place when the list is a filtered view of that total.
+            # The context line counts what is shown; this line only earns its
+            # place when the list is a filtered view of the whole store.
+            total = history_service.list_activity(self.shell.profile_dir)
+            if locked:
+                total = [item for item in total if item.get("kind") in visible_when_locked]
             self.lbl_summary.setVisible(True)
-            self.lbl_summary.setText(f"Showing {len(items)} of {len(all_items)} records")
+            self.lbl_summary.setText(f"Showing {len(rows)} of {len(total)} records")
         else:
             self.lbl_summary.setVisible(False)
         self.btn_clear_activity.setEnabled(not unavailable)
-        self.chk_zip_include_browser_data.setToolTip("Includes WebEngine cache and site storage. Larger and slower; restart after importing browser state.")
 
     def export_backup(self):
         if not self.shell.switch_workspace("library"):
@@ -215,7 +276,7 @@ class HistoryPage(QWidget):
         else:
             if not lower.endswith(".zip"):
                 file_path = file_path + ".zip"
-            inc_bd = self.chk_zip_include_browser_data.isChecked()
+            inc_bd = self.act_zip_include_browser_data.isChecked()
             if inc_bd:
                 confirm = QMessageBox.question(
                     self,

@@ -500,7 +500,7 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         ai_lbl.setObjectName("PageTitle")
         ai_font = ai_lbl.font()
         ai_font.setPointSize(9)
-        ai_font.setBold(True)
+        ai_font.setWeight(600)
         ai_lbl.setFont(ai_font)
         ai_header_layout.addWidget(ai_lbl, 1)
         self.btn_ai_dock_close = QToolButton()
@@ -544,9 +544,13 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self.btn_rail_panels = QToolButton()
         self.btn_rail_panels.setObjectName("SidebarPanelBtn")
         self.btn_rail_panels.setText("◫")
-        self.btn_rail_panels.setToolTip("Toggle web panel (Telegram, Discord, ...)")
+        self.btn_rail_panels.setToolTip("Toggle web panel (Telegram, Discord, ...) — right-click to choose")
         self.btn_rail_panels.setCheckable(True)
-        self.btn_rail_panels.clicked.connect(lambda: self.show_web_panel_menu())
+        self.btn_rail_panels.clicked.connect(self._toggle_web_panel_quick)
+        self.btn_rail_panels.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.btn_rail_panels.customContextMenuRequested.connect(
+            lambda _pos: self.show_web_panel_menu()
+        )
         self.btn_rail_ai = QToolButton()
         self.btn_rail_ai.setObjectName("SidebarPanelBtn")
         self.btn_rail_ai.setText("✦")
@@ -741,6 +745,13 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         enable_text_selection(self)
 
     def _escape_in_browser(self):
+        # A local-file notice is the most transient thing on screen: Esc
+        # dismisses it first (it remembers nothing — the verbs do that).
+        notice = getattr(self, "_local_file_notice", None)
+        if notice is not None and notice.isVisible():
+            self._local_file_notice = None
+            notice.dismiss()
+            return
         if getattr(self, "_zen_mode", False):
             self.toggle_zen_mode()
             return
@@ -873,11 +884,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
             self.search_engine.setVisible(not tiny)
             self.search_engine.setMaximumWidth(90 if tight else 112)
         if hasattr(self, "lbl_site_state"):
-            # Connection pill keeps one fixed width (see _apply_site_state_pill), so
-            # this only decides whether it fits at all. It also has to be an
-            # informative state to show at any width — see
-            # _sync_site_pill_visibility, which the flag below feeds.
-            self._site_pill_fits = not tight
+            # The connection chip is part of the one rounded address field and
+            # no longer hides at tight widths — see _sync_site_pill_visibility.
             self._sync_site_pill_visibility()
 
         if hasattr(self, "url_bar"):
@@ -905,8 +913,11 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         compact = sidebar_width < 176
         if compact:
             text = f"{active} · {sleeping}z"
-        else:
+        elif sleeping:
             text = f"{active} live · {sleeping} sleeping"
+        else:
+            # Zero sleeping tabs is not news: say only what is open.
+            text = f"{active} live" if active else "No tabs open"
         self.lbl_tab_count.setText(text)
         self.lbl_tab_count.setToolTip(
             f"{active} live tab{'s' if active != 1 else ''} · "

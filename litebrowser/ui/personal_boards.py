@@ -20,15 +20,20 @@ QButtonGroup = QtWidgets.QButtonGroup
 QCheckBox = QtWidgets.QCheckBox
 QColorDialog = QtWidgets.QColorDialog
 QComboBox = QtWidgets.QComboBox
+QFileDialog = QtWidgets.QFileDialog
 QFrame = QtWidgets.QFrame
 QGraphicsScene = QtWidgets.QGraphicsScene
 QHBoxLayout = QtWidgets.QHBoxLayout
+QImage = QtGui.QImage
 QInputDialog = QtWidgets.QInputDialog
 QLabel = QtWidgets.QLabel
 QListWidget = QtWidgets.QListWidget
 QListWidgetItem = QtWidgets.QListWidgetItem
 QMessageBox = QtWidgets.QMessageBox
+QPainter = QtGui.QPainter
+QRectF = QtCore.QRectF
 QSizePolicy = QtWidgets.QSizePolicy
+QSlider = QtWidgets.QSlider
 QSpinBox = QtWidgets.QSpinBox
 QSplitter = QtWidgets.QSplitter
 QStackedWidget = QtWidgets.QStackedWidget
@@ -38,7 +43,7 @@ QWidget = QtWidgets.QWidget
 from litebrowser.services import (life_service)
 from litebrowser.ui import components, theme
 from litebrowser.ui.personal_support import (_board_row_payload, _color_dot, _count_label, _log)
-from litebrowser.ui.personal_widgets import (BOARD_ROW_ROLE, BoardRowDelegate, BoardSettingsHost, EdgeItem, FlowLayout, StickyCardItem)
+from litebrowser.ui.personal_widgets import (BOARD_ROW_ROLE, BoardRowDelegate, EdgeItem, ITEM_ACCESSIBLE_TEXT, StickyCardItem)
 
 
 class BoardsPageMixin:
@@ -77,6 +82,12 @@ class BoardsPageMixin:
             self.board_mode_group.addButton(button)
         self.btn_board_undo = ghost_button("Undo", "Undo board change (Ctrl+Z on canvas)")
         self.btn_board_redo = ghost_button("Redo", "Redo board change (Ctrl+Shift+Z on canvas)")
+        self.chk_board_grid = QCheckBox("Grid")
+        self.chk_board_grid.setChecked(True)
+        self.chk_board_grid.setAccessibleName("Show dot grid")
+        self.chk_board_grid.setToolTip(
+            "Show a faint dot grid on the paper; it is not part of the board"
+        )
         mode_caption = QLabel("Mode")
         mode_caption.setObjectName("BoardToolLabel")
         primary.addWidget(self.btn_add_card)
@@ -89,6 +100,8 @@ class BoardsPageMixin:
         primary.addWidget(self.btn_board_undo)
         primary.addWidget(self.btn_board_redo)
         primary.addStretch(1)
+        primary.addWidget(self.chk_board_grid)
+        primary.addSpacing(4)
         primary.addWidget(
             more_menu(
                 (
@@ -99,8 +112,10 @@ class BoardsPageMixin:
                     ("Clear every link", self._clear_board_links),
                     ("Save board", self._save_current_board_positions),
                     ("Save canvas as a new board…", self._save_board_copy),
+                    (None, None),
+                    ("Export board as PNG…", self._export_board_png),
                 ),
-                tooltip="Board chores: create, delete, clear, save",
+                tooltip="Board chores: create, delete, clear, save, export",
             )
         )
         toolbar_layout.addLayout(primary)
@@ -110,8 +125,10 @@ class BoardsPageMixin:
         rule.setFixedHeight(1)
         toolbar_layout.addWidget(rule)
 
-        # ---- Secondary row: ink and paper. It wraps (FlowLayout) instead of
-        # clipping at narrow widths, and every control keeps its caption. ----
+        # ---- Row 2: the ink tools. One fixed line. The old wrapping flow
+        # changed the toolbar height whenever the width moved — the controls
+        # visibly jumped around. These fields now sit at stable positions and
+        # only ever dim (outside Draw mode), never reflow. ----
         self.cmb_board_tool = QComboBox()
         for tool in BoardView.TOOLS:
             self.cmb_board_tool.addItem(tool.capitalize(), tool)
@@ -131,32 +148,45 @@ class BoardsPageMixin:
         self.cmb_pen_width.setCurrentIndex(1)
         self.cmb_pen_width.setAccessibleName("Stroke size")
         self.cmb_pen_width.setToolTip("Width of new strokes")
-        self.spin_board_opacity = QSpinBox()
-        self.spin_board_opacity.setRange(5, 100)
-        self.spin_board_opacity.setValue(100)
-        self.spin_board_opacity.setSuffix("%")
-        self.spin_board_opacity.setAccessibleName("Ink opacity")
-        self.spin_board_opacity.setToolTip("Opacity of new strokes")
+        # Opacity: one slider gesture instead of a spin box whose step buttons
+        # clipped at this row height.
+        self.sld_board_opacity = QSlider(Qt.Horizontal)
+        self.sld_board_opacity.setRange(5, 100)
+        self.sld_board_opacity.setValue(100)
+        self.sld_board_opacity.setFixedWidth(110)
+        self.sld_board_opacity.setAccessibleName("Ink opacity")
+        self.sld_board_opacity.setToolTip("Opacity of new strokes")
+        self.lbl_board_opacity = QLabel("100%")
+        self.lbl_board_opacity.setObjectName("BoardToolLabel")
+        self.lbl_board_opacity.setFixedWidth(40)
         self.btn_canvas_color = ghost_button("Paper…", "Choose the canvas background color")
         self.btn_canvas_color.setEnabled(False)
-        self.chk_board_grid = QCheckBox("Grid")
-        self.chk_board_grid.setChecked(True)
-        self.chk_board_grid.setAccessibleName("Show dot grid")
-        self.chk_board_grid.setToolTip("Show a faint dot grid on the paper; it is not part of the board")
 
-        self._board_settings = BoardSettingsHost()
+        self._board_settings = QWidget()
         self._board_settings.setObjectName("BoardSettings")
-        self._board_flow = FlowLayout(self._board_settings, margin=0, hspacing=12, vspacing=5)
+        tools_row = QHBoxLayout(self._board_settings)
+        tools_row.setContentsMargins(0, 0, 0, 0)
+        tools_row.setSpacing(10)
+        opacity_field = QWidget()
+        opacity_field.setObjectName("BoardToolField")
+        opacity_row = QHBoxLayout(opacity_field)
+        opacity_row.setContentsMargins(0, 0, 0, 0)
+        opacity_row.setSpacing(5)
+        opacity_caption = QLabel("Opacity")
+        opacity_caption.setObjectName("BoardToolLabel")
+        opacity_row.addWidget(opacity_caption)
+        opacity_row.addWidget(self.sld_board_opacity)
+        opacity_row.addWidget(self.lbl_board_opacity)
         for caption, control in (
             ("Tool", self.cmb_board_tool),
             ("Ink", self.cmb_pen_color),
+            ("", self.btn_pen_custom),
             ("Size", self.cmb_pen_width),
-            ("Opacity", self.spin_board_opacity),
         ):
-            self._board_flow.addWidget(self._board_tool_field(caption, control))
-        self._board_flow.addWidget(self._board_tool_field("", self.btn_pen_custom))
-        self._board_flow.addWidget(self._board_tool_field("", self.btn_canvas_color))
-        self._board_flow.addWidget(self._board_tool_field("", self.chk_board_grid))
+            tools_row.addWidget(self._board_tool_field(caption, control))
+        tools_row.addWidget(opacity_field)
+        tools_row.addWidget(self._board_tool_field("", self.btn_canvas_color))
+        tools_row.addStretch(1)
         toolbar_layout.addWidget(self._board_settings)
         l.addWidget(self._board_toolbar)
 
@@ -303,7 +333,7 @@ class BoardsPageMixin:
         self.btn_mode_link.clicked.connect(lambda: self._set_board_mode("link"))
         self.cmb_pen_color.currentIndexChanged.connect(self._apply_board_pen)
         self.cmb_pen_width.currentIndexChanged.connect(self._apply_board_pen)
-        self.spin_board_opacity.valueChanged.connect(self._apply_board_pen)
+        self.sld_board_opacity.valueChanged.connect(self._on_board_opacity_changed)
         self.cmb_board_tool.currentIndexChanged.connect(self._select_board_tool)
         self.btn_pen_custom.clicked.connect(self._choose_pen_color)
         self.btn_canvas_color.clicked.connect(self._choose_canvas_color)
@@ -326,7 +356,7 @@ class BoardsPageMixin:
         return w
 
     def _board_tool_field(self, caption: str, control) -> QWidget:
-        """A caption + control kept together when the settings row wraps."""
+        """A caption + control kept together as one field of the tools row."""
         field = QWidget()
         field.setObjectName("BoardToolField")
         row = QHBoxLayout(field)
@@ -338,6 +368,37 @@ class BoardsPageMixin:
             row.addWidget(label)
         row.addWidget(control)
         return field
+
+    def _on_board_opacity_changed(self, value: int):
+        self.lbl_board_opacity.setText(f"{int(value)}%")
+        self._apply_board_pen()
+
+    def _export_board_png(self):
+        """Export the whole open wall as a PNG image."""
+        if not self.current_board_id:
+            return
+        rect = self.board_scene.itemsBoundingRect()
+        if rect.width() <= 0 or rect.height() <= 0:
+            rect = self.board_scene.sceneRect()
+        rect = rect.adjusted(-24, -24, 24, 24)
+        image = QImage(int(rect.width()), int(rect.height()), QImage.Format.Format_ARGB32)
+        image.fill(QColor("#ffffff"))
+        painter = QPainter(image)
+        self.board_scene.render(
+            painter, QRectF(0, 0, rect.width(), rect.height()), rect
+        )
+        painter.end()
+        name = (self.lbl_board_title.text() or "board").strip()
+        path, _chosen = QFileDialog.getSaveFileName(
+            self, "Export board as PNG", f"{name}.png", "PNG image (*.png)"
+        )
+        if not path:
+            return
+        saved = image.save(path)
+        self.lbl_board_hint.setText(
+            f"Board exported to {path}." if saved else "The board could not be exported."
+        )
+        self.lbl_board_hint.setVisible(True)
 
     def _on_board_zoom_changed(self, value: int):
         self.btn_board_zoom_reset.setText(f"{value}%")
@@ -360,7 +421,10 @@ class BoardsPageMixin:
         for board in boards:
             title = board.get("title") or "Untitled board"
             payload = _board_row_payload(board)
-            item = QListWidgetItem(title)
+            # Empty DisplayRole: the delegate paints the title from the payload
+            # (an item that also carried it rendered two stacked copies).
+            item = QListWidgetItem("")
+            item.setData(ITEM_ACCESSIBLE_TEXT, title)
             item.setData(Qt.UserRole, board.get("id", ""))
             item.setData(BOARD_ROW_ROLE, payload)
             item.setToolTip(f"{title}\n{payload['meta']}")
@@ -551,6 +615,9 @@ class BoardsPageMixin:
         self.board_view.set_mode(mode)
         if mode == "draw":
             self.board_view.set_tool(self.cmb_board_tool.currentData())
+        # The ink tools only act in Draw mode: dim them elsewhere instead of
+        # hiding them (a show/hide made the toolbar jump).
+        self._board_settings.setEnabled(mode == "draw")
         self.btn_mode_pan.setChecked(mode == "pan")
         self.btn_mode_draw.setChecked(mode == "draw")
         self.btn_mode_link.setChecked(mode == "link")
@@ -566,7 +633,7 @@ class BoardsPageMixin:
     def _apply_board_pen(self):
         color = self.cmb_pen_color.currentData() or "#6f4e37"
         width = float(self.cmb_pen_width.currentData() or 3.0)
-        self.board_view.set_pen(color, width, self.spin_board_opacity.value() / 100)
+        self.board_view.set_pen(color, width, self.sld_board_opacity.value() / 100)
         # A swatch carries the current ink; the old "Color #292D32" label made
         # this control the widest thing in the settings row for no benefit.
         self.btn_pen_custom.setText("Color…")

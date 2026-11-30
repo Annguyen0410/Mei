@@ -16,7 +16,32 @@ QColor, QIcon, QPainter, QPen, QPixmap = (
     QtGui.QPixmap,
 )
 
-__all__ = ["search_icon"]
+__all__ = ["search_icon", "close_icon", "app_icon_path"]
+
+
+def app_icon_path(app_dir: str | None = None) -> str:
+    """Where icon.png lives for *this* run ("" when there is none).
+
+    A frozen onefile build bundles icon.png inside the archive
+    (``sys._MEIPASS``) — it is NOT next to Mei.exe. Resolving only ``app_dir``
+    gave a null QIcon at runtime: the desktop shortcut looked fine (its icon
+    comes from the .exe resource) while the taskbar showed a blank icon.
+    """
+    import os
+    import sys
+
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "icon.png"))
+    if app_dir:
+        candidates.append(os.path.join(app_dir, "icon.png"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "icon.png"))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
 
 
 def search_icon(color: str = "#9ca3af") -> QIcon:
@@ -35,5 +60,20 @@ def search_icon(color: str = "#9ca3af") -> QIcon:
     handle_pen.setCapStyle(Qt.RoundCap)
     painter.setPen(handle_pen)
     painter.drawLine(QPointF(19.0, 19.0), QPointF(25.5, 25.5))
+    painter.end()
+    return QIcon(pm)
+
+def close_icon(color: str = "#8a7a66") -> QIcon:
+    """A thin cross drawn in ``color`` (replaces the stock Windows close glyph)."""
+    pm = QPixmap(32, 32)
+    pm.fill(Qt.transparent)
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    pen = QPen(QColor(color))
+    pen.setWidth(2)
+    pen.setCapStyle(Qt.RoundCap)
+    painter.setPen(pen)
+    painter.drawLine(QPointF(9.0, 9.0), QPointF(23.0, 23.0))
+    painter.drawLine(QPointF(23.0, 9.0), QPointF(9.0, 23.0))
     painter.end()
     return QIcon(pm)

@@ -24,6 +24,7 @@ QPainterPath = QtGui.QPainterPath
 QPen = QtGui.QPen
 QSyntaxHighlighter = QtGui.QSyntaxHighlighter
 QTextCharFormat = QtGui.QTextCharFormat
+QDate = QtCore.QDate
 QColorDialog = QtWidgets.QColorDialog
 QComboBox = QtWidgets.QComboBox
 QDialog = QtWidgets.QDialog
@@ -38,6 +39,8 @@ QPushButton = QtWidgets.QPushButton
 QSpinBox = QtWidgets.QSpinBox
 QStyleOptionViewItem = QtWidgets.QStyleOptionViewItem
 QStyledItemDelegate = QtWidgets.QStyledItemDelegate
+QApplication = QtWidgets.QApplication
+QCalendarWidget = QtWidgets.QCalendarWidget
 QVBoxLayout = QtWidgets.QVBoxLayout
 QWidget = QtWidgets.QWidget
 
@@ -341,6 +344,10 @@ WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 NOTE_ROW_ROLE = Qt.UserRole + 1
 
 BOARD_ROW_ROLE = Qt.UserRole + 1
+# Qt::AccessibleText (11). Named access differs per binding: PyQt5 spells it
+# Qt.AccessibleText, PyQt6 scopes it under ItemDataRole and the shim's Qt does
+# not transpose this one. The numeric value is the same everywhere.
+ITEM_ACCESSIBLE_TEXT = getattr(Qt, "AccessibleText", 11)
 
 def _option_is_selected(option, index) -> bool:
     """Whether the row is selected — read without Qt flag arithmetic.
@@ -434,25 +441,6 @@ class FlowLayout(QtWidgets.QLayout):
             line_height = max(line_height, hint.height())
         return y + line_height - rect.y() + margins.bottom()
 
-class BoardSettingsHost(QWidget):
-    """Hosts the wrapping settings flow and grows when the fields wrap.
-
-    A QVBoxLayout will happily hand this widget its one-line size hint even
-    when its FlowLayout needs two lines, which clipped the wrapped row. The
-    host asks its own layout for the height the current width needs and keeps
-    that as its minimum, so all the controls stay inside the toolbar.
-    """
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        layout = self.layout()
-        if layout is None or not layout.hasHeightForWidth() or event.size().width() <= 0:
-            return
-        needed = layout.heightForWidth(event.size().width())
-        if needed > 0 and self.minimumHeight() != needed:
-            self.setMinimumHeight(needed)
-            self.updateGeometry()
-
 class NoteRowDelegate(QStyledItemDelegate):
     """A note row: an elided title over a quiet category · age · length line.
 
@@ -481,6 +469,12 @@ class NoteRowDelegate(QStyledItemDelegate):
         base = QStyleOptionViewItem(option)
         self.initStyleOption(base, index)
         base.text = ""
+        # NOTE: the row items are created with an empty DisplayRole (the title
+        # lives in the payload + AccessibleText) because this super() call
+        # re-reads the DisplayRole text into its own option copy — an item that
+        # carried the title painted a SECOND copy under ours. Painting through
+        # QStyle.drawControl instead was tried and re-awoke a known crash on
+        # this Qt build (STATUS_STACK_BUFFER_OVERRUN in the paint pass).
         super().paint(painter, base, index)
 
         inner = option.rect.adjusted(11, 6, -8, -5)
@@ -739,3 +733,68 @@ class _BlockDialog(QDialog):
             "duration_minutes": self.spin_duration.value(),
             "course_id": self.cmb_course.currentData() or "",
         }
+
+
+class MeiCalendar(QCalendarWidget):
+    """Calendar popup that keeps its whole grid inside its frame.
+
+    A QDateEdit sizes its popup from sizeHint() at popup time, and the stock
+    hint is measured from the widget's own metrics: under a themed stylesheet
+    the grid needed more room than the frame got and the last week rendered
+    half-cut. The hint below is derived from the grid's real font instead.
+    """
+
+    def sizeHint(self):
+        return self._needed_size()
+
+    def minimumSizeHint(self):
+        return self._needed_size()
+
+    def _needed_size(self):
+        # NOTE: no super() calls in here. QWidget's size-hint path can re-enter
+        # minimumSizeHint() through a virtual call, so minimumSizeHint ->
+        # sizeHint -> super().sizeHint() was infinite recursion (a
+        # RecursionError deep enough to lose stderr, and the whole app went
+        # down with it). The formula below is self-contained instead.
+        try:
+            fm = self.fontMetrics()
+        except RuntimeError:
+            return QSize(260, 220)
+        col_w = max(34, fm.horizontalAdvance("888") + 18)
+        row_h = max(22, fm.height() + 10)
+        need_w = col_w * 7 + 26  # seven day columns + frame
+        need_h = row_h * 7 + 58  # weekday row + six week rows + nav bar
+        return QSize(need_w, need_h)
+
+
+def install_mei_calendar(date_edit, base_dir=None):
+    """Give a QDateEdit the quiet calendar: Monday-first grid, weekend ink
+    instead of the stock red, a bold accent today, and no cropped weeks."""
+    cal = MeiCalendar()
+    cal.setFirstDayOfWeek(Qt.Monday)
+    cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+    cal.setGridVisible(False)
+    try:
+        # The picker is a Qt::Popup and the app-wide sheet does not reliably
+        # reach it — style the calendar itself.
+        cal.setStyleSheet(theme.calendar_qss(base_dir=base_dir or None))
+    except Exception:
+        pass
+    try:
+        p = theme.palette(base_dir=base_dir or None)
+        weekend = QTextCharFormat()
+        weekend.setForeground(QColor(p["TEXT_MUTED"]))
+        today_fmt = QTextCharFormat()
+        today_fmt.setForeground(QColor(p["ACCENT_HOVER"]))
+        today_fmt.setFontWeight(QtGui.QFont.Weight.DemiBold)
+        # Weekends: weekday text formats are the mechanism that reaches the
+        # painted cells. PyQt6 dropped the QDate->format map overload of
+        # setDateTextFormat, and per-date entries alone leave the stock red
+        # weekend paint in place.
+        cal.setWeekdayTextFormat(Qt.Saturday, weekend)
+        cal.setWeekdayTextFormat(Qt.Sunday, weekend)
+        cal.setDateTextFormat(QDate.currentDate(), today_fmt)
+    except Exception:
+        # A paint nicety must never stop the date picker from opening.
+        pass
+    date_edit.setCalendarWidget(cal)

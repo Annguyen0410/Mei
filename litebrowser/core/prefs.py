@@ -742,16 +742,11 @@ def get_allow_untrusted_local_files(base_dir) -> bool:
     Off by default: the browsing profile keeps LocalContentCanAccessRemoteUrls
     on for the bundled chain apps, so an arbitrary downloaded .html must not be
     able to run with that switch in reach (see
-    ``browser/local_content_policy.py``).
+    ``browser/local_content_policy.py``). The read honours grants older builds
+    persisted; new grants are session-scoped (the local-file notice remembers
+    "Allow files like this" only until Mei closes), so there is no write side.
     """
     return bool(load_prefs(base_dir).get("allow_untrusted_local_files", False))
-
-
-@profile_transaction
-def set_allow_untrusted_local_files(base_dir, value):
-    data = load_prefs(base_dir)
-    data["allow_untrusted_local_files"] = bool(value)
-    save_prefs(base_dir, data)
 
 
 #: What Chromium sends when the user has not chosen a language list.

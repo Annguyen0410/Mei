@@ -1,0 +1,30 @@
+[
+  {
+    "page": "history",
+    "width": 1600,
+    "tag": "",
+    "file": "history-1600.png",
+    "overflow": 0
+  },
+  {
+    "page": "history",
+    "width": 1200,
+    "tag": "",
+    "file": "history-1200.png",
+    "overflow": 0
+  },
+  {
+    "page": "history",
+    "width": 900,
+    "tag": "",
+    "file": "history-900.png",
+    "overflow": 0
+  },
+  {
+    "page": "history",
+    "width": 1600,
+    "tag": "-filled",
+    "file": "history-1600-filled.png",
+    "overflow": 0
+  }
+]

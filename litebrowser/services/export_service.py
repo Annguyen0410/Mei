@@ -117,7 +117,7 @@ def _render_html_page(title: str, content: str, theme_tokens: dict) -> str:
 <title>{html.escape(title)}</title><style>
 body {{ background:{p['MAIN_BG']}; color:{p['TEXT']}; font-family:'Segoe UI',sans-serif;
        max-width:820px; margin:0 auto; padding:34px 22px; line-height:1.65; }}
-h1,h2,h3 {{ color:{p['ACCENT_HOVER']}; font-family:Georgia,serif; }}
+h1,h2,h3 {{ color:{p['ACCENT_HOVER']}; font-family:"Segoe UI",sans-serif; }}
 a {{ color:{p['ACCENT']}; }}
 .wl {{ color:{p['ACCENT_HOVER']}; border-bottom:1px dotted {p['ACCENT']}; }}
 pre {{ background:{p['MAIN_BG_ALT']}; padding:12px; border-radius:8px; overflow:auto; }}

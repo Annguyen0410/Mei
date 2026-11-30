@@ -153,7 +153,17 @@ def ensure_unlocked(parent, base_dir: str, title: str = "Unlock") -> bool:
             return False
         if remember:
             _UNLOCKED.add(os.path.normcase(os.path.realpath(base_dir)))
-        QtWidgets.QMessageBox.information(parent, "Passcode", "Passcode set for this profile.")
+        # A toast, not a modal: the window confirms quietly and gets out of the
+        # way. The security sentence is exact — do not soften it.
+        show_toast = getattr(parent, "show_toast", None)
+        if callable(show_toast):
+            show_toast("Passcode set. Private browsing is still never written to disk.")
+        else:
+            QtWidgets.QMessageBox.information(
+                parent,
+                "Passcode",
+                "Passcode set. Private browsing is still never written to disk.",
+            )
         return True
 
     dlg = _PasscodeDialog(parent, title, mode="unlock")

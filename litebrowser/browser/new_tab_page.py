@@ -137,7 +137,7 @@ body {
   background: @CARD_BG@;
   border-bottom: 1px solid @BORDER_SOFT@;
   letter-spacing: .14em;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 10px;
   text-transform: uppercase;
 }
@@ -150,7 +150,7 @@ body {
   border: 1px solid @INPUT_BORDER@;
   border-radius: 4px;
   color: @TEXT@;
-  font-family: Georgia, serif;
+  font-family: "Segoe UI", sans-serif;
   font-size: 13px;
   letter-spacing: 0;
   text-transform: none;
@@ -203,13 +203,13 @@ body {
 .eyebrow {
   color: @ACCENT_HOVER@;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: .18em;
   text-transform: uppercase;
 }
 h1 {
   margin: 12px 0 10px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Segoe UI", sans-serif;
   font-size: clamp(34px, 4.2vw, 52px);
   font-weight: 600;
   letter-spacing: -.02em;
@@ -253,7 +253,7 @@ input[type="search"]:focus {
   color: @TEXT_ON_ACCENT@;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: background .15s ease, border-color .15s ease;
 }
@@ -282,7 +282,7 @@ input[type="search"]:focus {
   margin: 0 0 12px;
   color: @TEXT_MUTED@;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: .16em;
   text-transform: uppercase;
 }
@@ -335,8 +335,8 @@ input[type="search"]:focus {
 }
 .tile-mark-letter {
   font-size: 13px;
-  font-weight: 700;
-  font-family: Georgia, serif;
+  font-weight: 600;
+  font-family: "Segoe UI", sans-serif;
 }
 .tile:hover .tile-mark { border-color: @ACCENT@; }
 .tile-copy {
@@ -350,7 +350,7 @@ input[type="search"]:focus {
   overflow: hidden;
   color: @TEXT_MUTED@;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: .08em;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -420,7 +420,7 @@ input[type="search"]:focus {
   border-radius: 999px;
   padding: 2px 8px;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: .04em;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -452,7 +452,7 @@ input[type="search"]:focus {
 }
 .command-label {
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: .12em;
   text-transform: uppercase;
 }

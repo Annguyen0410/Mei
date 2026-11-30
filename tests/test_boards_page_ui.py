@@ -230,7 +230,11 @@ class TestBoardsPageUI(unittest.TestCase):
 
         self.assertIsInstance(win.boards_list.itemDelegate(), pw.BoardRowDelegate)
         first, second = win.boards_list.item(0), win.boards_list.item(1)
-        self.assertEqual(first.text(), "Research wall")
+        # The row's DisplayRole is empty on purpose (BoardRowDelegate paints
+        # the title from the payload — a text-carrying item rendered it twice);
+        # the title reaches assistive tech via AccessibleText.
+        self.assertEqual(first.text(), "")
+        self.assertEqual(first.data(getattr(Qt, "AccessibleText", 11)), "Research wall")
         self.assertEqual(first.data(Qt.UserRole), life_service.load_boards(self.base)[0]["id"])
         self.assertIn("2 strokes", first.data(pw.BOARD_ROW_ROLE)["meta"])
         self.assertEqual(first.toolTip().splitlines()[0], "Research wall")
@@ -299,21 +303,42 @@ class TestBoardsPageUI(unittest.TestCase):
         self.assertFalse(win.btn_board_undo.isEnabled())
         self.assertFalse(win.btn_board_redo.isEnabled())
 
-    def test_settings_wrap_instead_of_clipping(self):
+    def test_tool_row_stays_fixed_and_dims_outside_draw(self):
         self._board("One", strokes=1)
         win = self._window()
-        for width in (1440, 760, 480):
+        win.btn_mode_draw.click()
+        QApplication.processEvents()
+        heights = set()
+        for width in (1440, 1100, 960):
             win.resize(width, 900)
             QApplication.processEvents()
             settings = win._board_settings
-            needed = win._board_flow.heightForWidth(settings.width())
-            self.assertLessEqual(needed, settings.height() + 1, f"width {width}: row clipped")
+            heights.add(settings.height())
+            self.assertTrue(settings.isEnabled(), f"width {width}: tools dimmed in draw")
             for field in settings.findChildren(QWidget):
                 if field.objectName() != "BoardToolField":
                     continue
-                top = field.mapTo(settings, field.rect().topLeft()).y()
-                self.assertGreaterEqual(top, -1, f"width {width}: field above the host")
-                self.assertLessEqual(top + field.height(), settings.height() + 1, f"width {width}: field clipped")
+                left = field.mapTo(settings, field.rect().topLeft()).x()
+                right = field.mapTo(settings, field.rect().topRight()).x()
+                self.assertGreaterEqual(left, -1, f"width {width}: field left of the row")
+                self.assertLessEqual(right, settings.width() + 1, f"width {width}: field clipped")
+        self.assertEqual(
+            len(heights), 1, "the tools row height must not change with the width"
+        )
+
+        # The ink tools only act in Draw: dimmed elsewhere, never hidden
+        # (a show/hide made the whole toolbar jump).
+        win.btn_mode_pan.click()
+        self.assertFalse(win._board_settings.isEnabled())
+        win.btn_mode_link.click()
+        self.assertFalse(win._board_settings.isEnabled())
+        win.btn_mode_draw.click()
+        self.assertTrue(win._board_settings.isEnabled())
+
+        # The opacity slider drives the label and the pen.
+        win.sld_board_opacity.setValue(40)
+        self.assertEqual(win.lbl_board_opacity.text(), "40%")
+        self.assertAlmostEqual(win.board_view.pen_opacity, 0.4, places=2)
 
     # --------------------------------------------------------------- canvas
 

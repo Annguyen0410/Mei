@@ -41,7 +41,7 @@ from litebrowser.services import (flashcard_service, personal_service)
 from litebrowser.core import prefs
 from litebrowser.ui import components, theme
 from litebrowser.ui.personal_support import (NEURAL_GRAPH_MAX_NOTES, NOTE_FONT_DEFAULT, NOTE_FONT_SIZES, NOTE_ID_ROLE, NOTE_MEASURE_MAX, _note_preview, _note_row_payload, _repolish)
-from litebrowser.ui.personal_widgets import (CategoryDropList, MeiNotesList, NOTE_ROW_ROLE, NeuralGraphWidget, NoteRowDelegate, WIKILINK_RE, WikiLinkHighlighter)
+from litebrowser.ui.personal_widgets import (CategoryDropList, ITEM_ACCESSIBLE_TEXT, MeiNotesList, NOTE_ROW_ROLE, NeuralGraphWidget, NoteRowDelegate, WIKILINK_RE, WikiLinkHighlighter)
 
 
 class NotesPageMixin:
@@ -288,7 +288,7 @@ class NotesPageMixin:
         self.links_list.hide()
         editor_layout.addWidget(self.links_list)
         links_row = QHBoxLayout()
-        self.btn_note_link_add = QPushButton("🔗 Link…")
+        self.btn_note_link_add = QPushButton("Link…")
         self.btn_note_link_add.setToolTip("Link this note to a planner item")
         self.btn_note_link_remove = QPushButton("Unlink")
         self.btn_note_link_remove.setToolTip("Remove the selected link")
@@ -557,7 +557,12 @@ class NotesPageMixin:
             notes.sort(key=lambda n: rank.get(n["id"], len(order)))
         restored = None
         for note in notes:
-            item = QListWidgetItem(note["title"] or "(untitled)")
+            # Empty DisplayRole: the row's title is painted by NoteRowDelegate
+            # from the payload, and QStyledItemDelegate.paint re-reads the
+            # DisplayRole — an item that carried the title rendered it twice,
+            # stacked. AccessibleText keeps the title for screen readers.
+            item = QListWidgetItem("")
+            item.setData(ITEM_ACCESSIBLE_TEXT, note["title"] or "(untitled)")
             item.setData(NOTE_ID_ROLE, note["id"])
             # The delegate paints these two lines; the tooltip carries the full
             # title (long ones elide) and the note's own opening words.
@@ -583,11 +588,15 @@ class NotesPageMixin:
         if self.notes_list.count() == 0:
             # The shelf is ~330px wide; the old sentence lost its verb to the
             # ellipsis. Say the short true thing for each reason.
-            hint = components.hint_list_item(
-                "No notes yet"
-                if not personal_service.list_notes(self.base_dir, "")
-                else "No match — try another search"
-            )
+            # One short true line per reason: "No notes match" only while a
+            # search is actually running.
+            if not personal_service.list_notes(self.base_dir, ""):
+                hint_text = "No notes yet"
+            elif self.ed_note_search.text().strip():
+                hint_text = "No notes match — try another search"
+            else:
+                hint_text = "No notes in this category"
+            hint = components.hint_list_item(hint_text)
             hint.setFlags(Qt.NoItemFlags)
             self.notes_list.addItem(hint)
         if hasattr(self, "_notes_fs_watcher"):
@@ -815,7 +824,7 @@ class NotesPageMixin:
         if links:
             names = ", ".join(other["title"] for other in links[:6])
             more = f" (+{len(links) - 6})" if len(links) > 6 else ""
-            self.lbl_backlinks.setText(f"🔗 Linked from: {names}{more}")
+            self.lbl_backlinks.setText(f"Linked from: {names}{more}")
             self.lbl_backlinks.setToolTip("\n".join(other["title"] for other in links))
             self.lbl_backlinks.show()
         else:

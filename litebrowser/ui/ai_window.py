@@ -8,7 +8,7 @@ from litebrowser.core.log import get_logger
 
 _log = get_logger("ai_window")
 
-from PyQt5.QtCore import QBuffer, QIODevice, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QBuffer, QIODevice, Qt, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
     QCheckBox,
@@ -49,6 +49,119 @@ from litebrowser.ui import components, theme, win_titlebar
 def _single_line_context_label(value, limit: int) -> str:
     """Keep page supplied labels from forging structure in the AI prompt."""
     return " ".join(str(value or "").split())[:limit]
+
+
+class _SectionFold:
+    """One section's open/folded state: the user's own size control.
+
+    Each box in the nook compresses to its header line and back, so the
+    composer, the consent block, the provider block and the side rails can be
+    sized to taste. The fold is a plain height ramp on the body widget (never
+    a QGraphicsOpacityEffect on native widgets), instant under Reduced/System
+    motion, and it survives a closing window by catching RuntimeError
+    mid-flight.
+    """
+
+    OPEN_GLYPH = "▾"
+    CLOSED_GLYPH = "▸"
+
+    def __init__(self, window, body, button, fold_id, on_change=None):
+        self._window = window
+        self.body = body
+        self.button = button
+        self.fold_id = fold_id
+        self._on_change = on_change
+        self._anim = None
+        self.folded = False
+        button.clicked.connect(lambda _checked=False: self.toggle())
+
+    def toggle(self):
+        self.set_folded(not self.folded)
+
+    def set_folded(self, folded: bool, animate: bool = True):
+        folded = bool(folded)
+        changed = folded != self.folded
+        self.folded = folded
+        self._sync_button()
+        if changed and self._on_change is not None:
+            try:
+                self._on_change(folded)
+            except Exception:
+                pass
+        duration = 0
+        if animate:
+            try:
+                duration = prefs.motion_duration_ms(
+                    getattr(self._window, "base_dir", None), "standard"
+                )
+            except Exception:
+                duration = 0
+        if self._anim is not None:
+            try:
+                self._anim.stop()
+            except RuntimeError:
+                pass
+            self._anim = None
+        if duration <= 0:
+            self._settle()
+            return
+        body = self.body
+        try:
+            if folded:
+                start, end = max(body.height(), 1), 0
+                body.setMaximumHeight(start)
+            else:
+                body.show()
+                hint = body.sizeHint().height()
+                if hint <= 0:
+                    hint = max(body.minimumSizeHint().height(), 48)
+                start, end = 0, hint
+                body.setMaximumHeight(0)
+        except RuntimeError:
+            return
+        anim = QVariantAnimation(self._window)
+        anim.setStartValue(start)
+        anim.setEndValue(end)
+        anim.setDuration(duration)
+        anim.setEasingCurve(QEasingCurve.Type.InOutQuad)
+
+        def _tick(value):
+            try:
+                body.setMaximumHeight(max(0, int(value)))
+            except RuntimeError:
+                anim.stop()
+
+        anim.valueChanged.connect(_tick)
+        anim.finished.connect(self._settle)
+        self._anim = anim
+        anim.start()
+
+    def _settle(self):
+        self._anim = None
+        try:
+            if self.folded:
+                self.body.hide()
+            else:
+                self.body.show()
+            self.body.setMaximumHeight(16777215)
+        except RuntimeError:
+            pass
+
+    def _sync_button(self):
+        try:
+            self.button.setText(self.CLOSED_GLYPH if self.folded else self.OPEN_GLYPH)
+            verb = "Expand" if self.folded else "Fold"
+            self.button.setToolTip(f"{verb} this section")
+            self.button.setAccessibleName(f"{verb} section")
+        except RuntimeError:
+            pass
+
+
+def _fold_button() -> QPushButton:
+    """The quiet glyph toggle every section header shares."""
+    from litebrowser.ui.dialogs.common import icon_button
+
+    return icon_button(_SectionFold.OPEN_GLYPH, "Fold this section")
 
 
 # One prompt library feeds both the visible list and the empty-thread starters,
@@ -99,7 +212,7 @@ def _answer_html(question: str, answer: str, provider_label: str, tokens: dict) 
             tokens["TEXT"],
             tokens["TEXT_MUTED"],
             tokens["TEXT"],
-            tokens.get("FONT_DISPLAY", "Georgia"),
+            tokens.get("FONT_DISPLAY", "Segoe UI"),
             _html(question) or "Your question",
             tokens["TEXT_MUTED"],
             body,
@@ -117,7 +230,7 @@ def _status_html(title: str, detail: str, tokens: dict) -> str:
             tokens.get("FONT_UI", "Segoe UI"),
             tokens["TEXT"],
             tokens["TEXT"],
-            tokens.get("FONT_DISPLAY", "Georgia"),
+            tokens.get("FONT_DISPLAY", "Segoe UI"),
             _html(title),
             tokens["TEXT_MUTED"],
             _html(detail),
@@ -246,7 +359,21 @@ class AIWindow(QMainWindow):
         self.btn_ai_setup.setToolTip("Provider, model and API key settings")
         self.btn_ai_setup.setAccessibleName("Provider setup")
         top_row.addWidget(self.btn_ai_setup)
-        hero_layout.addLayout(top_row)
+        self._ask_fold_button = _fold_button()
+        top_row.addWidget(self._ask_fold_button)
+        # Ask: the header line (status, provider badge, setup chip) stays
+        # visible when the composer folds away.
+        ask_sec = QWidget()
+        ask_sec.setObjectName("AISection")
+        ask_layout = QVBoxLayout(ask_sec)
+        ask_layout.setContentsMargins(0, 0, 0, 0)
+        ask_layout.setSpacing(7)
+        ask_layout.addLayout(top_row)
+        ask_body = QWidget()
+        ask_layout.addWidget(ask_body)
+        ask_body_layout = QVBoxLayout(ask_body)
+        ask_body_layout.setContentsMargins(0, 0, 0, 0)
+        ask_body_layout.setSpacing(7)
 
         settings_row = QHBoxLayout()
         settings_row.setSpacing(8)
@@ -276,7 +403,12 @@ class AIWindow(QMainWindow):
         setup_panel_layout = QVBoxLayout(self._setup_panel)
         setup_panel_layout.setContentsMargins(0, 0, 0, 0)
         setup_panel_layout.setSpacing(7)
-        setup_panel_layout.addWidget(components.eyebrow("Provider & model"))
+        self._setup_fold_button = _fold_button()
+        setup_header = QHBoxLayout()
+        setup_header.setSpacing(8)
+        setup_header.addWidget(components.eyebrow("Provider & model"))
+        setup_header.addStretch(1)
+        setup_header.addWidget(self._setup_fold_button)
         setup_hint = QLabel(
             "API keys stay masked here. Remote providers send the context you enable below."
         )
@@ -310,7 +442,8 @@ class AIWindow(QMainWindow):
         tools_row.addWidget(self.btn_reindex)
         tools_row.addStretch(1)
         setup_panel_layout.addLayout(tools_row)
-        self.btn_ai_setup.toggled.connect(self._setup_panel.setVisible)
+        # The fold that used to be this instant show/hide is wired below, once
+        # every section fold exists.
         self._setup_panel.hide()
 
         prompt_row = QHBoxLayout()
@@ -327,16 +460,27 @@ class AIWindow(QMainWindow):
         self.btn_ask.setMinimumHeight(42)
         self.btn_ask.setAccessibleName("Ask assistant")
         prompt_row.addWidget(self.btn_ask)
-        hero_layout.addLayout(prompt_row)
+        ask_body_layout.addLayout(prompt_row)
 
         # Consent is a first-class block, not a set of checkboxes that vanish
         # at narrow widths while still affecting what leaves the device.
-        hero_layout.addWidget(components.rule())
+        self._consent_fold_button = _fold_button()
         context_label_row = QHBoxLayout()
         context_label_row.setSpacing(8)
         context_label_row.addWidget(components.eyebrow("For this question"))
         context_label_row.addStretch(1)
-        hero_layout.addLayout(context_label_row)
+        context_label_row.addWidget(self._consent_fold_button)
+        consent_sec = QWidget()
+        consent_sec.setObjectName("AISection")
+        consent_layout = QVBoxLayout(consent_sec)
+        consent_layout.setContentsMargins(0, 0, 0, 0)
+        consent_layout.setSpacing(7)
+        consent_layout.addLayout(context_label_row)
+        consent_body = QWidget()
+        consent_layout.addWidget(consent_body)
+        consent_body_layout = QVBoxLayout(consent_body)
+        consent_body_layout.setContentsMargins(0, 0, 0, 0)
+        consent_body_layout.setSpacing(7)
 
         self.lbl_context_scope = QLabel("Context: Workspace-wide")
         self.lbl_context_scope.setObjectName("AIContextScope")
@@ -373,17 +517,54 @@ class AIWindow(QMainWindow):
             self.chk_show_context,
         )
         self._reflow_context_options(900)
-        hero_layout.addWidget(self.context_options)
+        consent_body_layout.addWidget(self.context_options)
 
         self.lbl_context_next = QLabel("")
         self.lbl_context_next.setObjectName("AIContextSummary")
         self.lbl_context_next.setWordWrap(True)
-        hero_layout.addWidget(self.lbl_context_next)
+        consent_body_layout.addWidget(self.lbl_context_next)
         self.lbl_privacy = QLabel("")
         self.lbl_privacy.setObjectName("AIPrivacy")
         self.lbl_privacy.setWordWrap(True)
-        hero_layout.addWidget(self.lbl_privacy)
-        hero_layout.addWidget(self._setup_panel)
+        consent_body_layout.addWidget(self.lbl_privacy)
+        setup_sec = QWidget()
+        setup_sec.setObjectName("AISection")
+        setup_layout = QVBoxLayout(setup_sec)
+        setup_layout.setContentsMargins(0, 0, 0, 0)
+        setup_layout.setSpacing(7)
+        setup_layout.addLayout(setup_header)
+        setup_layout.addWidget(self._setup_panel)
+
+        # The three composer boxes sit in one vertical splitter: drag to give
+        # one box room and take it from another, fold chevrons to compress a
+        # box to its header line. Sizes and folds persist per profile.
+        self._ai_hero_split = QSplitter(Qt.Vertical)
+        self._ai_hero_split.setObjectName("AIHeroSplit")
+        self._ai_hero_split.setChildrenCollapsible(False)
+        self._ai_hero_split.setHandleWidth(6)
+        for sec in (ask_sec, consent_sec, setup_sec):
+            self._ai_hero_split.addWidget(sec)
+        self._ai_hero_split.setSizes([120, 150, 110])
+        self._ai_hero_split.splitterMoved.connect(lambda *_args: self._save_ai_layout())
+        hero_layout.addWidget(self._ai_hero_split)
+
+        self._ai_folds = {}
+        for fold_id, body_widget, fold_button in (
+            ("ask", ask_body, self._ask_fold_button),
+            ("consent", consent_body, self._consent_fold_button),
+            ("setup", self._setup_panel, self._setup_fold_button),
+        ):
+            self._ai_folds[fold_id] = _SectionFold(
+                self,
+                body_widget,
+                fold_button,
+                fold_id,
+                on_change=(lambda folded, fid=fold_id: self._on_ai_fold_changed(fid, folded)),
+            )
+        self._ai_folds["setup"].set_folded(True, animate=False)
+        self.btn_ai_setup.toggled.connect(
+            lambda checked: self._ai_folds["setup"].set_folded(not checked)
+        )
 
         hero_layout.addWidget(components.rule())
         self.actions_widget = QWidget()
@@ -417,11 +598,25 @@ class AIWindow(QMainWindow):
         self._reflow_action_row(900)
         hero_layout.addWidget(self.actions_widget)
 
-        layout.addWidget(hero)
+        # hero joins the body through an outer vertical splitter below.
 
         body = QSplitter(Qt.Horizontal)
         body.setObjectName("AIBody")
-        layout.addWidget(body, 1)
+        self._ai_body_split = body
+        self._ai_body_split.splitterMoved.connect(lambda *_args: self._save_ai_layout())
+
+        self._ai_outer_split = QSplitter(Qt.Vertical)
+        self._ai_outer_split.setObjectName("AIOuterSplit")
+        self._ai_outer_split.setChildrenCollapsible(False)
+        self._ai_outer_split.setHandleWidth(6)
+        self._ai_outer_split.addWidget(hero)
+        self._ai_outer_split.addWidget(body)
+        self._ai_outer_split.setStretchFactor(0, 0)
+        self._ai_outer_split.setStretchFactor(1, 1)
+        self._ai_outer_split.setSizes([330, 520])
+        self._ai_outer_split.splitterMoved.connect(lambda *_args: self._save_ai_layout())
+        layout.addWidget(self._ai_outer_split, 1)
+        QTimer.singleShot(0, self._restore_ai_layout)
 
         left_card = QFrame()
         left_card.setObjectName("AISide")
@@ -429,8 +624,12 @@ class AIWindow(QMainWindow):
         left_layout = QVBoxLayout(left_card)
         left_layout.setContentsMargins(12, 12, 12, 12)
         left_layout.setSpacing(6)
+        self._sessions_fold_button = _fold_button()
         self.history_header = components.section_header(
-            "Sessions", "Select an earlier answer", kicker="Earlier"
+            "Sessions",
+            "Select an earlier answer",
+            kicker="Earlier",
+            action=self._sessions_fold_button,
         )
         left_layout.addWidget(self.history_header)
         self.history_stack = QStackedWidget()
@@ -477,11 +676,19 @@ class AIWindow(QMainWindow):
         right_layout = self._rail_layout
         right_layout.setContentsMargins(12, 12, 12, 12)
         right_layout.setSpacing(6)
+        self._sources_fold_button = _fold_button()
         self._context_header = components.section_header(
-            "Sources", "What the answer actually read", kicker="Evidence"
+            "Sources",
+            "What the answer actually read",
+            kicker="Evidence",
+            action=self._sources_fold_button,
         )
         right_layout.addWidget(self._context_header)
-        right_layout.addWidget(self.lbl_context_scope)
+        sources_body = QWidget()
+        sources_body_layout = QVBoxLayout(sources_body)
+        sources_body_layout.setContentsMargins(0, 0, 0, 0)
+        sources_body_layout.setSpacing(6)
+        sources_body_layout.addWidget(self.lbl_context_scope)
         self.context_stack = QStackedWidget()
         self.context_empty = self._build_evidence_empty()
         self.txt_context = QTextEdit()
@@ -491,9 +698,14 @@ class AIWindow(QMainWindow):
         self.txt_context.document().setDocumentMargin(12)
         self.context_stack.addWidget(self.context_empty)
         self.context_stack.addWidget(self.txt_context)
-        right_layout.addWidget(self.context_stack, 3)
+        sources_body_layout.addWidget(self.context_stack, 3)
+        right_layout.addWidget(sources_body, 3)
+        self._prompts_fold_button = _fold_button()
         self.prompt_header = components.section_header(
-            "Starter prompts", "Double-click to fill the composer", kicker="Try"
+            "Starter prompts",
+            "Double-click to fill the composer",
+            kicker="Try",
+            action=self._prompts_fold_button,
         )
         right_layout.addWidget(self.prompt_header)
         self.prompt_list = QListWidget()
@@ -507,6 +719,18 @@ class AIWindow(QMainWindow):
             self.prompt_list.addItem(text)
         right_layout.addWidget(self.prompt_list)
         body.addWidget(right_card)
+        for fold_id, body_widget, fold_button in (
+            ("sessions", self.history_stack, self._sessions_fold_button),
+            ("sources", sources_body, self._sources_fold_button),
+            ("prompts", self.prompt_list, self._prompts_fold_button),
+        ):
+            self._ai_folds[fold_id] = _SectionFold(
+                self,
+                body_widget,
+                fold_button,
+                fold_id,
+                on_change=(lambda folded, fid=fold_id: self._on_ai_fold_changed(fid, folded)),
+            )
         body.setChildrenCollapsible(True)
         body.setStretchFactor(0, 0)
         body.setStretchFactor(1, 1)
@@ -769,6 +993,70 @@ class AIWindow(QMainWindow):
                 )
         finally:
             self._fitting = False
+
+    def _on_ai_fold_changed(self, fold_id, folded):
+        """Keep the setup chip and the saved layout in step with the folds."""
+        if fold_id == "setup":
+            try:
+                self.btn_ai_setup.setText(
+                    "Provider setup ▾" if folded else "Provider setup ▴"
+                )
+                if self.btn_ai_setup.isChecked() == folded:
+                    self.btn_ai_setup.setChecked(not folded)
+            except RuntimeError:
+                pass
+        self._save_ai_layout()
+
+    def _save_ai_layout(self):
+        """Debounced write of the fold states and splitter sizes."""
+        timer = getattr(self, "_ai_layout_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(400)
+            timer.timeout.connect(self._write_ai_layout)
+            self._ai_layout_timer = timer
+        timer.start()
+
+    def _write_ai_layout(self):
+        try:
+            data = {
+                "folded": sorted(
+                    fold_id for fold_id, fold in self._ai_folds.items() if fold.folded
+                ),
+                "hero": list(self._ai_hero_split.sizes()),
+                "outer": list(self._ai_outer_split.sizes()),
+                "body": list(self._ai_body_split.sizes()),
+            }
+            prefs.save_pref(self.base_dir, "ai_layout", data)
+        except Exception:
+            _log.debug("could not save the AI layout", exc_info=True)
+
+    def _restore_ai_layout(self):
+        """Put back the sizes and folds the user last chose (no animation)."""
+        try:
+            data = prefs.load_prefs(self.base_dir).get("ai_layout") or {}
+        except Exception:
+            data = {}
+        if not data:
+            # Nothing saved yet: keep the build defaults (setup starts folded)
+            # instead of unfolding everything.
+            return
+        folded_ids = set(data.get("folded") or ())
+        for fold_id, fold in self._ai_folds.items():
+            fold.set_folded(fold_id in folded_ids, animate=False)
+        for key, splitter in (
+            ("hero", self._ai_hero_split),
+            ("outer", self._ai_outer_split),
+            ("body", self._ai_body_split),
+        ):
+            sizes = data.get(key)
+            if (
+                isinstance(sizes, list)
+                and len(sizes) == splitter.count()
+                and all(isinstance(s, (int, float)) and s > 0 for s in sizes)
+            ):
+                splitter.setSizes([int(s) for s in sizes])
 
     def _build_thread_empty(self):
         card = QFrame()

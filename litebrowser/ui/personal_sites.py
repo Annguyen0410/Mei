@@ -56,8 +56,11 @@ class SitesPageMixin:
         self.btn_add_site = QPushButton("Add site")
         self.btn_remove_site = QPushButton("Delete site")
         self.btn_open_site = QPushButton("Open in Browser")
+        # Verbs that need a selection wait for one.
+        self.btn_remove_site.setEnabled(False)
+        self.btn_open_site.setEnabled(False)
         self.btn_site_ai = QPushButton("Ask AI")
-        self.btn_bundled_sites = QPushButton("Include bundled sites")
+        self.btn_bundled_sites = QCheckBox("Include bundled sites")
         self.btn_bundled_sites.setCheckable(True)
         self.btn_bundled_sites.setChecked(prefs.get_show_bundled_sites(self.base_dir))
         self.btn_bundled_sites.setToolTip(
@@ -124,7 +127,9 @@ class SitesPageMixin:
         placeholder_layout.setContentsMargins(12, 12, 12, 12)
         placeholder_layout.setSpacing(6)
         self.lbl_site_placeholder_title = QLabel("No site selected")
-        self.lbl_site_placeholder_title.setFont(QFont("Georgia", 18, QFont.Bold))
+        title_font = QFont("Segoe UI", 18)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        self.lbl_site_placeholder_title.setFont(title_font)
         self.lbl_site_placeholder_detail = QLabel("Choose a saved personal site on the left to preview it, or open it directly in Browser.")
         self.lbl_site_placeholder_detail.setWordWrap(True)
         self.lbl_site_placeholder_detail.setObjectName("MutedLabel")
@@ -190,7 +195,10 @@ class SitesPageMixin:
             item.setData(Qt.UserRole, site.get("url") or "")
             self.sites_list.addItem(item)
         self.sites_list.blockSignals(False)
-        self.lbl_sites_summary.setText(f"{len(sites)} personal sites · select one to preview or double-click to open in Browser.")
+        self.lbl_sites_summary.setText(
+            f"{len(sites)} personal site{'s' if len(sites) != 1 else ''}"
+            + (" · double-click to open in Browser." if sites else "")
+        )
         if not sites:
             if prefs.get_show_bundled_sites(self.base_dir):
                 self._set_site_placeholder("No personal sites yet", "Add a site to keep your private study, work, or life spaces separate from normal browser bookmarks.")
@@ -358,6 +366,8 @@ class SitesPageMixin:
             _log.debug("could not stop the site preview page: %s", exc)
 
     def _preview_site_selection(self, current, _previous):
+        self.btn_remove_site.setEnabled(current is not None)
+        self.btn_open_site.setEnabled(current is not None)
         if not current:
             self._set_site_placeholder("No site selected", "Choose a saved personal site to preview it here.")
             self._site_loaded_url = ""
@@ -389,7 +399,9 @@ class SitesPageMixin:
 
     def _set_site_placeholder(self, title: str, detail: str):
         self.lbl_site_title.setText("Site preview")
-        self.lbl_site_url.setText(detail)
+        # The detail explains the state once, in the placeholder; the chrome
+        # strip does not repeat it.
+        self.lbl_site_url.setText("")
         self.lbl_site_placeholder_title.setText(title)
         self.lbl_site_placeholder_detail.setText(detail)
         self.site_preview_stack.setCurrentIndex(0)

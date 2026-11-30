@@ -523,3 +523,66 @@ if PYQT6:
             val = getattr(_Tray6.MessageIcon, name, None)
             if val is not None:
                 _patch(_Tray6, {name: val})
+
+
+# ---------------------------------------------------------------------------
+# 5. Static QMessageBox prompts render Mei's own dialog (design doc §12d)
+# ---------------------------------------------------------------------------
+# Every ``QMessageBox.information/question/warning/critical/about`` call used to
+# pop the native Windows message box — dark title bar, off-palette icon, Yes/No
+# buttons. The static prompts now route through Mei's dialog
+# (``litebrowser.ui.dialogs.common.message_dialog``: serif title, brass primary
+# on the caller's default button, shared dialog open motion). Call sites and
+# tests keep calling — and patching — ``QMessageBox`` exactly as before; only
+# the rendering changes. The UI import is lazy: this module runs before the UI
+# layer exists, and this root package sits outside the layer rules
+# (see tests/test_architecture_boundaries.py).
+def _install_mei_prompts():
+    try:
+        from PyQt5.QtWidgets import QMessageBox
+    except Exception:  # noqa: BLE001 - a shim without any Qt stays a no-op
+        return
+    if getattr(QMessageBox, "_mei_prompts_wrapped", False):
+        return
+
+    sb = QMessageBox.StandardButton
+    _native = {name: getattr(QMessageBox, name) for name in
+               ("information", "question", "warning", "critical", "about")}
+
+    def _dialog(parent, title, text, buttons, default):
+        try:
+            from litebrowser.ui.dialogs.common import message_dialog
+        except Exception:  # noqa: BLE001 - UI layer unavailable: keep the old box
+            return None
+        return message_dialog(parent, title, text, buttons=buttons, default=default)
+
+    def information(parent, title, text, buttons=sb.Ok, defaultButton=sb.NoButton):
+        result = _dialog(parent, title, text, buttons, defaultButton)
+        return result if result is not None else _native["information"](parent, title, text, buttons, defaultButton)
+
+    def question(parent, title, text, buttons=sb.Yes | sb.No, defaultButton=sb.NoButton):
+        result = _dialog(parent, title, text, buttons, defaultButton)
+        return result if result is not None else _native["question"](parent, title, text, buttons, defaultButton)
+
+    def warning(parent, title, text, buttons=sb.Ok, defaultButton=sb.NoButton):
+        result = _dialog(parent, title, text, buttons, defaultButton)
+        return result if result is not None else _native["warning"](parent, title, text, buttons, defaultButton)
+
+    def critical(parent, title, text, buttons=sb.Ok, defaultButton=sb.NoButton):
+        result = _dialog(parent, title, text, buttons, defaultButton)
+        return result if result is not None else _native["critical"](parent, title, text, buttons, defaultButton)
+
+    def about(parent, title, text):
+        result = _dialog(parent, title, text, sb.Ok, sb.Ok)
+        if result is None:
+            _native["about"](parent, title, text)
+
+    QMessageBox.information = staticmethod(information)
+    QMessageBox.question = staticmethod(question)
+    QMessageBox.warning = staticmethod(warning)
+    QMessageBox.critical = staticmethod(critical)
+    QMessageBox.about = staticmethod(about)
+    QMessageBox._mei_prompts_wrapped = True
+
+
+_install_mei_prompts()

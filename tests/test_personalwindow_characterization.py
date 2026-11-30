@@ -33,7 +33,6 @@ HELPER_WIDGETS = (
     "MeiNotesList",
     "CategoryDropList",
     "FlowLayout",
-    "BoardSettingsHost",
     "NoteRowDelegate",
     "BoardRowDelegate",
     "WikiLinkHighlighter",

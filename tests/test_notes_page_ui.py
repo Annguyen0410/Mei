@@ -95,7 +95,11 @@ class TestNotesPageUI(unittest.TestCase):
         win._refresh_notes()
 
         item = win.notes_list.item(0)
-        self.assertEqual(item.text(), LONG_TITLE, "the item keeps the note's real title")
+        # The row's DisplayRole is empty on purpose (the delegate paints the
+        # title from the payload — a text-carrying item rendered the title
+        # twice); the title reaches assistive tech via AccessibleText.
+        self.assertEqual(item.text(), "", "the item must not paint a second title")
+        self.assertEqual(item.data(getattr(Qt, "AccessibleText", 11)), LONG_TITLE)
         payload = item.data(pw.NOTE_ROW_ROLE)
         self.assertEqual(payload["title"], LONG_TITLE)
         self.assertEqual(payload["category"], "School")

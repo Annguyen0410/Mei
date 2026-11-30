@@ -616,7 +616,7 @@ class BrowserPage(QWebEnginePage):
 
             allow_untrusted = bool(
                 self._base_dir and prefs.get_allow_untrusted_local_files(self._base_dir)
-            )
+            ) or bool(getattr(self._host, "session_allows_untrusted_local", False))
             allowed = (
                 policy.navigation_decision(target, self._trusted_local_roots(), allow_untrusted)
                 == policy.ALLOW

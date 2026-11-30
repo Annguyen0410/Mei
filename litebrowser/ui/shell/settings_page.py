@@ -1564,4 +1564,11 @@ class SettingsPage(QWidget):
         data["shell_density"] = self.cmb_density.currentText()
         prefs.save_prefs(self.shell.profile_dir, data)
         self.shell.refresh_shell()
-        QMessageBox.information(self, "Settings", "UI preferences saved.")
+        # A toast, not a modal: the change is already live on every open window
+        # — the confirmation must not stand between Apply and the next click.
+        from litebrowser.ui.notices import show_toast
+
+        try:
+            show_toast(self, "UI preferences saved.", self.shell.profile_dir)
+        except Exception:
+            pass

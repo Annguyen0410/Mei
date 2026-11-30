@@ -111,11 +111,21 @@ class WindowStateMixin:
             section_label.setVisible(not tiny and not rail_collapsed)
 
         for key, button in self.nav_buttons.items():
-            labels = {"home": ("Home", "◧"), "browser": ("Browser", "↗"), "history": ("History", "◷"), "ai": ("AI", "◈"), "personal": ("Personal", "◍"), "library": ("Library", "▤"), "settings": ("Settings", "⚙")}
-            name, glyph = labels.get(key, (key, "◆"))
+            labels = {
+                "home": ("Home", "◧", 1),
+                "browser": ("Browser", "↗", 2),
+                "history": ("History", "◷", 3),
+                "ai": ("AI", "◈", 4),
+                "personal": ("Personal", "◍", 5),
+                "library": ("Library", "▤", 6),
+                "settings": ("Settings", "⚙", 7),
+            }
+            name, glyph, shortcut = labels.get(key, (key, "◆", 0))
             button.setVisible(True)
             button.setAccessibleName(name)
-            button.setToolTip(name)
+            # The icon-only rail speaks through its tooltips: the full label
+            # plus the keyboard shortcut that reaches the same screen.
+            button.setToolTip(f"{name} (Ctrl+{shortcut})" if shortcut else name)
             icon_only = rail_collapsed or xtiny or tiny
             if icon_only:
                 button.setText(glyph)
@@ -138,6 +148,10 @@ class WindowStateMixin:
         self.ai_preview.setVisible(not narrow)
         self.insight_list.setSpacing(1)
         self.sleeping_tabs_list.setSpacing(1)
+        # The sliding brass marker follows the buttons' new geometry.
+        sync = getattr(self, "_sync_rail_indicator", None)
+        if callable(sync):
+            QtCore.QTimer.singleShot(0, lambda: sync(animate=False))
 
     def _save_window_state(self):
         geom = self.geometry()

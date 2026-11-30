@@ -156,3 +156,187 @@ def dialog_footer(
             row.addWidget(close_button)
     layout.addLayout(row)
     return row
+
+
+# ---------------------------------------------------------------------------
+# Mei's own message dialog — the replacement for a default QMessageBox.
+# ---------------------------------------------------------------------------
+
+_STANDARD_BUTTONS = (
+    # Qt's standard-button bit order, so a row reads like the native prompt did.
+    ("Ok", "OK"),
+    ("Save", "Save"),
+    ("SaveAll", "Save all"),
+    ("Open", "Open"),
+    ("Yes", "Yes"),
+    ("YesToAll", "Yes to all"),
+    ("No", "No"),
+    ("NoToAll", "No to all"),
+    ("Abort", "Abort"),
+    ("Retry", "Retry"),
+    ("Ignore", "Ignore"),
+    ("Close", "Close"),
+    ("Cancel", "Cancel"),
+    ("Discard", "Discard"),
+    ("Help", "Help"),
+    ("Apply", "Apply"),
+    ("Reset", "Reset"),
+    ("RestoreDefaults", "Restore defaults"),
+)
+
+# Buttons that answer a refusal when the caller marked no default.
+_REJECT_ROLES = ("No", "NoToAll", "Cancel", "Abort", "Close", "Discard")
+
+
+def message_dialog(parent, title, text, buttons=None, default=None):
+    """The styled replacement for a static ``QMessageBox`` prompt.
+
+    One calm surface instead of the Windows message box: a serif title
+    (``DialogTitle``), the caller's message, and the button row with the brass
+    primary on the button the caller marked as default. The dialog opens with
+    the shared dialog motion (``prefs.motion_duration_ms(..., "dialog")`` — a
+    short slide and fade, instant under Reduced/System motion).
+
+    Returns the ``QMessageBox.StandardButton`` that closed it. Esc and the
+    window close button answer the default button, or the first refusal
+    ("No", "Cancel", …) when the caller marked none — the same answers the
+    native prompt gave, so call sites keep their semantics.
+    """
+    from litebrowser.core import prefs as _prefs
+    from litebrowser.qt import QtCore, QtGui, QtWidgets as _QtWidgets
+
+    sb = _QtWidgets.QMessageBox.StandardButton
+    if buttons is None:
+        buttons = sb.Ok
+    if default is None:
+        default = sb.NoButton
+
+    safe_parent = parent if isinstance(parent, _QtWidgets.QWidget) else None
+    base = getattr(parent, "base_dir", None) or getattr(parent, "profile_dir", None)
+    if not base and safe_parent is not None:
+        # Pages live inside the shell and the profile sits on an ancestor. A
+        # None here once reached prefs.get_accent(None) and the TypeError took
+        # the whole app down inside a Qt slot ("Apply UI preferences" closed
+        # the browser) — walk up instead of giving up.
+        node = safe_parent.parentWidget()
+        hops = 0
+        while node is not None and hops < 32:
+            base = getattr(node, "base_dir", None) or getattr(node, "profile_dir", None)
+            if base:
+                break
+            node = node.parentWidget()
+            hops += 1
+
+    dlg = _QtWidgets.QDialog(safe_parent)
+    dlg.setWindowTitle(title)
+    dlg.setModal(True)
+    # Centered on the parent (Qt does this for a child dialog) and never wider
+    # than it: the old prompt could run past the parent's right edge on a
+    # narrow window.
+    min_width = 420
+    if safe_parent is not None and 0 < safe_parent.width() < min_width + 24:
+        min_width = max(300, safe_parent.width() - 24)
+    dlg.setMinimumWidth(min_width)
+
+    style = _stylesheet(parent) if safe_parent is not None else ""
+    if not style:
+        from litebrowser.ui import theme as _theme
+
+        # Same paper AND the same accent as the workspaces behind the dialog:
+        # without the accent the fallback palette drew the primary sage. And a
+        # styling hiccup must never kill a dialog — worst case it opens plain.
+        try:
+            accent = _prefs.get_accent(base) if base else "brass"
+            style = _theme.dialog_qss(_theme.resolved_mode(base), accent)
+        except Exception:
+            style = ""
+    dlg.setStyleSheet(style)
+
+    layout = _QtWidgets.QVBoxLayout(dlg)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(10)
+
+    title_label = _QtWidgets.QLabel(title)
+    title_label.setObjectName("DialogTitle")
+    title_font = QtGui.QFont("Segoe UI")
+    title_font.setPointSize(15)
+    title_font.setWeight(QtGui.QFont.Weight.DemiBold)
+    title_label.setFont(title_font)
+    layout.addWidget(title_label)
+
+    body = _QtWidgets.QLabel(text)
+    body.setWordWrap(True)
+    body.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+    layout.addWidget(body)
+
+    present = [(name, label) for name, label in _STANDARD_BUTTONS if buttons & getattr(sb, name, 0)]
+    if not present:
+        present = [("Ok", "OK")]
+
+    primary_name = None
+    if default != sb.NoButton:
+        for name, _label in present:
+            if getattr(sb, name) == default:
+                primary_name = name
+    if primary_name is None:
+        primary_name = present[0][0]
+
+    chosen = {"code": None}
+
+    def _finish(name):
+        chosen["code"] = getattr(sb, name)
+        dlg.done(int(chosen["code"]))
+
+    row = _QtWidgets.QHBoxLayout()
+    row.setSpacing(8)
+    for name, label in present:
+        if name == primary_name:
+            continue
+        button = role_button(label, "ghost")
+        button.clicked.connect(lambda _checked=False, n=name: _finish(n))
+        row.addWidget(button)
+    row.addStretch(1)
+    for name, label in present:
+        if name != primary_name:
+            continue
+        button = role_button(label, "primary")
+        button.setDefault(True)
+        button.clicked.connect(lambda _checked=False, n=name: _finish(n))
+        row.addWidget(button)
+    layout.addLayout(row)
+
+    duration = _prefs.motion_duration_ms(base, "dialog")
+    if duration > 0:
+        dlg.setWindowOpacity(0.0)
+
+        def _animate():
+            anim = QtCore.QVariantAnimation(dlg)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setDuration(duration)
+            anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+            start = dlg.pos() + QtCore.QPoint(0, -8)
+
+            def _tick(value):
+                t = float(value)
+                dlg.setWindowOpacity(t)
+                dlg.move(start + QtCore.QPoint(0, int(round(8 * t))))
+
+            anim.valueChanged.connect(_tick)
+            anim.finished.connect(anim.deleteLater)
+            dlg._open_animation = anim
+            anim.start()
+
+        QtCore.QTimer.singleShot(0, _animate)
+
+    dlg.exec()
+    if chosen["code"] is not None:
+        return chosen["code"]
+    # Esc or the window close button: the caller's default, else the first
+    # refusal in the row, else the first button — the native prompt's answers.
+    if default != sb.NoButton and any(getattr(sb, name) == default for name, _label in present):
+        return default
+    for name, _label in present:
+        if name in _REJECT_ROLES:
+            return getattr(sb, name)
+    return getattr(sb, present[0][0])

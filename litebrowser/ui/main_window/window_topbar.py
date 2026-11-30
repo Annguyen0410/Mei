@@ -26,7 +26,6 @@ QFrame = QtWidgets.QFrame
 QUrl = QtCore.QUrl
 QHBoxLayout = QtWidgets.QHBoxLayout
 QLabel = QtWidgets.QLabel
-QStyle = QtWidgets.QStyle
 
 # The connection pill shows one of five states. Keeping the labels in one table
 # is what lets the widget be sized once from the widest of them (see
@@ -171,14 +170,16 @@ class TopBarMixin:
         self.url_bar.setToolTip("Type a URL or search and press Enter")
         self.url_bar.setAccessibleName("Search or enter an address")
         self.url_bar.returnPressed.connect(self.navigate)
+        from litebrowser.ui.icons import close_icon
+
         self.url_clear_action = self.url_bar.addAction(
-            self.style().standardIcon(QStyle.SP_DialogCloseButton),
+            close_icon("#8a7a66"),
             QLineEdit.TrailingPosition,
         )
         self.url_clear_action.setToolTip("Clear the address")
         self.url_clear_action.triggered.connect(self.url_bar.clear)
         self.url_clear_action.setVisible(False)
-        self.url_bar.textChanged.connect(lambda text: self.url_clear_action.setVisible(bool(text)))
+        self.url_bar.textChanged.connect(lambda _text: self._sync_url_clear_visibility())
         # Chrome standard: middle-click pastes the clipboard and navigates.
         self.url_bar.installEventFilter(self)
         # Clipboard history: track the last 20 text entries (dedup, QoL).
@@ -271,7 +272,7 @@ class TopBarMixin:
         # The font lives here (not in QSS) because the width below is measured
         # from it — a stylesheet font would only land after the first polish.
         pill_font = QFont("Segoe UI", 8)
-        pill_font.setBold(True)
+        pill_font.setWeight(600)
         self.lbl_site_state.setFont(pill_font)
         metrics = self.lbl_site_state.fontMetrics()
         widest = max(metrics.horizontalAdvance(text) for text in SITE_PILL_LABELS.values())
@@ -310,6 +311,19 @@ class TopBarMixin:
         self.lbl_site_state.setToolTip(SITE_PILL_TIPS[state])
         self._sync_site_pill_visibility()
 
+    def _sync_url_clear_visibility(self, focused=None):
+        """One clear "x", shown only while the address field has focus.
+
+        The trailing control used to appear whenever the field held text, so
+        every idle window showed a permanently greyed-out "x" beside the URL.
+        """
+        action = getattr(self, "url_clear_action", None)
+        bar = getattr(self, "url_bar", None)
+        if action is None or bar is None:
+            return
+        has_focus = bar.hasFocus() if focused is None else bool(focused)
+        action.setVisible(bool(bar.text()) and has_focus)
+
     def _sync_site_pill_visibility(self):
         """Show the connection pill only where it adds something.
 
@@ -321,9 +335,11 @@ class TopBarMixin:
         if not hasattr(self, "lbl_site_state"):
             return
         informative = getattr(self, "_site_pill_state", "search") in SITE_PILL_INFORMATIVE_STATES
+        # The chip is part of the one rounded address field ("Secure" on the
+        # left, URL in the middle), so it stays at every width; only a fully
+        # collapsed toolbar hides it with the rest of the chrome.
         self.lbl_site_state.setVisible(
             informative
-            and bool(getattr(self, "_site_pill_fits", True))
             and not getattr(self, "_topbar_collapsed", False)
         )
 
@@ -461,7 +477,19 @@ class TopBarMixin:
         page gets the maximum vertical space, then restore it on re-expand."""
         collapsed = getattr(self, "_topbar_collapsed", False)
         if hasattr(self, "btn_toggle_topbar"):
-            self.btn_toggle_topbar.setText("▴" if collapsed else "▾")
+            button = self.btn_toggle_topbar
+            button.setText("▲" if collapsed else "▼")
+            # Collapsed, the bar is one glyph on a pale strip — as a bare
+            # TopIconButton the toggle read as nothing and the expand control
+            # "disappeared". While it is the only control left it wears the
+            # SidebarCollapse chip look (the same chip the tab desk uses), and
+            # the strip is sized to fit it. (No setFixedSize here: a QSS
+            # min-width/min-height overrides widget size constraints.)
+            button.setObjectName("TopbarExpand" if collapsed else "TopIconButton")
+            style = button.style()
+            if style is not None:
+                style.unpolish(button)
+                style.polish(button)
         if not hasattr(self, "topbar_layout"):
             return
         for index in range(self.topbar_layout.count()):
@@ -473,8 +501,8 @@ class TopBarMixin:
         # The connection pill owns a visibility rule of its own (see
         # _sync_site_pill_visibility) — re-run it so the two agree.
         self._sync_site_pill_visibility()
-        self.topbar.setMaximumHeight(26 if collapsed else 16777215)
-        self.topbar.setMinimumHeight(24 if collapsed else (40 if self.embedded else 44))
+        self.topbar.setMaximumHeight(38 if collapsed else 16777215)
+        self.topbar.setMinimumHeight(36 if collapsed else (40 if self.embedded else 44))
         if not collapsed:
             # Re-run the responsive pass so controls this window is simply too
             # narrow for (engine picker, connection pill, page menu) stay hidden

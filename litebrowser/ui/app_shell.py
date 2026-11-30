@@ -14,7 +14,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from PyQt5.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QEvent, QPoint, QRect, Qt, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
 from PyQt5.QtGui import QIcon, QKeySequence
 from PyQt5.QtWidgets import (
     QApplication,
@@ -110,7 +110,9 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # Brand comes from core/product.py: the taskbar used to spell out a name
         # the exe, installer and data folder did not share.
         self.setWindowTitle(f"{app_version.APP_NAME} - {title_suffix}")
-        self.setWindowIcon(QIcon(os.path.join(self.app_dir, "icon.png")))
+        from litebrowser.ui.icons import app_icon_path
+
+        self.setWindowIcon(QIcon(app_icon_path(self.app_dir)))
         self.resize(1560, 940)
         self.setMinimumSize(760, 560)
         win_titlebar.apply_dark_titlebar(self, enabled=True)
@@ -193,6 +195,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self._feature_popup.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._feature_popup.itemClicked.connect(lambda _item: self._execute_feature_from_popup())
         self._feature_popup.setFocusPolicy(Qt.NoFocus)
+        # A child widget created before the window shows becomes visible with
+        # it: without this hide the empty popup sat at (0, 0), covering the "M"
+        # brand mark, until the first outside click dismissed it.
+        self._feature_popup.hide()
         self.omnibar.installEventFilter(self)
         QApplication.instance().installEventFilter(self)
         top_layout.addWidget(self.omnibar, 1)
@@ -313,6 +319,12 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # readable line instead of a two-line box wedged under the nav.
         rail_layout.addStretch(1)
         self._rail = rail
+        # The active item's brass 2px marker lives on the rail (not on the
+        # buttons), so it can slide between rows with 160ms easing.
+        self._rail_indicator = QFrame(rail)
+        self._rail_indicator.setObjectName("RailIndicator")
+        self._rail_indicator.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._rail_indicator.hide()
         self.split.addWidget(rail)
         self.split.setHandleWidth(1)
 
@@ -513,7 +525,174 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
     def _toggle_rail(self):
         self._rail_collapsed = not getattr(self, "_rail_collapsed", False)
+        self._animate_rail_toggle()
+
+    def _rail_label_widgets(self):
+        widgets = [button for button in (getattr(self, "nav_buttons", {}) or {}).values()]
+        widgets.extend(getattr(self, "rail_section_labels", []) or [])
+        meta = getattr(self, "rail_meta", None)
+        if meta is not None:
+            widgets.append(meta)
+        return widgets
+
+    def _set_rail_labels_hidden(self, hidden: bool):
+        """Glyph-only rail: section labels and profile line go, nav text drops
+        back to the bare glyph so the width slide never shows clipped words."""
+        labels = {
+            "home": ("Home", "◧"),
+            "browser": ("Browser", "↗"),
+            "history": ("History", "◷"),
+            "ai": ("AI", "◈"),
+            "personal": ("Personal", "◍"),
+            "library": ("Library", "▤"),
+            "settings": ("Settings", "⚙"),
+        }
+        for key, button in (getattr(self, "nav_buttons", {}) or {}).items():
+            name, glyph = labels.get(key, (key, "◆"))
+            button.setText(glyph if hidden else glyph + "   " + name)
+        for label in (getattr(self, "rail_section_labels", []) or []):
+            label.setVisible(not hidden)
+        meta = getattr(self, "rail_meta", None)
+        if meta is not None:
+            meta.setVisible(not hidden)
+
+    def _fade_rail_labels_in(self):
+        """Fade the rail's text in via painted alpha (a colour ramp on the
+        widgets' own stylesheets — never a QGraphicsOpacityEffect)."""
+        widgets = self._rail_label_widgets()
+        if not widgets:
+            return
+        try:
+            if prefs.reduced_motion_enabled(self.profile_dir):
+                for widget in widgets:
+                    widget.clearStyleSheet()
+                return
+            duration = max(1, int(prefs.motion_duration_ms(self.profile_dir, "standard")))
+        except Exception:
+            duration = 160
+        try:
+            from litebrowser.core import theme_data
+
+            mode = prefs.resolved_auto_theme(self.profile_dir) if self.profile_dir else theme_data.DEFAULT_THEME
+            pal = theme_data._palette(mode, prefs.get_accent(self.profile_dir) if self.profile_dir else None)
+            text = str(pal.get("TEXT", "#2C241B"))
+        except Exception:
+            text = "#2C241B"
+        hex_text = text.lstrip("#")
+        try:
+            red, green, blue = int(hex_text[0:2], 16), int(hex_text[2:4], 16), int(hex_text[4:6], 16)
+        except Exception:
+            red, green, blue = 44, 36, 27
+        for widget in widgets:
+            widget.setStyleSheet("color: rgba(%d, %d, %d, 0);" % (red, green, blue))
+        animation = QVariantAnimation(self)
+        animation.setDuration(duration)
+        animation.setEasingCurve(QEasingCurve.Type.OutQuad)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+
+        def _on_value(alpha):
+            style = "color: rgba(%d, %d, %d, %s);" % (red, green, blue, round(float(alpha), 3))
+            for widget in widgets:
+                try:
+                    widget.setStyleSheet(style)
+                except RuntimeError:
+                    pass  # widget deleted mid-fade: never abort the app
+
+        def _on_finished():
+            for widget in widgets:
+                try:
+                    widget.clearStyleSheet()
+                except RuntimeError:
+                    pass
+
+        animation.valueChanged.connect(_on_value)
+        animation.finished.connect(_on_finished)
+        self._rail_label_animation = animation
+        animation.start()
+
+    def _animate_rail_toggle(self):
+        """Collapse/expand the rail: the width slides over 180ms (the "dialog"
+        motion token); on expansion the labels fade in at the end of the slide."""
+        split = getattr(self, "split", None)
+        expanding = not getattr(self, "_rail_collapsed", False)
+        duration = 0
+        try:
+            if not prefs.reduced_motion_enabled(self.profile_dir):
+                duration = int(prefs.motion_duration_ms(self.profile_dir, "dialog"))
+        except Exception:
+            duration = 0
+        start_sizes = list(split.sizes()) if split is not None else []
+        if expanding and duration > 0:
+            # Glyph-only during the slide; the names arrive after the width.
+            self._set_rail_labels_hidden(True)
         self._apply_compact_shell_layout()
+        end_sizes = list(split.sizes()) if split is not None else []
+        if (
+            split is None
+            or duration <= 0
+            or len(start_sizes) != len(end_sizes)
+            or start_sizes == end_sizes
+        ):
+            self._sync_rail_indicator(animate=False)
+            return
+        if expanding:
+            split.setSizes(start_sizes)
+        animation = QVariantAnimation(self)
+        animation.setDuration(duration)
+        animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+
+        def _on_value(t):
+            factor = float(t)
+            split.setSizes(
+                [int(s + (e - s) * factor) for s, e in zip(start_sizes, end_sizes)]
+            )
+
+        def _on_finished():
+            split.setSizes(end_sizes)
+            if expanding:
+                self._set_rail_labels_hidden(False)
+                self._fade_rail_labels_in()
+            self._sync_rail_indicator(animate=False)
+
+        animation.valueChanged.connect(_on_value)
+        animation.finished.connect(_on_finished)
+        self._rail_animation = animation
+        animation.start()
+
+    def _sync_rail_indicator(self, animate: bool = False):
+        """Place the brass marker on the active row, sliding when asked."""
+        indicator = getattr(self, "_rail_indicator", None)
+        rail = getattr(self, "_rail", None)
+        if indicator is None or rail is None:
+            return
+        button = (getattr(self, "nav_buttons", {}) or {}).get(getattr(self, "_active_workspace", ""))
+        if button is None or not button.isVisible():
+            indicator.hide()
+            return
+        top_left = button.mapTo(rail, QPoint(0, 0))
+        target = QRect(top_left.x(), top_left.y() + 4, 2, max(12, button.height() - 8))
+        duration = 0
+        try:
+            if not prefs.reduced_motion_enabled(self.profile_dir):
+                duration = int(prefs.motion_duration_ms(self.profile_dir, "standard"))
+        except Exception:
+            duration = 0
+        if animate and duration > 0 and indicator.isVisible():
+            animation = QVariantAnimation(self)
+            animation.setDuration(duration)
+            animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
+            animation.setStartValue(QRect(indicator.geometry()))
+            animation.setEndValue(QRect(target))
+            animation.valueChanged.connect(indicator.setGeometry)
+            self._rail_indicator_animation = animation
+            animation.start()
+        else:
+            indicator.setGeometry(target)
+        indicator.show()
+        indicator.raise_()
 
     def _toggle_topbar(self):
         self._topbar_collapsed = not getattr(self, "_topbar_collapsed", False)
@@ -694,6 +873,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         if hasattr(page, "note_editor"):
             page.note_editor.setFocus()
 
+    def show_toast(self, message: str):
+        """Small bottom-of-window confirmation (paper pill, sage dot, 3s).
+
+        The passcode flow confirms through this instead of a modal box; the
+        toast itself is shared chrome in ``litebrowser.ui.notices``.
+        """
+        from litebrowser.ui.notices import show_toast
+
+        show_toast(self, message)
+
     def system_notify(self, title: str, message: str):
         """Native toast via the tray when available; in-app toast otherwise."""
         tray = getattr(self, "tray", None)
@@ -826,8 +1015,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self.home_page.refresh()
         previous = self.stack.currentIndex()
         self.stack.setCurrentIndex(self.workspace_index[name])
+        self._active_workspace = name
         for key, button in self.nav_buttons.items():
             button.setChecked(key == name)
+        self._sync_rail_indicator(animate=True)
         self.lbl_status.setText(f"Workspace: {name}")
         if name == "library":
             self.library_page.refresh(self.library_page.ed_search.text().strip())

@@ -22,6 +22,7 @@ QMessageBox = QtWidgets.QMessageBox
 
 from litebrowser.services import (google_auth)
 from litebrowser.core import app_paths, prefs
+from litebrowser.ui.notices import InlineNotice
 from litebrowser.ui.personal_support import (_log)
 QWebEngineProfile = getattr(QtWebEngineWidgets, "QWebEngineProfile", None) or QtWebEngineCore.QWebEngineProfile
 QWebEngineSettings = getattr(QtWebEngineWidgets, "QWebEngineSettings", None) or QtWebEngineCore.QWebEngineSettings
@@ -179,31 +180,71 @@ class ProfileMixin:
 
         The browsing profile leaves network access on for local content because
         the bundled chain apps need it, so an arbitrary downloaded page must not
-        load by default. The user can still open it, explicitly and once.
+        load by default. The refusal is explained by a non-modal inline notice
+        at the top of the page content — never a modal box over the whole
+        window — and either verb is remembered for this session. Esc just
+        dismisses the notice and keeps the file closed.
         """
-        msg = QMessageBox(self)
-        msg.setWindowTitle("Local file blocked")
-        msg.setText(
-            "%s\n\nThis local file is outside Mei's own web_support folder. Local "
-            "pages can reach the network, so Mei does not open untrusted ones "
-            "by default." % url
+        choice = getattr(self, "_local_file_choice", "")
+        if choice == "allow":
+            self._open_local_file(url)
+            return
+        if choice == "keep-closed":
+            return
+
+        local_path = url
+        name = url
+        try:
+            local_path = QUrl(url).toLocalFile() or url
+            name = os.path.basename(local_path.replace("\\", "/")) or url
+        except Exception:  # noqa: BLE001 - display only: keep the raw string
+            pass
+
+        previous = getattr(self, "_local_file_notice", None)
+        if previous is not None:
+            previous.dismiss()
+        notice = InlineNotice(
+            "Mei kept this local file closed. Files outside your Mei folder can reach the network.",
+            name,
+            local_path,
+            "Keep closed",
+            "Allow files like this",
+            on_primary=self._keep_local_files_closed,
+            on_secondary=lambda: self._allow_local_files(url),
+            base_dir=self.base_dir,
+            parent=self.content_widget,
         )
-        msg.setInformativeText("Allow untrusted local files from now on?")
-        msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-        msg.setDefaultButton(QMessageBox.No)
+        self._local_file_notice = notice
+        # Anchored to the top of the page content: laid out, never overlapping.
+        self.content_layout.insertWidget(0, notice)
+        notice.show()
 
-        def _open(_checked=False):
-            prefs.set_allow_untrusted_local_files(self.base_dir, True)
-            try:
-                self.tab_manager.add_tab(QUrl(url), "Local file", is_active=True)
-            except Exception as exc:
-                _log.warning("could not open the local file in a new tab: %s", exc)
+    def _keep_local_files_closed(self):
+        """The safe verb: files stay closed — and stop asking this session."""
+        self._local_file_notice = None
+        self._local_file_choice = "keep-closed"
 
-        msg.button(QMessageBox.Yes).clicked.connect(_open)
-        # Non-modal: an exec_() here would block the renderer IPC same as the
-        # permission prompt did in v6.4.
-        msg.setModal(False)
-        msg.show()
+    def _allow_local_files(self, url):
+        """Opt in to untrusted local files for this session only, then open."""
+        self._local_file_notice = None
+        self._local_file_choice = "allow"
+        self._session_allow_untrusted_local = True
+        self._open_local_file(url)
+
+    def _open_local_file(self, url):
+        try:
+            self.tab_manager.add_tab(QUrl(url), "Local file", is_active=True)
+        except Exception as exc:
+            _log.warning("could not open the local file in a new tab: %s", exc)
+
+    @property
+    def session_allows_untrusted_local(self):
+        """Session-scoped opt-in the navigation gate reads (``browser_page``).
+
+        The old prompt persisted the allow answer forever via prefs; the
+        notice answers only until Mei closes.
+        """
+        return bool(getattr(self, "_session_allow_untrusted_local", False))
 
     def _configure_web_profile(self, profile, off_the_record=False):
         data_path = app_paths.browser_data_path(self.base_dir)

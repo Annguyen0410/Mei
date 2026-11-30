@@ -194,9 +194,41 @@ def _register_bundled_personal_sites(profile_dir, app_dir):
         prefs.add_personal_site(profile_dir, site["url"], site["display"])
 
 
+def _sanitize_std_streams() -> None:
+    """Swap a broken stdout/stderr for devnull before anything can print.
+
+    A windowed exe double-clicked from Explorer can carry an INVALID std
+    handle: the "ready" print then raised ``OSError: [Errno 22] Invalid
+    argument`` and took the whole app down at startup. Telemetry must never
+    be able to do that.
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is None:
+            continue
+        try:
+            stream.write("")
+            stream.flush()
+            os.fstat(stream.fileno())
+        except Exception:
+            try:
+                setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+            except Exception:
+                setattr(sys, name, None)
+
+
+def _console_note(message: str) -> None:
+    """Best-effort console telemetry — a note must never crash the app."""
+    try:
+        print(message, flush=True)
+    except OSError:
+        pass
+
+
 def main(app_dir=None):
     """Run the app. Pass ``app_dir`` when started from repo-root ``browser.py`` shim; else repo root is inferred."""
     _t0 = time.time()
+    _sanitize_std_streams()
     if app_dir is None:
         app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     smoke_test = "--smoke-test" in sys.argv
@@ -244,7 +276,18 @@ def main(app_dir=None):
     log.configure(app_dir)
     app_paths.ensure_frozen_web_support_mirrored(app_dir)
     app_paths.ensure_linklumina_user_layout(app_dir)
-    app.setWindowIcon(QIcon(os.path.join(app_dir, "icon.png")))
+    # Taskbar identity first: without an explicit AppUserModelID the taskbar
+    # entry is anonymous and its icon can go missing on Windows.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Mei.QuietTable")
+        except Exception:
+            pass
+    from litebrowser.ui.icons import app_icon_path
+
+    app.setWindowIcon(QIcon(app_icon_path(app_dir)))
     profile_dir = _get_profile_dir(app_dir)
     prefs.set_default_base_dir(profile_dir)
     # Cross-process profile claim: a second Mei on the SAME profile would
@@ -323,7 +366,7 @@ def main(app_dir=None):
         QTimer.singleShot(400, app.quit)
     # Cold-start metric (pre-1.0 quality tracking): startup duration to the
     # console so regressions surface immediately during development.
-    print(f"Mei {app_version.APP_VERSION} ready in {time.time() - _t0:.2f}s", flush=True)
+    _console_note(f"Mei {app_version.APP_VERSION} ready in {time.time() - _t0:.2f}s")
     if smart_restart:
         # Session restored from the previous instance; surface why we bounced.
         note = restart_reason or "Mei restarted to apply new settings"

@@ -42,6 +42,9 @@ BRIEF_CATEGORY = "Brief"
 # The reflect step keeps a week of evidence; the proactive nudge stays quiet at
 # night and never repeats inside its own gap.
 WEEK_REVIEW_DAYS = 7
+# A quiet week's shape: six 25-minute pours. The Home reflection bar fills
+# toward this mark and its caption reads "42 of 150 min poured".
+WEEK_MINUTES_TARGET = 150
 REMINDER_QUIET_HOURS = (22, 8)
 REMINDER_MIN_GAP_MINUTES = 90
 REMINDER_STALE_MINUTES = 25
@@ -544,10 +547,11 @@ def review_line(review: dict) -> str:
     minutes = int(review.get("minutes_total", 0) or 0)
     poured = int(review.get("days_poured", 0) or 0)
     streak = int(review.get("streak", 0) or 0)
-    spark = review.get("spark", "")
-    head = f"{spark}  {minutes} min in {days} days · {poured}/{days} days poured"
+    # The label doubles as the caption of the Home reflection bar. The bar is
+    # painted; the old text sparkline only ever read as an empty underline.
+    head = f"{minutes} of {WEEK_MINUTES_TARGET} min poured · {poured}/{days} days poured"
     if streak:
-        head += f" · 🔥 {streak}-day streak"
+        head += f" · {streak}-day streak"
     neglected = review.get("neglected") or []
     if neglected:
         head += f"\nWaiting on you: {neglected[0].get('title', '')} ({neglected[0].get('detail', '')})"

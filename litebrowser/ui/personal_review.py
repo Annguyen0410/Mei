@@ -74,16 +74,17 @@ class ReviewPageMixin:
         self.btn_review_next = QPushButton("›")
         self.btn_review_next.setObjectName("NavToggle")
         self.btn_review_next.setToolTip("Next card (→)")
-        self.btn_card_delete = QPushButton("🗑")
+        self.btn_card_delete = QPushButton("×")
         self.btn_card_delete.setObjectName("NavToggle")
         self.btn_card_delete.setToolTip("Delete the current card")
+        self.btn_card_delete.setAccessibleName("Delete the current card")
         # Importing a deck from Anki (and exporting this one back) is what the
         # deck does occasionally, not what this page is for, so the two verbs
         # sit in an overflow menu instead of adding two more look-alike buttons.
         self.btn_deck_file = more_menu(
             [
-                ("📥  Import an Anki deck (.apkg)…", self._import_deck),
-                ("📤  Export as an Anki deck…", self._export_deck),
+                ("Import an Anki deck (.apkg)…", self._import_deck),
+                ("Export as an Anki deck…", self._export_deck),
             ],
             label="⋯",
             tooltip="Import a deck from Anki, or export this one for Anki",
@@ -158,6 +159,9 @@ class ReviewPageMixin:
         self.btn_card_hard = QPushButton("Hard")
         self.btn_card_good = QPushButton("Good")
         self.btn_card_easy = QPushButton("Easy")
+        for _b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
+            # Grading belongs to a review; the row appears with the card.
+            _b.setVisible(False)
         for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
             b.setEnabled(False)
             grades_row.addWidget(b)
@@ -255,6 +259,7 @@ class ReviewPageMixin:
         self.lbl_card_back.hide()
         self.lbl_card_hint.setText("Click to reveal")
         for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
+            b.setVisible(True)
             b.setEnabled(False)
         self.lbl_review_counter.setText(f"{pos + 1} / {len(deck)}")
         self.btn_review_prev.setEnabled(pos > 0)
@@ -278,6 +283,7 @@ class ReviewPageMixin:
         if getattr(self.review_empty, "_empty_hint", None) is not None:
             self.review_empty._empty_hint.setText(hint)
         for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
+            b.setVisible(False)
             b.setEnabled(False)
         self.btn_review_prev.setEnabled(False)
         self.btn_review_next.setEnabled(False)

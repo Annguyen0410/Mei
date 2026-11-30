@@ -13,7 +13,7 @@ Two generations of helpers live here on purpose:
   older helpers, re-skinned in place because dozens of pages and tests call
   them with these exact signatures.
 """
-from PyQt5.QtCore import QPointF, QRectF, Qt, QSize
+from PyQt5.QtCore import QPointF, QRect, QRectF, Qt, QSize, QVariantAnimation, QEasingCurve
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from litebrowser.core.log import get_logger
 
@@ -34,7 +34,9 @@ from PyQt5.QtWidgets import (
 def _font(size: int, weight: int, family: str | None = None, tracking: float | None = None) -> QFont:
     font = QFont()
     font.setPixelSize(size)
-    font.setWeight(min(max(int(weight), 0), 99))
+    font.setWeight(
+        QFont.Weight.DemiBold if int(weight) >= 60 else QFont.Weight.Normal
+    )
     if family:
         font.setFamily(family)
     if tracking is not None:
@@ -59,30 +61,63 @@ WEIGHT_BOLD = 75
 
 # Locally installed families only.  Kept next to the helpers that use them so a
 # display label does not have to reach into theme.DEFAULTS at call sites.
-DISPLAY_FAMILY = "Georgia"
+DISPLAY_FAMILY = "Segoe UI"
 UI_FAMILY = "Segoe UI"
 
 
 class ResponsiveGrid(QWidget):
-    """Reflow existing widgets without recreating their state or connections."""
+    """Reflow existing widgets without recreating their state or connections.
 
-    def __init__(self, widgets, *, minimum_width=240, maximum_columns=4, parent=None):
+    ``single_column_below`` forces one column while the host window is narrower
+    than that many pixels — the desktop cards read as a column of full-width
+    cards there instead of squeezed half-width boxes.  Crossing a column
+    boundary animates the cards to their new positions over 160ms (the
+    "standard" motion token), so a resize feels like a reflow rather than a
+    snap; reduced motion goes straight to the end state.
+    """
+
+    def __init__(
+        self,
+        widgets,
+        *,
+        minimum_width=240,
+        maximum_columns=4,
+        single_column_below=0,
+        base_dir=None,
+        parent=None,
+    ):
         super().__init__(parent)
         self._widgets = list(widgets)
         self._minimum_width = minimum_width
         self._maximum_columns = maximum_columns
+        self._single_column_below = int(single_column_below or 0)
+        self._base_dir = base_dir
         self._columns = 0
+        self._reflow_animations = []
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setSpacing(12)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self._reflow()
 
-    def _reflow(self):
+    def _column_count(self, width=None):
+        width = self.width() if width is None else max(0, int(width))
         columns = max(1, min(self._maximum_columns, len(self._widgets) or 1,
-                            (max(0, self.width()) + 12) // (self._minimum_width + 12)))
+                            (width + 12) // (self._minimum_width + 12)))
+        below = self._single_column_below
+        if below:
+            window = self.window()
+            window_width = window.width() if window is not None else 0
+            if 0 < window_width < below:
+                columns = 1
+        return columns
+
+    def _reflow(self):
+        columns = self._column_count()
         if columns == self._columns:
             return
+        had_columns = self._columns > 0
+        old_geometries = {widget: widget.geometry() for widget in self._widgets}
         while self._grid.count():
             self._grid.takeAt(0)
         for col in range(self._maximum_columns):
@@ -91,6 +126,56 @@ class ResponsiveGrid(QWidget):
             self._grid.addWidget(widget, index // columns, index % columns)
         self._columns = columns
         self.updateGeometry()
+        # The grid lays out on the next event-loop pass; settle it now so the
+        # animation can run from the old geometry to the real new one.
+        self._grid.activate()
+        # The first layout is not a reflow: nothing slid to get here.
+        if had_columns:
+            self._animate_reflow(old_geometries)
+
+    def _reflow_duration(self):
+        try:
+            from litebrowser.core import prefs
+
+            if prefs.reduced_motion_enabled(self._base_dir):
+                return 0
+            return int(prefs.motion_duration_ms(self._base_dir, "standard"))
+        except Exception:
+            return 0
+
+    def _stop_reflow_animations(self):
+        for animation in self._reflow_animations:
+            animation.stop()
+        self._reflow_animations = []
+
+    def _animate_reflow(self, old_geometries):
+        self._stop_reflow_animations()
+        duration = self._reflow_duration()
+        if duration <= 0:
+            return
+        for widget in self._widgets:
+            start = old_geometries.get(widget)
+            end = widget.geometry()
+            if start is None or start == end or not widget.isVisible():
+                continue
+            animation = QVariantAnimation(widget)
+            animation.setDuration(duration)
+            animation.setEasingCurve(QEasingCurve.InOutQuad)
+            animation.setStartValue(QRect(start))
+            animation.setEndValue(QRect(end))
+
+            def _tick(value, target=widget):
+                try:
+                    target.setGeometry(value)
+                except RuntimeError:
+                    # The card was deleted mid-flight (page swap): a dead
+                    # widget in a slot must never abort the whole app.
+                    pass
+
+            animation.valueChanged.connect(_tick)
+            animation.finished.connect(animation.deleteLater)
+            animation.start()
+            self._reflow_animations.append(animation)
 
     def minimumSizeHint(self):
         # Multi-column minimum hints must not prevent the resize that would
@@ -107,20 +192,17 @@ class ResponsiveGrid(QWidget):
         """
         if not self._widgets:
             return 0
-        columns = max(
-            1,
-            min(
-                self._maximum_columns,
-                len(self._widgets),
-                (max(0, int(width)) + 12) // (self._minimum_width + 12),
-            ),
-        )
+        columns = self._column_count(width)
         rows = (len(self._widgets) + columns - 1) // columns
         row_height = max(widget.sizeHint().height() for widget in self._widgets)
         spacing = self._grid.spacing()
         return rows * row_height + (rows - 1) * spacing
 
     def resizeEvent(self, event):
+        # A resize re-owns every card's geometry: stop any reflow flight first,
+        # or the animation keeps writing the pre-resize positions over the
+        # fresh layout and the grid settles with crushed columns.
+        self._stop_reflow_animations()
         super().resizeEvent(event)
         self._reflow()
 
@@ -488,7 +570,9 @@ def empty_state(
         layout = QVBoxLayout(card)
         layout.setContentsMargins(20, 20, 20, 18)
         layout.setSpacing(7)
-        layout.setAlignment(Qt.AlignCenter)
+        # No AlignCenter on the layout itself: it pins the labels to their
+        # one-line sizeHint width, where wrapped titles clip inside the card.
+        # The labels expand to the card and centre their own text instead.
         layout.addWidget(art, 0, Qt.AlignHCenter)
         layout.addWidget(title)
         if sub is not None:

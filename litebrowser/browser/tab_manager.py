@@ -113,7 +113,7 @@ class DormantTabView(QWidget):
             lay.addWidget(glyph)
             t = QLabel(title or "Suspended tab")
             t.setAlignment(Qt.AlignCenter)
-            t.setStyleSheet("font-size: 15px; font-weight: 700; background: transparent;")
+            t.setStyleSheet("font-size: 15px; font-weight: 600; background: transparent;")
             lay.addWidget(t)
             u = QLabel((url or "")[:70])
             u.setAlignment(Qt.AlignCenter)
@@ -224,24 +224,25 @@ class TabListItemWidget(QWidget):
         """
         pal = self._palette()
         self.lbl_icon.setStyleSheet(
-            f"color: {pal['ACCENT']}; font-size: 12px; font-weight: 700; background: transparent;"
+            f"color: {pal['ACCENT']}; font-size: 12px; font-weight: 400; background: transparent;"
         )
         self.lbl_state.setStyleSheet(
-            f"color: {pal['TEXT_MUTED']}; font-size: 10px; font-weight: 700; background: transparent;"
+            f"color: {pal['TEXT_MUTED']}; font-size: 10px; font-weight: 400; background: transparent;"
         )
         self.btn_close.setStyleSheet(
             "QToolButton { background: transparent; border: none; color: %(MUTED)s; font-size: 12px;}"
             " QToolButton:hover { color: #d06a5a; background: %(HOVER)s; border-radius: 4px; }"
             % {"MUTED": pal["TEXT_MUTED"], "HOVER": pal["ITEM_HOVER"]}
         )
-        self._base_title_style = f"color: {pal['TEXT']}; font-size: 11px; font-weight: 600; background: transparent;"
+        self._base_title_style = f"color: {pal['TEXT']}; font-size: 11px; font-weight: 400; background: transparent;"
         self._apply_title_style()
 
     def _apply_title_style(self):
         """Compose the theme base, row state, and active emphasis in one place."""
         style = self._state_style or self._base_title_style
         if self._active:
-            style = style.rstrip(";") + "; font-weight: 700;"
+            # The one emphasis weight of the app (600) marks the live tab.
+            style = style.rstrip(";") + "; font-weight: 600;"
         self.lbl_title.setStyleSheet(style)
 
     def set_active(self, active):
@@ -778,7 +779,7 @@ class TabManager:
         if is_pinned:
             widget.lbl_state.setText("Pin")
             widget.set_title_style(
-                f"color: {self._pal['ACCENT_HOVER']}; font-size: 11px; font-weight: 700; background: transparent;"
+                f"color: {self._pal['ACCENT_HOVER']}; font-size: 11px; font-weight: 600; background: transparent;"
             )
         if session_data.get("icon"):
             widget.set_icon(session_data.get("icon"))
@@ -912,20 +913,12 @@ class TabManager:
             return
         active = 0
         sleeping = 0
-        ws_role = Qt.UserRole + workspace_manager.WORKSPACE_ROLE
-        current_ws = getattr(self.window, "current_workspace_id", workspace_manager.PRIMARY_WORKSPACE_ID)
-        for i, browser in enumerate(self.browsers):
-            item = self.tab_list.item(i) if i < self.tab_list.count() else None
-            if item and item.data(ws_role) != current_ws:
-                continue
-            metadata = self._metadata_for_item(item)
-            hibernated = bool(metadata.get("hibernated"))
-            if browser is not None:
-                try:
-                    hibernated = bool(browser.property("hibernated"))
-                except Exception as exc:
-                    _log.debug("tab hibernation state unreadable for the counter: %s", exc)
-            if hibernated:
+        # Count the rows the Tabs panel shows, classified by the same state
+        # chips the rows display. The old loop walked self.browsers by index and
+        # skipped rows whose workspace tag did not match, so the counter could
+        # read "0 live · 0 sleeping" while the panel listed open tabs.
+        for i in range(self.tab_list.count()):
+            if self.row_state_text(i) == "Zz":
                 sleeping += 1
             else:
                 active += 1
@@ -998,7 +991,7 @@ class TabManager:
         widget.lbl_state.setText(self.row_state_text(row) if row >= 0 else "")
         widget.set_title_style(
             (
-                f"color: {self._pal['ACCENT_HOVER']}; font-size: 11px; font-weight: 700; background: transparent;"
+                f"color: {self._pal['ACCENT_HOVER']}; font-size: 11px; font-weight: 600; background: transparent;"
             )
             if item.data(TAB_PINNED_ROLE)
             else (f"color: {self._pal['TEXT']}; font-size: 11px; font-weight: 600; background: transparent;")
@@ -1191,7 +1184,7 @@ class TabManager:
             lbl.setText(title)
         if pinned:
             widget.set_title_style(
-                f"color: {accent}; font-size: 11px; font-weight: 700; background: transparent;"
+                f"color: {accent}; font-size: 11px; font-weight: 600; background: transparent;"
             )
         else:
             widget.set_title_style(

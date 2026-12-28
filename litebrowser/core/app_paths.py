@@ -174,11 +174,10 @@ def web_support_root(app_dir: str | None = None) -> str:
     if env and os.path.isdir(env):
         return env
     if getattr(sys, "frozen", False):
-        meipass = getattr(sys, "_MEIPASS", None)
-        if meipass:
-            bundled = os.path.join(meipass, "web_support")
-            if os.path.isdir(bundled):
-                return bundled
+        # The persistent folder shipped beside Mei.exe wins over the PyInstaller
+        # onefile extraction (_MEIPASS), which is recreated on every launch.
+        # Returning _MEIPASS here made web_support updates swap into throwaway
+        # temp storage, so the next launch re-downloaded the same bundle.
         return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "web_support")
     return os.path.join(project_root(), "web_support")
 

@@ -103,7 +103,20 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.0.5.0
+### What is new in 1.0.5.1
+
+- **Automatic, loop-free updates:** startup checks download, verify and install
+  new builds automatically instead of prompting every launch. The swap script
+  waits for PyInstaller's onefile parent process and executable lock before
+  replacing `Mei.exe`, so updates no longer roll back forever.
+- **Persistent `web_support` updates and cleanup:** site bundles update beside
+  the executable (never inside throwaway `_MEIPASS`), backups are restored on a
+  failed swap and removed after a healthy start, and cached verified packages
+  are reused on retries. Stale updater temp folders are cleaned automatically.
+- See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for the full 1.0.5.1 notes and the
+  1.0.5.0 release below.
+
+### What was new in 1.0.5.0
 
 - **Faster startup:** cached palettes/QSS, one-read theme preferences and
   stylesheet deduplication cut fresh-profile startup to about 1.9 s in offscreen

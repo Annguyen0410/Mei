@@ -55,14 +55,35 @@ class UpdateHandlingMixin:
         future.add_done_callback(lambda done: self.update_checked.emit(done, manual))
 
     def install_available_update(self):
+        # Public signature is part of AppShell's characterized API; the
+        # automatic startup path uses the private keyword helper below.
+        self._install_available_update(automatic=False)
+
+    def _install_available_update(self, *, automatic: bool = False):
+        self._update_install_automatic = bool(automatic)
         info = self._pending_update_info
         if not info or not info.has_update:
+            if automatic:
+                _log.info("automatic update skipped: no ready update package")
+                return
             QMessageBox.information(self, "Update", "There is no update package ready to install yet.")
             return
         if self._update_install_running:
+            if automatic:
+                _log.info("automatic update skipped: an install is already running")
+                return
             QMessageBox.information(self, "Update", "Mei is already downloading the update.")
             return
         if not getattr(sys, "frozen", False):
+            if automatic:
+                # Development runs cannot replace python.exe; never show a modal
+                # prompt on every startup, only record the available update.
+                self.update_status_text = (
+                    f"Mei {info.latest_version} is available. "
+                    "Auto-install runs in the built .exe."
+                )
+                self.refresh_shell()
+                return
             QMessageBox.information(
                 self,
                 "Update",
@@ -120,21 +141,27 @@ class UpdateHandlingMixin:
 
         if info.has_update:
             self._pending_update_info = info
+            if not manual:
+                # Startup checks install verified updates automatically: no
+                # repeating Yes/No prompt, no manual cleanup steps. Manual
+                # checks still ask first because the user is actively working.
+                self.update_status_text = (
+                    f"Update {info.latest_version} found — downloading and installing automatically..."
+                )
+                self.refresh_shell()
+                self._install_available_update(automatic=True)
+                return
             published = f"\nPublished: {info.published_at}" if info.published_at else ""
             notes = f"\n\nNotes:\n{info.notes}" if info.notes else ""
             safe_url = update_service.redact_url(info.download_url)
             self.update_status_text = f"A new version {info.latest_version} is available. You are on {info.current_version}."
             self.refresh_shell()
-            # Startup checks are automatic: default to "No" so a stray Enter can
-            # never start replacing the executable. Only an explicit
-            # "Check for updates" pre-selects Yes.
-            default_button = QMessageBox.Yes if manual else QMessageBox.No
             result = QMessageBox.question(
                 self,
                 "Update available",
                 f"Mei {info.latest_version} is available.{published}\nDownload: {safe_url}{notes}\n\nDownload and install now?",
                 QMessageBox.Yes | QMessageBox.No,
-                default_button,
+                QMessageBox.Yes,
             )
             if result == QMessageBox.Yes:
                 self.install_available_update()
@@ -150,12 +177,16 @@ class UpdateHandlingMixin:
         if self._closing:
             return
         self._update_install_running = False
+        automatic = bool(getattr(self, "_update_install_automatic", False))
         try:
             package_path = future.result() if future is not None else None
         except Exception as exc:
             self.update_status_text = update_service.format_error(exc)
             self.refresh_shell()
-            QMessageBox.warning(self, "Update", self.update_status_text)
+            if automatic:
+                _log.warning("automatic update download failed: %s", self.update_status_text)
+            else:
+                QMessageBox.warning(self, "Update", self.update_status_text)
             return
         if package_path is None:
             return
@@ -163,6 +194,8 @@ class UpdateHandlingMixin:
         windows = [window for window in QApplication.topLevelWidgets() if isinstance(window, type(self)) and not window._closing]
         if not all(window.persist_state() for window in windows):
             self.update_status_text = "Update downloaded. Save your pending edits before installing."
+            self.refresh_shell()
+            _log.warning("update install postponed: pending state could not be saved")
             return
         self.update_status_text = f"Update {info.latest_version} verified. Applying update..."
         self.refresh_shell()
@@ -176,12 +209,23 @@ class UpdateHandlingMixin:
             update_service.rollback_web_support()
             self.update_status_text = update_service.format_error(exc)
             self.refresh_shell()
-            QMessageBox.warning(self, "Update", self.update_status_text)
+            if automatic:
+                _log.warning("automatic update install failed: %s", self.update_status_text)
+            else:
+                QMessageBox.warning(self, "Update", self.update_status_text)
             return
 
-        QMessageBox.information(
-            self,
-            "Update",
-            "Mei will close to replace the new .exe, then reopen automatically. Your current session will be saved before quitting.",
-        )
+        self.update_status_text = f"Update {info.latest_version} installed. Mei is restarting..."
+        self.refresh_shell()
+        if not automatic:
+            QMessageBox.information(
+                self,
+                "Update",
+                "Mei will close to replace the new .exe, then reopen automatically. Your current session will be saved before quitting.",
+            )
+        # Persist already succeeded above. Calling shutdown sets ``_closing``
+        # and removes the application Quit filter, so the swap script never
+        # waits forever for a quit event that the filter swallowed.
+        for window in windows:
+            window.shutdown()
         QApplication.instance().quit()

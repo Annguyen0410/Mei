@@ -4,6 +4,41 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.0.5.1 — Automatic, loop-free updates
+>
+> This patch fixes the update loop where Mei offered the same version on every
+> launch after the user clicked Yes, and makes startup updates fully automatic.
+>
+> - **Updates actually replace the running build.** A PyInstaller onefile build
+>   keeps a bootloader parent process holding `Mei.exe` for a moment after the
+>   Python child exits. The swap script waited only for the child pid, copied too
+>   early, hit a sharing violation and rolled back forever. The script now waits
+>   until no process runs from the target path and the executable can be opened
+>   for writing before copying, verifies the copied size, and records a swap log
+>   if anything fails.
+> - **No repeated prompts or manual steps.** Startup checks now download, verify
+>   and install a newer build automatically (manual “Check for updates” still asks
+>   first). After the swap script is spawned, Mei persists state, shuts its
+>   shells down cleanly so the quit event cannot be swallowed, and exits for the
+>   automatic restart. Already verified cached packages are reused instead of
+>   downloading ~200 MB again on a retry. Update errors during automatic checks
+>   are logged and shown in status instead of blocking with repeated dialogs.
+> - **`web_support` updates persist beside `Mei.exe`.** The frozen web_support
+>   root previously preferred the throwaway `_MEIPASS` extraction directory, so
+>   each update swapped sites into temp storage that disappeared on the next
+>   launch. It now always targets the persistent folder beside the executable;
+>   the swap script restores the previous bundle with the exe on failure and
+>   deletes the backup after a healthy start.
+> - **Automatic cleanup.** `.bak` copies get a current timestamp so cleanup never
+>   mistakes the active rollback copy for an old file, success removes the exe
+>   backup/source/web_support backup/health folder, and stale `mei-updater-*`
+>   temporary folders are swept on later launches alongside old packages.
+> - **Regression tests:** `tests/test_update_automation.py` covers persistent
+>   frozen web_support paths, the lock-aware swap script, web_support
+>   restoration/cleanup, verified download cache reuse, updater temp cleanup and
+>   automatic vs manual UI flow. Full suite: 3,681 passed, 54 skipped, 1,665
+>   subtests passed.
+
 > ## 1.0.5.0 — Faster startup and a clean install for every user
 >
 > This release delivers the full stability and security repair pass, makes fresh

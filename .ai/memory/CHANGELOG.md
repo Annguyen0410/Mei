@@ -1,5 +1,30 @@
 # Knowledge-base and code changelog
 
+## 2026-12-29 — 1.0.5.1 automatic, loop-free updates
+
+- **Update loop fixed:** the PyInstaller onefile parent process keeps `Mei.exe`
+  locked after the Python child exits. `_update_script_text` now waits for all
+  processes mapped from the target path and for the executable file to be
+  writable before copying, verifies the copied size, records `swap.log` in the
+  health folder, and sets a fresh timestamp on the `.bak` copy so cleanup never
+  deletes the active rollback window.
+- **Persistent `web_support` target:** `app_paths.web_support_root()` now always
+  returns the folder beside `Mei.exe` in frozen builds instead of preferring the
+  throwaway `_MEIPASS` extraction. The swap script restores the previous
+  web_support bundle with the exe on failure and removes it after a healthy
+  start; stale `mei-updater-*` temp folders are swept by
+  `cleanup_old_artifacts`.
+- **Automatic startup updates:** startup checks call
+  `install_available_update(automatic=True)` without a Yes/No prompt; manual
+  checks still confirm. On success the shell persists, calls `shutdown()` so
+  the Quit event filter cannot swallow the event, and quits for the script to
+  restart the new build. Automatic errors go to log/status instead of repeated
+  modal dialogs. Verified cached exe/web_support packages are reused when their
+  hash/size still match.
+- **Version and docs:** 1.0.5.1 across `core/product.py`, `pyproject.toml`,
+  `installer.iss`, README, `docs/CHANGELOG.md`, website metadata and memory;
+  `tests/test_update_automation.py` adds 13 regression tests.
+
 ## 2026-12-29 — 1.0.5.0 lighter startup and clean commercial release
 
 - **Startup/theme optimization:** `core/theme_data.py` caches luminance, contrast

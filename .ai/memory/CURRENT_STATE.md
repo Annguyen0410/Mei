@@ -38,6 +38,18 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
 - Release 1.0.5.0 published from tag `v1.0.5.0` (clean `Mei.exe`, `MeiSetup.exe`,
   public `web_support` ZIP and signed `update.json`, key `mei-release-2026b`);
   README, `docs/CHANGELOG.md` and the `gh-pages` product site were updated to 1.0.5.0.
+- Update automation fix 1.0.5.1 on 2026-12-29: **3681 passed, 54 skipped, 1665
+  subtests passed**; Ruff F rules passed; focused update/characterization/version/
+  release suite 118 passed + 40 subtests. Verified the PyInstaller onefile lock
+  race end-to-end with a minimal frozen probe (old script hit a sharing
+  violation; new script waited for the bootloader parent, swapped, passed
+  health and cleaned backup/source/health). `tools/build_release.py` built
+  `dist/Mei.exe` 1.0.5.1 (198.6 MB, sha256
+  `60d18665abc1d3285e28fc1647fc93a0a88b71fc85cea1f96bc686b290688888`, smoke
+  `ok 1.0.5.1`) and staged 87 public `web_support` files (4.10 MB). Desktop
+  `Mei.exe` + `web_support` were updated to 1.0.5.1 and smoke-tested; the old
+  temporary update packages/updater folders were swept by
+  `cleanup_old_artifacts()` (11 items, 200.8 MB freed).
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

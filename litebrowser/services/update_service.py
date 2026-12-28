@@ -472,6 +472,22 @@ def download_update_package(
     os.makedirs(target_dir, exist_ok=True)
     file_name = f"{app_version.APP_NAME}-{version}.exe"
     target_path = os.path.join(target_dir, file_name)
+    # A verified package from an earlier attempt is still valid only while the
+    # manifest's hash and size match it. Reusing it avoids re-downloading the
+    # whole ~200 MB build when an install was interrupted or rolled back.
+    if expected_sha256 and os.path.isfile(target_path):
+        try:
+            verify_package(target_path, expected_sha256, expected_size)
+        except Exception:
+            try:
+                os.remove(target_path)
+            except OSError as cleanup_exc:
+                _log.warning("could not remove stale update %s: %s", target_path, cleanup_exc)
+        else:
+            total = os.path.getsize(target_path)
+            report(0, total)
+            report(total, total)
+            return target_path
     local = local_source(download_url)
     try:
         if local:
@@ -620,6 +636,20 @@ def _downloaded_packages() -> list[str]:
     ]
 
 
+def _updater_support_dirs() -> list[str]:
+    """Health-marker folders left by ``install_downloaded_update`` attempts."""
+    root = tempfile.gettempdir()
+    if not os.path.isdir(root):
+        return []
+    return [
+        os.path.join(root, name)
+        for name in sorted(os.listdir(root))
+        if name.startswith("mei-updater-")
+        and os.path.isdir(os.path.join(root, name))
+        and not os.path.islink(os.path.join(root, name))
+    ]
+
+
 # --------------------------------------------------------------------------- #
 # Bundled sites (web_support) updates — R2
 # --------------------------------------------------------------------------- #
@@ -737,6 +767,26 @@ def download_web_support_package(
     target_dir = os.path.join(tempfile.gettempdir(), app_version.APP_NAME, "updates")
     os.makedirs(target_dir, exist_ok=True)
     target_path = os.path.join(target_dir, f"{app_version.APP_NAME}-{update.latest_version}-web_support.zip")
+    if update.web_support_sha256 and os.path.isfile(target_path):
+        try:
+            _verify_web_support_package(
+                target_path, update.web_support_sha256, update.web_support_size
+            )
+        except Exception:
+            try:
+                os.remove(target_path)
+            except OSError as cleanup_exc:
+                _log.warning(
+                    "could not remove stale web_support download %s: %s",
+                    target_path,
+                    cleanup_exc,
+                )
+        else:
+            total = os.path.getsize(target_path)
+            if progress_callback:
+                progress_callback(0, total)
+                progress_callback(total, total)
+            return target_path
     local = local_source(update.web_support_url)
     try:
         if local:
@@ -907,6 +957,25 @@ def cleanup_old_artifacts(
         removed.append(path)
         freed += size
 
+    if downloaded:
+        for stale_dir in _updater_support_dirs():
+            try:
+                if min_age_seconds and now - os.path.getmtime(stale_dir) < min_age_seconds:
+                    continue
+                dir_size = 0
+                for root, _dirs, files in os.walk(stale_dir):
+                    for name in files:
+                        try:
+                            dir_size += os.path.getsize(os.path.join(root, name))
+                        except OSError:
+                            pass
+                shutil.rmtree(stale_dir)
+            except OSError as exc:
+                errors.append(f"{stale_dir}: {exc}")
+                continue
+            removed.append(stale_dir)
+            freed += dir_size
+
     # web_support swap leftovers (R2): stale staging/backup directories beside
     # the live bundle. Same min-age rule: the current update's rollback window
     # is never swept out from under the user.
@@ -955,6 +1024,8 @@ def _update_script_text(
     stale_paths=(),
     health_file: str = "",
     health_token: str = "",
+    web_support_target: str = "",
+    web_support_backup: str = "",
 ) -> str:
     """A PowerShell swap script with no shell interpolation of paths at all.
 
@@ -964,12 +1035,21 @@ def _update_script_text(
     the path at all. Success is a *startup health marker* written by the new
     build, not merely “a process with this name exists” (a second instance made
     the old check pass for the wrong build).
+
+    A PyInstaller onefile build has a bootloader parent process that keeps the
+    executable image open briefly after the Python child (the recorded pid)
+    exits. The script waits until no process runs from the target path and the
+    file can be opened for writing before copying; otherwise the swap catches a
+    sharing violation and rolls back forever, prompting for the same update on
+    every launch.
     """
     cleanup = "".join(
         f"Remove-Item -LiteralPath {_ps_quote(path)} -Force -ErrorAction SilentlyContinue\n"
         for path in stale_paths
     )
     health_dir = os.path.dirname(health_file) if health_file else ""
+    if not web_support_backup and web_support_target:
+        web_support_backup = web_support_target + WEB_SUPPORT_BACKUP_SUFFIX
     return f"""$ErrorActionPreference = 'Stop'
 $target = {_ps_quote(current_exe)}
 $source = {_ps_quote(package_path)}
@@ -977,17 +1057,87 @@ $backup = $target + '.bak'
 $processId = {int(pid)}
 $healthFile = {_ps_quote(health_file)}
 $healthToken = {_ps_quote(health_token)}
+$wsTarget = {_ps_quote(web_support_target)}
+$wsBackup = {_ps_quote(web_support_backup)}
 $workingDirectory = Split-Path -Parent $target
+$healthDir = Split-Path -Parent $healthFile
 
-while (Get-Process -Id $processId -ErrorAction SilentlyContinue) {{
+function Write-SwapLog([string]$Message) {{
+    if (-not $healthDir) {{ return }}
+    try {{
+        Add-Content -LiteralPath (Join-Path $healthDir 'swap.log') -Value ((Get-Date).ToString('o') + ' ' + $Message) -Encoding UTF8
+    }} catch {{ }}
+}}
+
+function Restore-WebSupport {{
+    if (-not $wsTarget -or -not $wsBackup) {{ return }}
+    if (-not (Test-Path -LiteralPath $wsBackup)) {{ return }}
+    try {{
+        if (Test-Path -LiteralPath $wsTarget) {{ Remove-Item -LiteralPath $wsTarget -Recurse -Force }}
+        Move-Item -LiteralPath $wsBackup -Destination $wsTarget -Force
+        Write-SwapLog 'web_support restored from backup'
+    }} catch {{
+        Write-SwapLog ('web_support restore failed: ' + $_.Exception.Message)
+    }}
+}}
+
+function Test-TargetBusy {{
+    param([string]$Path)
+    $full = [System.IO.Path]::GetFullPath($Path)
+    if (-not (Test-Path -LiteralPath $full)) {{ return $false }}
+    $procName = [System.IO.Path]::GetFileNameWithoutExtension($full)
+    try {{
+        foreach ($p in @(Get-Process -Name $procName -ErrorAction SilentlyContinue)) {{
+            try {{
+                if ($p.Path -and ([System.IO.Path]::GetFullPath($p.Path) -ieq $full)) {{ return $true }}
+            }} catch {{ }}
+        }}
+    }} catch {{ }}
+    try {{
+        $stream = [System.IO.File]::Open($full, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $stream.Close()
+    }} catch {{
+        return $true
+    }}
+    return $false
+}}
+
+Write-SwapLog ('updater started for pid ' + $processId)
+$waitDeadline = (Get-Date).AddSeconds(300)
+while ((Get-Process -Id $processId -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $waitDeadline)) {{
     Start-Sleep -Milliseconds 500
+}}
+if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {{
+    Write-SwapLog 'original process did not exit in time; cancelling'
+    exit 3
+}}
+
+# Wait for every process mapped from the target (including the PyInstaller
+# onefile parent) and for the image lock itself to clear before replacing it.
+$lockDeadline = (Get-Date).AddSeconds(120)
+while ((Test-TargetBusy $target) -and ((Get-Date) -lt $lockDeadline)) {{
+    Start-Sleep -Milliseconds 250
+}}
+if (Test-TargetBusy $target) {{
+    Write-SwapLog 'target executable is still locked; cancelling'
+    Restore-WebSupport
+    Start-Process -FilePath $target -WorkingDirectory $workingDirectory
+    exit 4
 }}
 
 Copy-Item -LiteralPath $target -Destination $backup -Force
 try {{
+    (Get-Item -LiteralPath $backup).LastWriteTime = Get-Date
+}} catch {{ }}
+try {{
     Copy-Item -LiteralPath $source -Destination $target -Force
+    if ((Get-Item -LiteralPath $target).Length -ne (Get-Item -LiteralPath $source).Length) {{
+        throw 'copied executable size mismatch'
+    }}
 }} catch {{
+    Write-SwapLog ('exe swap failed: ' + $_.Exception.Message)
     Copy-Item -LiteralPath $backup -Destination $target -Force
+    Restore-WebSupport
     Start-Process -FilePath $target -WorkingDirectory $workingDirectory
     exit 1
 }}
@@ -1014,14 +1164,18 @@ if ($healthToken) {{
 }}
 
 if (-not $healthy) {{
+    Write-SwapLog 'new build failed its startup health check; rolling back'
     # Keep the backup: a failed health check is exactly when a user may need it.
     Copy-Item -LiteralPath $backup -Destination $target -Force
+    Restore-WebSupport
     Start-Process -FilePath $target -WorkingDirectory $workingDirectory
     exit 2
 }}
 
+Write-SwapLog 'new build healthy; cleanup started'
 Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue
+if ($wsBackup) {{ Remove-Item -LiteralPath $wsBackup -Recurse -Force -ErrorAction SilentlyContinue }}
 {cleanup}if ({_ps_quote(health_dir)}) {{ Remove-Item -LiteralPath {_ps_quote(health_dir)} -Recurse -Force -ErrorAction SilentlyContinue }}
 exit 0
 """
@@ -1041,6 +1195,7 @@ def install_downloaded_update(
     support_dir = tempfile.mkdtemp(prefix="mei-updater-")
     health_file = os.path.join(support_dir, "startup.ok")
     health_token = uuid.uuid4().hex
+    ws_target = app_paths.web_support_root()
     script = _update_script_text(
         current_exe,
         package_path,
@@ -1048,6 +1203,8 @@ def install_downloaded_update(
         stale_paths,
         health_file=health_file,
         health_token=health_token,
+        web_support_target=ws_target,
+        web_support_backup=(ws_target + WEB_SUPPORT_BACKUP_SUFFIX) if ws_target else "",
     )
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     command = [

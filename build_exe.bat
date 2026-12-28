@@ -47,6 +47,7 @@ echo Building Mei.exe with %QTVERSION% ...
   --add-data "icon.png;." ^
   --add-data "litebrowser\data\chain.json;litebrowser\data" ^
   --add-data "litebrowser\data\plugins;litebrowser\data\plugins" ^
+  --add-data "litebrowser\ui\assets;litebrowser\ui\assets" ^
   --add-data "web_support\boitoan;web_support\boitoan" ^
   --collect-all cryptography ^
   --collect-all segno ^

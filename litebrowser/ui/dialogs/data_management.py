@@ -28,6 +28,7 @@ QPushButton = QtWidgets.QPushButton
 QTabWidget = QtWidgets.QTabWidget
 QTextEdit = QtWidgets.QTextEdit
 QVBoxLayout = QtWidgets.QVBoxLayout
+QWidget = QtWidgets.QWidget
 
 from litebrowser.core import prefs
 from litebrowser.services import (
@@ -126,7 +127,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------- backups -------------------------- #
     def _build_backups(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.lbl_backup_status = QLabel("")
         self.lbl_backup_status.setWordWrap(True)
@@ -315,7 +316,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------- restore -------------------------- #
     def _build_restore(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(QLabel("Choose a verified backup, then preview before restoring."))
         self.list_restore = QListWidget()
@@ -477,7 +478,7 @@ class DataManagementDialog(QDialog):
 
     # --------------------------- record restore ----------------------- #
     def _build_record_restore(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.addWidget(
             QLabel(
@@ -620,7 +621,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------ integrity ------------------------- #
     def _build_integrity(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.integrity_text = QTextEdit()
         self.integrity_text.setReadOnly(True)
@@ -657,7 +658,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------ conflicts ------------------------- #
     def _build_conflicts(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.list_conflicts = QListWidget()
         self.list_conflicts.currentItemChanged.connect(self._show_conflict)
@@ -731,7 +732,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------ health ---------------------------- #
     def _build_health(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.health_text = QTextEdit()
         self.health_text.setReadOnly(True)
@@ -784,7 +785,7 @@ class DataManagementDialog(QDialog):
 
     # ----------------------------- recovery --------------------------- #
     def _build_recovery(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.recovery_text = QTextEdit()
         self.recovery_text.setReadOnly(True)
@@ -843,7 +844,7 @@ class DataManagementDialog(QDialog):
 
     # ------------------------------- proxy ---------------------------- #
     def _build_proxy(self):
-        tab = QDialog()
+        tab = QWidget()
         layout = QVBoxLayout(tab)
         self.proxy_text = QTextEdit()
         self.proxy_text.setReadOnly(True)

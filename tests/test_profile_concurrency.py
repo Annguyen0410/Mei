@@ -84,6 +84,23 @@ class TestProfileConcurrency(unittest.TestCase):
             self.assertEqual(len(mob_titles), n)
             self.assertEqual(len(set(mob_titles)), n)
 
+    def test_concurrent_prefs_readers_and_writers_never_see_a_torn_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = prefs.ensure_profile_layout(os.path.join(tmp, "profile"))
+            prefs.save_pref(base, "seed", {"a": [1, 2, 3]})
+
+            def work(i: int):
+                for _ in range(20):
+                    data = prefs.load_prefs(base)
+                    if not isinstance(data, dict):
+                        raise AssertionError("load_prefs returned a non-dict")
+                if i % 4 == 0:
+                    prefs.save_pref(base, f"k{i}", {"v": list(range(50))})
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(work, range(24)))
+            self.assertEqual(prefs.load_prefs(base)["seed"], {"a": [1, 2, 3]})
+
 
 if __name__ == "__main__":
     unittest.main()

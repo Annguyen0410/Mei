@@ -50,9 +50,38 @@ from litebrowser.services import (
     security,
     sync_folder,
 )
-from litebrowser.ui import components, dialogs, theme
+from litebrowser.ui import components, dialogs, theme, theme_art
 from litebrowser.ui.dialogs.common import ghost_button, menu_action, more_menu, primary_button, quiet_button
 from litebrowser.ui.shell._page_support import _log, _ui_versions
+
+
+def _shrinkable_combo(combo, chars: int = 6):
+    """Let a long-item combo shrink with the settings column.
+
+    A default QComboBox reports its widest item as its minimum width, which
+    pushed the 900px settings column 478px past the viewport. The popup still
+    shows the full labels; only the closed field's minimum shrinks.
+    """
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(chars)
+    combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+    return combo
+
+
+def _checkbox_with_hint(checkbox, hint_text: str) -> QWidget:
+    """A checkbox with a short title and a wrapped, indented muted hint."""
+    holder = QWidget()
+    holder_layout = QVBoxLayout(holder)
+    holder_layout.setContentsMargins(0, 0, 0, 0)
+    holder_layout.setSpacing(2)
+    holder_layout.addWidget(checkbox)
+    hint = QLabel(hint_text)
+    hint.setObjectName("MutedLabel")
+    hint.setWordWrap(True)
+    hint.setContentsMargins(24, 0, 0, 0)
+    holder_layout.addWidget(hint)
+    return holder
+
 
 class SettingsPage(QWidget):
     def __init__(self, shell):
@@ -60,30 +89,23 @@ class SettingsPage(QWidget):
         self.shell = shell
         self.setObjectName("SettingsWorkspace")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setContentsMargins(24, 18, 24, 22)
         layout.setSpacing(12)
 
-        hero = QFrame()
-        hero.setObjectName("HeroCard")
-        hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(16, 14, 16, 14)
-        hero_layout.setSpacing(8)
-        title_row = QHBoxLayout()
-        title_row.addWidget(
+        self.lbl_settings_profile = components.badge("LOCAL PROFILE", "accent")
+        self._settings_header_wrap = QWidget()
+        self._settings_header_layout = QVBoxLayout(self._settings_header_wrap)
+        self._settings_header_layout.setContentsMargins(0, 0, 0, 0)
+        self._settings_header_layout.setSpacing(0)
+        self._settings_header_layout.addWidget(
             components.page_header(
                 "Settings",
-                "Appearance, privacy, and your local workspace",
-            ),
-            1,
+                "Appearance, privacy, and your local workspace.",
+                kicker="Preferences",
+                trailing=self.lbl_settings_profile,
+            )
         )
-        self.lbl_settings_profile = components.badge("LOCAL PROFILE", "accent")
-        title_row.addWidget(self.lbl_settings_profile, 0, Qt.AlignTop)
-        hero_layout.addLayout(title_row)
-        hero_note = QLabel("Your choices are saved to this profile. Changes to the theme take effect across the entire workspace.")
-        hero_note.setObjectName("HeroSubtitle")
-        hero_note.setWordWrap(True)
-        hero_note.hide()
-        layout.addWidget(hero)
+        layout.addWidget(self._settings_header_wrap)
         self.page_store_notice = components.PageStoreNotice(
             self.shell,
             (
@@ -101,7 +123,8 @@ class SettingsPage(QWidget):
         self.settings_scroll.setObjectName("SettingsScroll")
         self.settings_scroll.setWidgetResizable(True)
         self.settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        content = QWidget()
+        self._settings_pane = theme_art.AtmospherePane(self.shell.profile_dir, strength=0.85)
+        content = self._settings_pane
         content.setObjectName("SettingsContent")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(0, 0, 2, 0)
@@ -154,20 +177,23 @@ class SettingsPage(QWidget):
         ui_layout.setContentsMargins(12, 12, 12, 12)
         ui_layout.setSpacing(6)
         ui_layout.addWidget(components.section_header("Interface", "Theme, density, motion, and performance"))
-        self.cmb_appearance = QComboBox()
+        self.cmb_appearance = _shrinkable_combo(QComboBox())
         for label, value in (("System", "system"), ("Light", "light"), ("Dark", "dark"), ("Palette / scheduled", "palette")):
             self.cmb_appearance.addItem(label, value)
         self.cmb_appearance.setAccessibleName("Appearance mode")
-        self.cmb_density = QComboBox()
+        self.cmb_density = _shrinkable_combo(QComboBox())
         self.cmb_density.addItems(["compact", "comfortable", "tablet"])
-        self.cmb_motion = QComboBox()
+        self.cmb_motion = _shrinkable_combo(QComboBox())
         for label, value in (("System", "system"), ("Reduce", "reduce"), ("Allow", "allow")):
             self.cmb_motion.addItem(label, value)
         self.cmb_motion.setToolTip(
             "System follows Windows' reduced-animation setting when available. "
             "Reduce disables Mei's nonessential motion; Allow keeps it on."
         )
-        self.cmb_theme = QComboBox()
+        # The combo is hidden behind the painted theme gallery, but stays a
+        # child widget so the existing draft-preservation and round-trip paths
+        # (``_form_values`` + ``save_ui``) keep working unchanged.
+        self.cmb_theme = _shrinkable_combo(QComboBox(self))
         # Pretty display names + a live color swatch per entry (a bare key
         # list like 'sand-day' told users nothing about the vibe).
         self._theme_ids = []
@@ -187,7 +213,7 @@ class SettingsPage(QWidget):
             painter.drawRoundedRect(18, 4, 12, 10, 2, 2)
             painter.end()
             self.cmb_theme.setItemIcon(self.cmb_theme.count() - 1, QIcon(pixmap))
-        self.cmb_accent = QComboBox()
+        self.cmb_accent = _shrinkable_combo(QComboBox())
         for accent_id in sorted(theme.ACCENTS.keys()):
             self.cmb_accent.addItem(theme.accent_display_name(accent_id), accent_id)
             pixmap = QPixmap(24, 18)
@@ -215,7 +241,6 @@ class SettingsPage(QWidget):
         for column, (label, control) in enumerate(
             (
                 ("Appearance", self.cmb_appearance),
-                ("Palette family", self.cmb_theme),
                 ("Accent", self.cmb_accent),
                 ("Density", self.cmb_density),
                 ("Motion", self.cmb_motion),
@@ -237,8 +262,48 @@ class SettingsPage(QWidget):
             controls_grid.setColumnStretch(column % 2, 1)
         ui_layout.addLayout(controls_grid)
         ui_layout.addWidget(self.btn_custom_accent, 0, Qt.AlignLeft)
+
+        # Theme studio: the combo stays as the stable state holder (other
+        # callers and the save path read its index), but the user picks from a
+        # painted gallery and watches the large live preview change light, ink
+        # and surface -- not just a tiny colour swatch.
+        self.cmb_theme.setVisible(False)
+        theme_header = QVBoxLayout()
+        theme_header.setContentsMargins(0, 8, 0, 0)
+        theme_header.setSpacing(2)
+        theme_title = QLabel("Theme & atmosphere")
+        theme_title.setObjectName("SectionTitle")
+        theme_header.addWidget(theme_title)
+        theme_hint = QLabel(
+            "Every paper carries its own light: a painted wash, a quiet motif and ink tuned to match. "
+            "The preview follows your accent; Apply saves it for every window."
+        )
+        theme_hint.setObjectName("MutedLabel")
+        theme_hint.setWordWrap(True)
+        theme_header.addWidget(theme_hint)
+        ui_layout.addLayout(theme_header)
+        initial_theme = self._theme_ids[self.cmb_theme.currentIndex()] if self.cmb_theme.currentIndex() >= 0 else theme.DEFAULT_THEME
+        profile_dir = getattr(self.shell, "profile_dir", None)
+        self.theme_preview = theme_art.ThemePreviewStage(
+            initial_theme,
+            self.cmb_accent.currentData() or "brass",
+            base_dir=profile_dir,
+        )
+        ui_layout.addWidget(self.theme_preview)
+        self.theme_gallery = theme_art.ThemeGallery(
+            self.cmb_accent.currentData() or "brass",
+            on_select=self._on_gallery_theme_selected,
+            on_hover=self._on_gallery_theme_hovered,
+            base_dir=profile_dir,
+        )
+        self.theme_gallery.select(initial_theme)
+        ui_layout.addWidget(self.theme_gallery)
+        self._syncing_theme_controls = False
+
         ui_layout.addWidget(self.chk_auto_theme)
         self.cmb_appearance.currentIndexChanged.connect(lambda: self.chk_auto_theme.setEnabled(self.cmb_appearance.currentData() == "palette"))
+        self.cmb_theme.currentIndexChanged.connect(self._on_theme_combo_changed)
+        self.cmb_accent.currentIndexChanged.connect(self._on_accent_combo_changed)
         self.btn_save_ui = QPushButton("Apply UI preferences")
         self.btn_save_ui.setObjectName("TopAccentButton")
         ui_layout.addWidget(self.btn_save_ui, 0, Qt.AlignLeft)
@@ -253,11 +318,17 @@ class SettingsPage(QWidget):
         self.chk_new_tab_steam = QCheckBox("Animated steam on the new-tab café cup")
         self.chk_new_tab_greeting = QCheckBox("Café time-greeting on the new-tab hero")
         self.chk_show_brief = QCheckBox("Show Morning Brief card on Home")
-        self.chk_shield = QCheckBox("🛡 Distraction Shield — always block social/autoplay hosts (also auto-on during focus pours)")
+        self.chk_shield = QCheckBox("Distraction Shield")
+        self.chk_shield.setToolTip("Always block social and autoplay hosts; also switches on during focus pours.")
         extras_layout.addWidget(self.chk_new_tab_steam)
         extras_layout.addWidget(self.chk_new_tab_greeting)
         extras_layout.addWidget(self.chk_show_brief)
-        extras_layout.addWidget(self.chk_shield)
+        extras_layout.addWidget(
+            _checkbox_with_hint(
+                self.chk_shield,
+                "Always block social and autoplay hosts; also switches on automatically during focus pours.",
+            )
+        )
         content_layout.addWidget(extras_card)
 
         # The loop, out loud: the shell can start the next step instead of only
@@ -277,7 +348,7 @@ class SettingsPage(QWidget):
         reminder_help.setWordWrap(True)
         reminder_help.setObjectName("MutedLabel")
         study_layout.addWidget(reminder_help)
-        self.cmb_study_reminder = QComboBox()
+        self.cmb_study_reminder = _shrinkable_combo(QComboBox())
         for label, minutes in (
             ("Off", 0),
             ("At most every 30 minutes", 30),
@@ -380,7 +451,9 @@ class SettingsPage(QWidget):
         sync_layout.addWidget(sync_help)
         self.chk_sync_enabled = QCheckBox("Enable sync")
         sync_layout.addWidget(self.chk_sync_enabled)
-        sync_layout.addWidget(QLabel("Endpoint (e.g. http://192.168.1.10:8901)"))
+        endpoint_label = QLabel("Endpoint (e.g. http://192.168.1.10:8901)")
+        endpoint_label.setWordWrap(True)
+        sync_layout.addWidget(endpoint_label)
         self.ed_sync_endpoint = QLineEdit()
         self.ed_sync_endpoint.setPlaceholderText("http://127.0.0.1:8901")
         sync_layout.addWidget(self.ed_sync_endpoint)
@@ -430,8 +503,14 @@ class SettingsPage(QWidget):
         port_row.addWidget(self.spin_mobile_port)
         port_row.addStretch(1)
         mobile_layout.addLayout(port_row)
-        self.chk_mobile_lan = QCheckBox("Listen on LAN (0.0.0.0 — reachable from Wi‑Fi devices)")
-        mobile_layout.addWidget(self.chk_mobile_lan)
+        self.chk_mobile_lan = QCheckBox("Listen on LAN")
+        self.chk_mobile_lan.setToolTip("Listen on 0.0.0.0 — reachable from Wi-Fi devices on your local network.")
+        mobile_layout.addWidget(
+            _checkbox_with_hint(
+                self.chk_mobile_lan,
+                "Reachable from Wi‑Fi devices on 0.0.0.0 (unencrypted HTTP — read the note above).",
+            )
+        )
         mobile_layout.addWidget(QLabel("Shared token (Bearer)"))
         self.ed_mobile_token = QLineEdit()
         self.ed_mobile_token.setPlaceholderText("Paste token or generate below")
@@ -516,7 +595,7 @@ class SettingsPage(QWidget):
         guide_copy.setWordWrap(True)
         guide_copy.setObjectName("MutedLabel")
         guide_layout.addWidget(guide_copy)
-        self.btn_open_help_tools = QPushButton("Open help & browser tools")
+        self.btn_open_help_tools = QPushButton("Open help && browser tools")
         guide_layout.addWidget(self.btn_open_help_tools, 0, Qt.AlignLeft)
         content_layout.addWidget(guide_card)
 
@@ -713,9 +792,10 @@ class SettingsPage(QWidget):
         section_layout.setSpacing(6)
         self.settings_section_buttons = {}
         for name in groups:
-            tab = components.chip(name, checkable=True)
+            tab = components.chip(name.replace("&", "&&"), checkable=True)
             tab.setObjectName("SettingsTab")
             tab.setAccessibleName(f"Settings: {name}")
+            tab.setToolTip(name)
             tab.clicked.connect(lambda checked=False, section=name: self._select_settings_section(section))
             section_layout.addWidget(tab)
             self.settings_section_buttons[name] = tab
@@ -738,23 +818,94 @@ class SettingsPage(QWidget):
             return
         # The scroll viewport can lag the page resize by one layout pass, which
         # left the column flush left at 1600; the page width is already current.
-        available = max(0, self.width() - 36)
+        available = max(0, self.width() - 48)
         pad = max(0, (available - 920) // 2)
         content_layout.setContentsMargins(pad, 0, pad + 2, 0)
         tab_layout = getattr(self, "_settings_tab_layout", None)
         if tab_layout is not None:
             tab_layout.setContentsMargins(pad, 0, pad, 0)
+        header_layout = getattr(self, "_settings_header_layout", None)
+        if header_layout is not None:
+            header_layout.setContentsMargins(pad, 0, pad, 0)
 
     def _select_settings_section(self, section):
         for name, tab in getattr(self, "settings_section_buttons", {}).items():
             tab.setChecked(name == section)
         self._show_settings_section(section)
+        try:
+            from litebrowser.ui import motion
+
+            button = getattr(self, "settings_section_buttons", {}).get(section)
+            motion.pulse_property(button, "pulse", base_dir=getattr(self.shell, "profile_dir", None))
+        except Exception:
+            pass
 
     def _show_settings_section(self, section):
         for name, cards in self._settings_groups.items():
             for card in cards:
                 card.setVisible(name == section)
-        self.settings_scroll.verticalScrollBar().setValue(0)
+        try:
+            from litebrowser.ui import motion
+
+            motion.scroll_to(self.settings_scroll.verticalScrollBar(), 0, base_dir=getattr(self.shell, "profile_dir", None))
+        except Exception:
+            self.settings_scroll.verticalScrollBar().setValue(0)
+
+    def _current_theme_id(self):
+        index = self.cmb_theme.currentIndex()
+        if 0 <= index < len(self._theme_ids):
+            return self._theme_ids[index]
+        return theme.DEFAULT_THEME
+
+    def _current_accent_id(self):
+        return self.cmb_accent.currentData() or "brass"
+
+    def _on_gallery_theme_selected(self, mode_id):
+        if getattr(self, "_syncing_theme_controls", False):
+            return
+        try:
+            index = self._theme_ids.index(mode_id)
+        except ValueError:
+            return
+        self._syncing_theme_controls = True
+        try:
+            self.cmb_theme.setCurrentIndex(index)
+        finally:
+            self._syncing_theme_controls = False
+        self.theme_preview.set_theme(mode_id, self._current_accent_id())
+        try:
+            from litebrowser.ui import motion
+
+            motion.pop(self.theme_gallery._cards.get(mode_id), 1.06, base_dir=getattr(self.shell, "profile_dir", None))
+        except Exception:
+            pass
+
+    def _on_gallery_theme_hovered(self, mode_id):
+        mode_id = mode_id or self._current_theme_id()
+        self.theme_preview.set_theme(mode_id, self._current_accent_id())
+
+    def _on_theme_combo_changed(self, _index):
+        if getattr(self, "_syncing_theme_controls", False):
+            return
+        mode_id = self._current_theme_id()
+        self.theme_gallery.select(mode_id)
+        self.theme_preview.set_theme(mode_id, self._current_accent_id())
+
+    def _on_accent_combo_changed(self, _index):
+        accent_id = self._current_accent_id()
+        self.theme_gallery.set_accent(accent_id)
+        self.theme_preview.set_theme(self._current_theme_id(), accent_id)
+
+    def _sync_theme_widgets(self):
+        mode_id = self._current_theme_id()
+        accent_id = self._current_accent_id()
+        self._syncing_theme_controls = True
+        try:
+            self.theme_gallery.set_accent(accent_id)
+            self.theme_gallery.select(mode_id)
+            self.theme_preview.set_theme(mode_id, accent_id)
+        finally:
+            self._syncing_theme_controls = False
 
     def _choose_custom_accent(self):
         current = self.cmb_accent.currentData() or "brass"
@@ -783,6 +934,7 @@ class SettingsPage(QWidget):
         return result
 
     def refresh(self):
+        self._settings_pane.refresh_theme()
         self.page_store_notice.refresh()
         values = self._form_values()
         drafts = {w: value for w, value in values.items() if w in self._form_baseline and value != self._form_baseline[w]}
@@ -871,6 +1023,7 @@ class SettingsPage(QWidget):
                 widget.setValue(value)
             widget.blockSignals(False)
         self.chk_auto_theme.setEnabled(self.cmb_appearance.currentData() == "palette")
+        self._sync_theme_widgets()
 
     # -- study reminders, Google account, passcode lock, watched pages -------
     def _load_study_reminder(self):
@@ -1036,7 +1189,7 @@ class SettingsPage(QWidget):
             lines.append(f"… and {len(changes) - 12} more")
         if warnings:
             lines.append("")
-            lines.extend(f"⚠ {warning}" for warning in warnings[:6])
+            lines.extend(f"- {warning}" for warning in warnings[:6])
         QMessageBox.information(
             self,
             "Folder sync — preview",
@@ -1336,7 +1489,7 @@ class SettingsPage(QWidget):
             self.monitors_list.addItem(row)
         if not monitors:
             self.monitors_list.addItem(
-                components.hint_list_item("Nothing watched yet — right-click a page and watch it", "○")
+                components.hint_list_item("Nothing watched yet — right-click a page and watch it")
             )
         self.btn_monitor_remove.setEnabled(bool(monitors))
 

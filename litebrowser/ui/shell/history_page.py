@@ -68,38 +68,49 @@ class HistoryPage(QWidget):
         self.shell = shell
         self.setObjectName("HistoryWorkspace")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setContentsMargins(24, 18, 24, 22)
         layout.setSpacing(12)
 
-        hero = QFrame()
-        hero.setObjectName("HeroCard")
-        hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(16, 14, 16, 14)
-        hero_layout.setSpacing(8)
-        title_row = QHBoxLayout()
-        page = components.page_header("Activity History", "Every saved action, kept readable and close at hand")
-        title_row.addWidget(page, 1)
         self.lbl_history_scope = components.badge("ALL ACTIVITY", "accent")
-        title_row.addWidget(self.lbl_history_scope, 0, Qt.AlignTop)
-        hero_layout.addLayout(title_row)
+        layout.addWidget(
+            components.page_header(
+                "Activity History",
+                "Everything saved here, in the order it happened.",
+                kicker="History",
+                trailing=self.lbl_history_scope,
+            )
+        )
 
-        controls_row = QHBoxLayout()
-        controls_row.setSpacing(8)
+        # Search, filter and the timeline verbs share one open toolbar line.
+        toolbar = QWidget()
+        toolbar.setObjectName("HistoryToolbar")
+        controls_row = QHBoxLayout(toolbar)
+        controls_row.setContentsMargins(0, 0, 0, 0)
+        controls_row.setSpacing(6)
         self.cmb_kind = QComboBox()
-        self.cmb_kind.addItems(["all", "browser-visit", "bookmark", "note", "task", "calendar", "board", "download", "saved-page", "ai-question", "account"])
+        for label, value in (
+            ("All kinds", "all"),
+            ("Browser visits", "browser-visit"),
+            ("Bookmarks", "bookmark"),
+            ("Notes", "note"),
+            ("Tasks", "task"),
+            ("Calendar", "calendar"),
+            ("Boards", "board"),
+            ("Downloads", "download"),
+            ("Saved pages", "saved-page"),
+            ("AI questions", "ai-question"),
+            ("Account", "account"),
+        ):
+            self.cmb_kind.addItem(label, value)
         self.cmb_kind.setMaximumWidth(150)
         controls_row.addWidget(self.cmb_kind)
         self.ed_search = QLineEdit()
-        self.ed_search.setPlaceholderText("Search URLs, notes, tasks, AI questions, downloads, boards...")
+        self.ed_search.setPlaceholderText("Search history, URLs, titles…")
+        self.ed_search.setClearButtonEnabled(True)
         self.ed_search.setMinimumWidth(0)
         controls_row.addWidget(self.ed_search, 1)
-        hero_layout.addLayout(controls_row)
-        layout.addWidget(hero)
-
-        # The header stays search + filter. The verbs live on the timeline they
-        # act on, and export/import tuck into one Backup menu.
         self.btn_refresh = QPushButton("Refresh")
-        self.btn_refresh.setObjectName("TopAccentButton")
+        self.btn_refresh.setObjectName("QuietButton")
         self.btn_clear_activity = QPushButton("Clear all")
         self.btn_clear_activity.setObjectName("DangerButton")
         self.btn_backup = QPushButton("Backup")
@@ -119,6 +130,10 @@ class HistoryPage(QWidget):
         backup_menu.addSeparator()
         backup_menu.addAction(self.act_zip_include_browser_data)
         self.btn_backup.setMenu(backup_menu)
+        controls_row.addWidget(self.btn_refresh)
+        controls_row.addWidget(self.btn_backup)
+        controls_row.addWidget(self.btn_clear_activity)
+        layout.addWidget(toolbar)
 
         self.page_store_notice = components.PageStoreNotice(
             self.shell,
@@ -138,23 +153,19 @@ class HistoryPage(QWidget):
         self.lbl_summary = QLabel("")
         self.lbl_summary.setObjectName("MutedLabel")
         self.lbl_summary.setWordWrap(True)
-        timeline_actions = QWidget()
-        timeline_actions_layout = QHBoxLayout(timeline_actions)
-        timeline_actions_layout.setContentsMargins(0, 0, 0, 0)
-        timeline_actions_layout.setSpacing(6)
-        timeline_actions_layout.addWidget(self.btn_refresh)
-        timeline_actions_layout.addWidget(self.btn_backup)
-        timeline_actions_layout.addWidget(self.btn_clear_activity)
         activity_card, activity_layout = _panel(
             "Your activity",
             "A readable timeline of browser visits and workspace changes",
-            timeline_actions,
         )
         activity_layout.addWidget(self.lbl_summary)
 
         self.list_widget = QListWidget()
-        self.list_widget.setObjectName("CafeList")
-        self.list_widget.setSpacing(2)
+        self.list_widget.setObjectName("LedgerList")
+        self.list_widget.setItemDelegate(
+            components.LedgerRowDelegate(self.list_widget, base_dir=getattr(self.shell, "profile_dir", None))
+        )
+        self.list_widget.setMouseTracking(True)
+        self.list_widget.setSpacing(0)
         activity_layout.addWidget(self.list_widget, 1)
         layout.addWidget(activity_card, 1)
 
@@ -190,7 +201,7 @@ class HistoryPage(QWidget):
     def refresh(self):
         self.page_store_notice.refresh()
         unavailable = self.page_store_notice.has_unavailable()
-        kind = self.cmb_kind.currentText()
+        kind = self.cmb_kind.currentData() or "all"
         query = self.ed_search.text().strip()
         items = history_service.list_activity(self.shell.profile_dir, query=query, kind="" if kind == "all" else kind)
         if unavailable:
@@ -218,7 +229,7 @@ class HistoryPage(QWidget):
                 current_day = day
                 header = QListWidgetItem(day.strftime("%A %d %B") if day else "Earlier")
                 header.setFlags(Qt.NoItemFlags)
-                header.setFont(components._font(13, components.WEIGHT_DEMI, components.DISPLAY_FAMILY))
+                header.setData(components.LEDGER_HEADER_ROLE, True)
                 self.list_widget.addItem(header)
             stamp = _format_ts(stamp_ts)
             row = _activity_item(

@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all
 # shipped datas entries in this file. The old spec even carried a corrupted
 # 'web_support\x08oitoan' entry (a \b eaten as a backspace escape) — escaped
 # properly here.
-datas = [('icon.png', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('web_support\\boitoan', 'web_support\\boitoan')]
+datas = [('icon.png', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('litebrowser\\ui\\assets', 'litebrowser\\ui\\assets'), ('web_support\\boitoan', 'web_support\\boitoan')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('cryptography')

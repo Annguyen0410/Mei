@@ -93,13 +93,32 @@ left out of backups, sync and diagnostics.
 |---|---|
 | **Installer** | `MeiSetup.exe` — Start Menu entry, optional desktop and taskbar icons, uninstaller |
 | **Portable** | `Mei.exe` + `Mei-<version>-web_support.zip` — extract the archive beside the executable |
-| **Updates** | Installed copies read `releases/latest/download/update.json`; pre-releases are published there for manual download only |
+| **Updates** | Installed copies read `releases/latest/download/update.json`; updates replace `Mei.exe` and the public `web_support` folder, keeping the profile intact |
 
 Download from **[GitHub Releases](https://github.com/Annguyen0410/Mei/releases)**.
+Every release is a clean build: no developer profile, notes, history, browser data or
+local settings are packaged. A new user starts with an empty profile under
+`%LOCALAPPDATA%\Mei\runtime_data` (outside the installation folder), so installing,
+updating or uninstalling the app never deletes notes, tasks, cards or the vault.
+Back the profile up before moving to another machine — see
+[Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-The profile is stored outside the installation folder, so replacing or uninstalling
-the application never deletes notes, tasks or cards. Back the profile up before
-moving to another machine — see [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
+### What is new in 1.0.5.0
+
+- **Faster startup:** cached palettes/QSS, one-read theme preferences and
+  stylesheet deduplication cut fresh-profile startup to about 1.9 s in offscreen
+  measurements (previously about 2.5–3.5 s).
+- **Clean commercial builds:** [`tools/build_release.py`](tools/build_release.py)
+  builds through `Mei.spec`, validates all UI assets and public `web_support`
+  files, rejects packaged profile/local data, and runs the frozen smoke test in
+  an isolated data root. The GitHub release workflow uses this same builder.
+- **Stability and safety repairs:** Weekly Plan selection survives clicks and
+  completion refreshes, Calendar month navigation keeps one selected date,
+  Reduced Motion settles without lingering timers, per-profile theme context is
+  preserved, RSS XML parsing is hardened and retains its last good cache, theme
+  contrast/Forced Dark/Theme Gallery/Review tooltip fixes are covered by new
+  regression tests. Full suite: 3,666 passed, 56 skipped, 1,665 subtests passed.
+- See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for the complete release notes.
 
 **Requirements:** Windows 10 or 11, 64-bit. The browser engine is bundled
 (QtWebEngine 6.11 / Chromium 140); no separate runtime is installed.
@@ -153,8 +172,9 @@ Packaging, the PyInstaller invocation and platform troubleshooting are documente
 ```
 
 GitHub Actions runs the suite on Windows and gates on the engine's security patch
-version. The release workflow reruns the suite, builds the frozen executable,
-stages `web_support`, compiles the installer, launches the packaged app against a
+version. The release workflow reruns the suite, builds the frozen executable with
+`tools/build_release.py` (which validates `Mei.spec`, all UI assets and public
+`web_support` files), compiles the installer, launches the packaged app against a
 throwaway data root with `--smoke-test`, and only then publishes.
 
 ```text
@@ -164,7 +184,7 @@ litebrowser/services/       Research, AI, planning, sync, integrations
 litebrowser/ui/             Browser shell and desktop workspaces
 web_support/                Local web workspaces shipped beside the exe
 Extensions/                 Mei browser extension
-tests/                      Python regression suite (3400+ tests)
+tests/                      Python regression suite (3,600+ tests)
 website/                    Product website, published from gh-pages
 ```
 
@@ -172,10 +192,11 @@ website/                    Product website, published from gh-pages
 
 The version lives in [`litebrowser/core/product.py`](litebrowser/core/product.py) and
 release notes in [`docs/CHANGELOG.md`](docs/CHANGELOG.md); each must name the same
-version. Pushing a `v<version>` tag starts the Windows release workflow, and
-[`tools/publish_release.py`](tools/publish_release.py) refuses a tag that disagrees
-with the build, a manifest whose hash is wrong, or a pre-release that would take over
-`releases/latest`.
+version. Build a clean release locally with
+[`tools/build_release.py`](tools/build_release.py). Pushing a `v<version>` tag starts
+the Windows release workflow, and [`tools/publish_release.py`](tools/publish_release.py)
+refuses a tag that disagrees with the build, a manifest whose hash is wrong, or a
+pre-release that would take over `releases/latest`.
 
 A tag with a suffix (`v1.0.3.0-alpha.1`) is published as a GitHub pre-release, which
 installed copies never see. A stable release always requires a trusted, Ed25519-signed
@@ -187,3 +208,5 @@ exactly one version-matched `web_support` ZIP; manual release-UI uploads are uns
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+Author and sole contributor: [Annguyen0410](https://github.com/Annguyen0410).

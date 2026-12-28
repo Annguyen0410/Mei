@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -19,6 +20,7 @@ _log = get_logger("retriever")
 
 _WORD_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
 _CACHE: dict[tuple[str, str], tuple[list, Counter, float]] = {}
+_CACHE_LOCK = threading.RLock()
 _SOURCE_BOOST = {"vault_note": 1.16, "task": 1.12, "calendar": 1.08, "saved_page": 1.05, "board_note": 1.05}
 
 
@@ -43,10 +45,11 @@ def _compiled(base_dir: str, force_rebuild: bool = False):
     docs = ai_service.index_docs(base_dir, force_rebuild=force_rebuild)
     data = ai_service.load_index(base_dir)
     key = (base_dir, str(data.get("signature") or data.get("built_at") or ""))
-    cached = _CACHE.get(key)
-    if cached:
-        return cached
-    _CACHE.clear()  # #[c] one active profile index is enough; prevents long-lived profile leaks.
+    with _CACHE_LOCK:
+        cached = _CACHE.get(key)
+        if cached:
+            return cached
+        _CACHE.clear()  # #[c] one active profile index is enough; prevents long-lived profile leaks.
     rows, df, total_len = [], Counter(), 0
     for doc in docs:
         terms = _terms(doc)
@@ -58,7 +61,8 @@ def _compiled(base_dir: str, force_rebuild: bool = False):
         total_len += rows[-1][2]
         df.update(terms.keys())
     compiled = (rows, df, total_len / max(1, len(rows)))
-    _CACHE[key] = compiled
+    with _CACHE_LOCK:
+        _CACHE[key] = compiled
     return compiled
 
 

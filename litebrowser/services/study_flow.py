@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import os
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -60,11 +61,13 @@ _SPARK_LEVELS = "▁▂▃▄▅▆▇█"
 # burst of refreshes inside one interaction cheap.
 _FLOW_CACHE_TTL_SECONDS = 1.0
 _flow_cache: dict[str, tuple[float, str, dict]] = {}
+_flow_cache_lock = threading.RLock()
 
 
 def reset_flow_cache() -> None:
     """Forget the memoized loop (call right after a write that must be seen now)."""
-    _flow_cache.clear()
+    with _flow_cache_lock:
+        _flow_cache.clear()
 
 
 def _vault_stamp_rows(root: str) -> list[str]:
@@ -116,14 +119,18 @@ def _store_stamp(base_dir: str) -> str:
 def _memoized(base_dir: str, key: str, compute):
     now = time.monotonic()
     stamp = _store_stamp(base_dir)
-    entry = _flow_cache.get(base_dir)
-    same_view = bool(entry) and entry[0] > now and entry[1] == stamp
-    if same_view and key in entry[2]:
-        return copy.deepcopy(entry[2][key])
+    with _flow_cache_lock:
+        entry = _flow_cache.get(base_dir)
+        same_view = bool(entry) and entry[0] > now and entry[1] == stamp
+        if same_view and key in entry[2]:
+            return copy.deepcopy(entry[2][key])
     value = compute()
-    payload = dict(entry[2]) if same_view else {}
-    payload[key] = value
-    _flow_cache[base_dir] = ((entry[0] if same_view else now + _FLOW_CACHE_TTL_SECONDS), stamp, payload)
+    with _flow_cache_lock:
+        entry = _flow_cache.get(base_dir)
+        same_view = bool(entry) and entry[0] > now and entry[1] == stamp
+        payload = dict(entry[2]) if same_view else {}
+        payload[key] = value
+        _flow_cache[base_dir] = ((entry[0] if same_view else now + _FLOW_CACHE_TTL_SECONDS), stamp, payload)
     return copy.deepcopy(value)
 
 #: The five stations of the loop, in the order the user walks them.
@@ -144,7 +151,7 @@ FLOW_STEPS: tuple[dict, ...] = (
         "key": "study",
         "title": "Study",
         "blurb": "Pour a focus session against the plan; minutes are credited.",
-        "hint": "▶ Study · /focus",
+        "hint": "Study · /focus",
     },
     {
         "key": "review",
@@ -205,7 +212,7 @@ def _study_action(base_dir: str, entry: dict, reason: str) -> dict:
     detail = " · ".join(part for part in (reason, subtitle) if part)
     return _action(
         "study",
-        f"▶ Study “{entry.get('title', '')}” ({minutes} min)",
+        f"Study “{entry.get('title', '')}” ({minutes} min)",
         detail,
         entity_type,
         entry.get("id", ""),
@@ -300,8 +307,10 @@ def _next_step_uncached(base_dir: str) -> dict:
     if cards_due:
         return _action(
             "review",
-            f"🧠 Review {cards_due} due card(s)",
-            "Review debt is waiting in the deck",
+            f"Review {cards_due} due card{'s' if cards_due != 1 else ''}",
+            "One card is ready for a quick pass"
+            if cards_due == 1
+            else "A few cards are ready for a quick pass",
         )
 
     inbox = [entry for entry in agenda["items"] if entry.get("source") == "inbox"]
@@ -355,11 +364,17 @@ def _build_flow_uncached(base_dir: str) -> dict:
         "reflect": len(connections),
     }
     details = {
-        "capture": f"{len(uncarded)} recent note(s) without cards",
-        "plan": f"{len(unscheduled)} unscheduled item(s) · {len(inbox_today)} inbox task(s) today",
-        "study": f"{len(never_studied)} item(s) never studied",
-        "review": f"{cards_due} card(s) due",
-        "reflect": f"{len(connections)} link(s) between notes, cards and the plan",
+        "capture": f"{len(uncarded)} recent note{'s' if len(uncarded) != 1 else ''} without cards",
+        "plan": (
+            f"{len(unscheduled)} unscheduled item{'s' if len(unscheduled) != 1 else ''} · "
+            f"{len(inbox_today)} inbox task{'s' if len(inbox_today) != 1 else ''} today"
+        ),
+        "study": f"{len(never_studied)} item{'s' if len(never_studied) != 1 else ''} never studied",
+        "review": f"{cards_due} card{'s' if cards_due != 1 else ''} due",
+        "reflect": (
+            f"{len(connections)} link{'s' if len(connections) != 1 else ''} "
+            "between notes, cards and the plan"
+        ),
     }
     steps = [
         {
@@ -381,7 +396,7 @@ def _build_flow_uncached(base_dir: str) -> dict:
     if agenda["counts"]["planner"]:
         parts.append(f"{agenda['counts']['planner']} planned today")
     if cards_due:
-        parts.append(f"{cards_due} card(s) due")
+        parts.append(f"{cards_due} card{'s' if cards_due != 1 else ''} due")
     if focus_minutes:
         parts.append(f"{focus_minutes} min poured today")
     head = " · ".join(parts) or "Nothing due — the loop is clear"
@@ -431,7 +446,7 @@ def reminder(
         if poured:
             return None
         return {
-            "title": "☕ Nothing poured today",
+            "title": "Nothing poured today",
             "message": "Pick one thing and pour 25 minutes on it — /focus 25",
             "step": "study",
             "id": "",
@@ -549,16 +564,16 @@ def review_line(review: dict) -> str:
     streak = int(review.get("streak", 0) or 0)
     # The label doubles as the caption of the Home reflection bar. The bar is
     # painted; the old text sparkline only ever read as an empty underline.
-    head = f"{minutes} of {WEEK_MINUTES_TARGET} min poured · {poured}/{days} days poured"
+    head = (
+        f"{minutes} of {WEEK_MINUTES_TARGET} min poured · {poured}/{days} days poured"
+        if minutes
+        else "A fresh week — nothing poured yet"
+    )
     if streak:
         head += f" · {streak}-day streak"
     neglected = review.get("neglected") or []
-    if neglected:
-        head += f"\nWaiting on you: {neglected[0].get('title', '')} ({neglected[0].get('detail', '')})"
-    elif minutes:
-        head += "\nNothing is being left behind — the loop is honest this week."
-    else:
-        head += "\nNo pours yet this week. Start with one 25-minute block."
+    if not minutes and not neglected:
+        head += "\nStart with one 25-minute block."
     return head
 
 

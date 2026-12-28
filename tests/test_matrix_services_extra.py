@@ -266,6 +266,30 @@ def test_unparsable_feeds_produce_nothing(payload):
     assert rss_service._parse_entries(payload) == []
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY x "y">]><rss><channel><item><title>&x;</title></item></channel></rss>',
+        b'<!DOCTYPE rss SYSTEM "http://evil.example/feed.dtd"><rss><channel><item><title>t</title></item></channel></rss>',
+        b'<?xml version="1.0"?><!DOCTYPE l [<!ENTITY a "aaaaaaaa">]><rss><channel><item><title>&a;</title></item></channel></rss>',
+    ],
+)
+def test_feeds_with_a_doctype_or_entity_are_refused(payload):
+    """A fetched feed is untrusted XML: a DTD would allow entity expansion."""
+    assert rss_service._parse_entries(payload) == []
+
+
+def test_fetch_refuses_non_http_schemes(monkeypatch):
+    def fail(*_a, **_k):
+        raise AssertionError("urlopen must not be reached for a local/file feed URL")
+
+    monkeypatch.setattr(rss_service.urllib.request, "urlopen", fail)
+    with pytest.raises(ValueError):
+        rss_service._fetch("file:///C:/windows/win.ini")
+    with pytest.raises(ValueError):
+        rss_service._fetch("ftp://example.com/feed")
+
+
 def test_the_item_limit_is_honoured():
     assert len(rss_service._parse_entries(RSS2, limit=1)) == 1
 

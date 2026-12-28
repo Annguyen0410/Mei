@@ -456,6 +456,10 @@ class NoteRowDelegate(QStyledItemDelegate):
     # Subclasses point this at their own payload role (boards reuse the paint).
     PAYLOAD_ROLE = NOTE_ROW_ROLE
 
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+
     def sizeHint(self, option, index):
         if index.data(self.PAYLOAD_ROLE):
             return QSize(0, self.ROW_HEIGHT)
@@ -481,7 +485,7 @@ class NoteRowDelegate(QStyledItemDelegate):
         if inner.width() < 24 or inner.height() < 18:
             return
         try:
-            p = theme.palette()
+            p = theme.palette(base_dir=self._base_dir)
         except (AttributeError, KeyError, RuntimeError, TypeError):
             # A paint pass must never be the thing that crashes the window.
             return
@@ -574,7 +578,8 @@ class PlannerDayList(QListWidget):
         self.setSelectionMode(self.SelectionMode.SingleSelection)
 
     def startDrag(self, supported_actions):
-        item = self.currentItem()
+        selected = self.selectedItems()
+        item = selected[0] if selected else self.currentItem()
         item_id = item.data(Qt.UserRole) if item is not None else ""
         if not item_id:
             return
@@ -798,3 +803,769 @@ def install_mei_calendar(date_edit, base_dir=None):
         # A paint nicety must never stop the date picker from opening.
         pass
     date_edit.setCalendarWidget(cal)
+
+
+TASK_ROW_ROLE = Qt.UserRole + 1
+SITE_ROW_ROLE = Qt.UserRole + 2
+FILE_ROW_ROLE = Qt.UserRole + 3
+
+
+class FileRowDelegate(QStyledItemDelegate):
+    """A local file row: paper folder/doc mark, name, quiet kind caption."""
+
+    ROW_HEIGHT = 42
+
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+
+    def sizeHint(self, option, index):
+        payload = index.data(FILE_ROW_ROLE)
+        if not isinstance(payload, dict):
+            return QSize(0, 32)
+        return QSize(0, self.ROW_HEIGHT)
+
+    def paint(self, painter, option, index):
+        payload = index.data(FILE_ROW_ROLE)
+        if not isinstance(payload, dict):
+            super().paint(painter, option, index)
+            return
+        try:
+            p = theme.palette(base_dir=self._base_dir)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = QRect(option.rect)
+        inner = rect.adjusted(6, 2, -6, -2)
+        if _option_is_selected(option, index):
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT_WASH"]))
+            painter.drawRoundedRect(inner, 7, 7)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawRoundedRect(QRect(inner.left(), inner.top() + 6, 2, max(0, inner.height() - 12)), 1, 1)
+
+        kind = str(payload.get("kind") or "file")
+        name = str(payload.get("name") or "")
+        meta = str(payload.get("meta") or "")
+        icon_x = inner.left() + 12
+        cy = inner.center().y()
+        pen = QPen(QColor(p["RULE_STRONG"]), 1.4)
+        pen.setJoinStyle(Qt.RoundJoin)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(QColor(p["INPUT_BG"]))
+        if kind == "dir":
+            path = QPainterPath()
+            path.moveTo(icon_x, cy - 6)
+            path.lineTo(icon_x + 6, cy - 6)
+            path.lineTo(icon_x + 8, cy - 3.5)
+            path.lineTo(icon_x + 18, cy - 3.5)
+            path.lineTo(icon_x + 18, cy + 7)
+            path.lineTo(icon_x, cy + 7)
+            path.closeSubpath()
+            painter.drawPath(path)
+            painter.setPen(QPen(QColor(p["CLAY"]), 1.4))
+            painter.drawLine(QPointF(icon_x + 3, cy + 1), QPointF(icon_x + 14, cy + 1))
+        else:
+            path = QPainterPath()
+            path.moveTo(icon_x + 2, cy - 7)
+            path.lineTo(icon_x + 11, cy - 7)
+            path.lineTo(icon_x + 16, cy - 2)
+            path.lineTo(icon_x + 16, cy + 7)
+            path.lineTo(icon_x + 2, cy + 7)
+            path.closeSubpath()
+            painter.drawPath(path)
+            painter.setPen(QPen(QColor(p["ACCENT"]), 1.2))
+            painter.drawLine(QPointF(icon_x + 11, cy - 7), QPointF(icon_x + 11, cy - 2))
+            painter.drawLine(QPointF(icon_x + 11, cy - 2), QPointF(icon_x + 16, cy - 2))
+            painter.setPen(QPen(QColor(p["RULE"]), 1.1))
+            painter.drawLine(QPointF(icon_x + 5, cy + 2), QPointF(icon_x + 12, cy + 2))
+
+        text_x = icon_x + 28
+        meta_font = components._font(9, components.WEIGHT_BOLD, tracking=0.9)
+        meta_metrics = QFontMetrics(meta_font)
+        meta_w = 0
+        if meta:
+            label = meta.upper()
+            meta_w = meta_metrics.horizontalAdvance(label) + 12
+            painter.setFont(meta_font)
+            painter.setPen(QColor(p["TEXT_MUTED"]))
+            painter.drawText(
+                QRect(inner.right() - meta_w, inner.top(), meta_w, inner.height()),
+                Qt.AlignRight | Qt.AlignVCenter,
+                label,
+            )
+        title_font = components._font(13, components.WEIGHT_DEMI if kind == "dir" else components.WEIGHT_NORMAL)
+        title_metrics = QFontMetrics(title_font)
+        title_w = max(30, inner.right() - meta_w - text_x - 8)
+        painter.setFont(title_font)
+        painter.setPen(QColor(p["TEXT"]))
+        painter.drawText(
+            QRect(text_x, inner.top(), title_w, inner.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            title_metrics.elidedText(name, Qt.ElideRight, title_w),
+        )
+        painter.restore()
+
+
+class TaskRowDelegate(QStyledItemDelegate):
+    """A task line: round tick, title, and a quiet bucket/due margin.
+
+    The tick is painted (and clickable) so the row never shows the old ASCII
+    ``[ ]``/``[x]`` list. Completed tasks move under a small "Done" divider,
+    sink to muted ink, and carry a strike-through.
+    """
+
+    ROW_HEIGHT = 40
+    HEADER_HEIGHT = 34
+    TICK_ZONE = 42
+
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+
+    def sizeHint(self, option, index):
+        payload = index.data(TASK_ROW_ROLE)
+        if isinstance(payload, dict) and payload.get("header"):
+            return QSize(0, self.HEADER_HEIGHT)
+        return QSize(0, self.ROW_HEIGHT)
+
+    def paint(self, painter, option, index):
+        payload = index.data(TASK_ROW_ROLE)
+        if not isinstance(payload, dict):
+            super().paint(painter, option, index)
+            return
+        try:
+            p = theme.palette(base_dir=self._base_dir)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = QRect(option.rect)
+
+        if payload.get("header"):
+            text = str(payload.get("title") or "Done").upper()
+            font = components._font(9, components.WEIGHT_BOLD, tracking=1.2)
+            painter.setFont(font)
+            metrics = QFontMetrics(font)
+            painter.setPen(QColor(p["CLAY"]))
+            used = metrics.horizontalAdvance(text)
+            y = rect.top() + max(0, (rect.height() - metrics.height()) // 2)
+            painter.drawText(QRect(rect.left() + 8, y, used + 4, metrics.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
+            line_y = y + metrics.height() // 2
+            painter.setPen(QPen(QColor(p["RULE"]), 1))
+            painter.drawLine(rect.left() + 16 + used, line_y, rect.right() - 8, line_y)
+            painter.restore()
+            return
+
+        inner = rect.adjusted(6, 2, -6, -2)
+        if _option_is_selected(option, index):
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT_WASH"]))
+            painter.drawRoundedRect(inner, 7, 7)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawRoundedRect(QRect(inner.left(), inner.top() + 7, 2, max(0, inner.height() - 14)), 1, 1)
+
+        completed = bool(payload.get("completed"))
+        title = str(payload.get("title") or "")
+        bucket = str(payload.get("bucket") or "").title()
+        due = str(payload.get("due") or "")
+        overdue = bool(payload.get("overdue")) and not completed
+
+        cx = inner.left() + 17
+        cy = inner.center().y() + 1
+        radius = 8.0
+        if completed:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawEllipse(QPointF(cx, cy), radius, radius)
+            tick = QPainterPath()
+            tick.moveTo(cx - 3.6, cy + 0.1)
+            tick.lineTo(cx - 1.1, cy + 2.7)
+            tick.lineTo(cx + 3.9, cy - 2.8)
+            pen = QPen(QColor(p["TEXT_ON_ACCENT"]), 1.7)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(tick)
+        else:
+            pen = QPen(QColor(p["RULE_STRONG"]), 1.4)
+            pen.setCapStyle(Qt.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(QColor(p["INPUT_BG"]))
+            painter.drawEllipse(QPointF(cx, cy), radius, radius)
+
+        meta_font = components._font(10, components.WEIGHT_NORMAL)
+        meta_metrics = QFontMetrics(meta_font)
+        bucket_font = components._font(9, components.WEIGHT_BOLD, tracking=0.9)
+        bucket_metrics = QFontMetrics(bucket_font)
+
+        meta_right = inner.right() - 8
+        meta_left = meta_right
+        if due:
+            due_text = meta_metrics.elidedText(due, Qt.ElideRight, 118)
+            due_w = meta_metrics.horizontalAdvance(due_text)
+            painter.setFont(meta_font)
+            painter.setPen(QColor(p["CLAY"] if overdue else p["TEXT_MUTED"]))
+            painter.drawText(
+                QRect(meta_right - due_w, inner.top(), due_w + 2, inner.height()),
+                Qt.AlignRight | Qt.AlignVCenter,
+                due_text,
+            )
+            meta_left = meta_right - due_w - 12
+        if bucket and inner.width() >= 380:
+            bucket_text = bucket.upper()
+            bucket_w = bucket_metrics.horizontalAdvance(bucket_text)
+            if meta_left - bucket_w > inner.left() + 90:
+                painter.setFont(bucket_font)
+                painter.setPen(QColor(p["TEXT_MUTED"]))
+                painter.drawText(
+                    QRect(meta_left - bucket_w, inner.top(), bucket_w + 2, inner.height()),
+                    Qt.AlignRight | Qt.AlignVCenter,
+                    bucket_text,
+                )
+                meta_left -= bucket_w + 12
+
+        title_x = inner.left() + 38
+        title_w = max(30, meta_left - title_x - 8)
+        title_font = components._font(13, components.WEIGHT_NORMAL if completed else components.WEIGHT_DEMI)
+        title_metrics = QFontMetrics(title_font)
+        painter.setFont(title_font)
+        painter.setPen(QColor(p["TEXT_MUTED"] if completed else p["TEXT"]))
+        elided = title_metrics.elidedText(title, Qt.ElideRight, title_w)
+        title_rect = QRect(title_x, inner.top(), title_w, inner.height())
+        painter.drawText(title_rect, Qt.AlignLeft | Qt.AlignVCenter, elided)
+        if completed:
+            shown = title_metrics.horizontalAdvance(elided)
+            y = title_rect.center().y() + 1
+            painter.setPen(QPen(QColor(p["TEXT_MUTED"]), 1))
+            painter.drawLine(title_x, y, title_x + shown, y)
+        painter.restore()
+
+
+class SiteRowDelegate(QStyledItemDelegate):
+    """A saved-site row: small monogram tile, title, host on a second line."""
+
+    ROW_HEIGHT = 54
+
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+
+    def sizeHint(self, option, index):
+        return QSize(0, self.ROW_HEIGHT)
+
+    def paint(self, painter, option, index):
+        payload = index.data(SITE_ROW_ROLE)
+        if not isinstance(payload, dict):
+            super().paint(painter, option, index)
+            return
+        try:
+            p = theme.palette(base_dir=self._base_dir)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = QRect(option.rect)
+        inner = rect.adjusted(4, 2, -4, -2)
+        if _option_is_selected(option, index):
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT_WASH"]))
+            painter.drawRoundedRect(inner, 8, 8)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawRoundedRect(QRect(inner.left(), inner.top() + 10, 2, max(0, inner.height() - 20)), 1, 1)
+
+        title = str(payload.get("title") or "Site")
+        host = str(payload.get("host") or "")
+        tile = QRect(inner.left() + 10, inner.top() + (inner.height() - 28) // 2, 28, 28)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(p["ACCENT_WASH"]))
+        painter.drawRoundedRect(tile, 7, 7)
+        letter_font = components._font(13, components.WEIGHT_DEMI, p.get("FONT_DISPLAY") or components.DISPLAY_FAMILY)
+        painter.setFont(letter_font)
+        painter.setPen(QColor(p["ACCENT_HOVER"]))
+        painter.drawText(tile, Qt.AlignCenter, (title.strip()[:1] or "·").upper())
+
+        text_x = tile.right() + 12
+        text_w = max(30, inner.right() - text_x - 8)
+        title_font = components._font(13, components.WEIGHT_DEMI)
+        title_metrics = QFontMetrics(title_font)
+        host_font = components._font(11, components.WEIGHT_NORMAL)
+        host_metrics = QFontMetrics(host_font)
+        block = title_metrics.height() + 1 + host_metrics.height()
+        top = inner.top() + max(0, (inner.height() - block) // 2)
+        painter.setFont(title_font)
+        painter.setPen(QColor(p["TEXT"]))
+        painter.drawText(
+            QRect(text_x, top, text_w, title_metrics.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            title_metrics.elidedText(title, Qt.ElideRight, text_w),
+        )
+        painter.setFont(host_font)
+        painter.setPen(QColor(p["TEXT_MUTED"]))
+        painter.drawText(
+            QRect(text_x, top + title_metrics.height() + 1, text_w, host_metrics.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            host_metrics.elidedText(host, Qt.ElideRight, text_w),
+        )
+        painter.restore()
+
+
+class MeiMonthCalendar(QWidget):
+    """The Personal Calendar's month grid, painted from the active palette.
+
+    Qt's stock QCalendarWidget could not be tamed by QSS: weekend numbers
+    painted red, the selected range spilled across days, and the cells grew
+    into slabs. This is a Monday-first month grid with a serif month title,
+    quiet arrows, a filled accent circle for the selected day, an outline for
+    today, and a small dot under days that hold events. Keyboard arrows move
+    by day/week; PageUp/PageDown change month.
+    """
+
+    selectionChanged = QtCore.pyqtSignal()
+
+    HEADER_H = 42
+    WEEKDAY_H = 24
+
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+        self._selected = QDate.currentDate()
+        self._month = QDate(self._selected.year(), self._selected.month(), 1)
+        self._marked = set()
+        self._hover_date = QDate()
+        self._hover_nav = ""
+        # Painted motion: the accent disk eases from the old selected day to
+        # the new one, and marks breathe in when a month loads.
+        self._sel_center = QPointF()
+        self._sel_radius = 14.5
+        self._sel_anim = None
+        self._month_slide = 0.0
+        self._month_anim = None
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMinimumHeight(296)
+        self.setMaximumHeight(324)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+
+    # -- public API compatible with the stock QCalendarWidget surface used by the page
+    def selectedDate(self) -> QDate:
+        return QDate(self._selected)
+
+    def setSelectedDate(self, date) -> None:
+        if not isinstance(date, QDate) or not date.isValid():
+            return
+        changed = date != self._selected
+        same_month = date.year() == self._selected.year() and date.month() == self._selected.month()
+        old_center = QPointF(self._sel_center)
+        self._selected = QDate(date)
+        self._month = QDate(date.year(), date.month(), 1)
+        self._animate_selection(old_center)
+        self.update()
+        if changed or not same_month:
+            self.selectionChanged.emit()
+
+    def _day_center(self, date: QDate) -> QPointF:
+        rect = self._content_rect()
+        grid = self._grid_area(rect)
+        dates = self._dates()
+        try:
+            index = dates.index(date)
+        except ValueError:
+            return QPointF()
+        row, col = divmod(index, 7)
+        cell = self._cell_rect(grid, row, col)
+        center = cell.center()
+        return QPointF(center.x(), center.y() - 1)
+
+    def _animate_selection(self, old_center: QPointF) -> None:
+        from litebrowser.ui import motion
+
+        if self._sel_anim is not None:
+            try:
+                self._sel_anim.stop()
+                self._sel_anim.deleteLater()
+            except RuntimeError:
+                pass
+            self._sel_anim = None
+        target = self._day_center(self._selected)
+        if target.isNull() or old_center.isNull() or old_center == target:
+            self._sel_center = target
+            return
+        span = motion.duration(self._base_dir, "standard")
+        if span <= 0:
+            self._sel_center = target
+            return
+        anim = QtCore.QVariantAnimation(self)
+        anim.setDuration(max(90, int(span)))
+        anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+        anim.setStartValue(old_center)
+        anim.setEndValue(target)
+
+        def _tick(value):
+            try:
+                self._sel_center = QPointF(value)
+                self.update()
+            except RuntimeError:
+                pass
+
+        anim.valueChanged.connect(_tick)
+        anim.finished.connect(lambda: setattr(self, "_sel_center", target))
+        anim.finished.connect(anim.deleteLater)
+        self._sel_anim = anim
+        anim.start()
+
+    def _animate_month(self, delta: int) -> None:
+        from litebrowser.ui import motion
+
+        if self._month_anim is not None:
+            try:
+                self._month_anim.stop()
+                self._month_anim.deleteLater()
+            except RuntimeError:
+                pass
+            self._month_anim = None
+        if not delta:
+            self._month_slide = 0.0
+            return
+        span = motion.duration(self._base_dir, "standard")
+        if span <= 0:
+            self._month_slide = 0.0
+            return
+        start = -float(delta) * 14.0
+        anim = QtCore.QVariantAnimation(self)
+        anim.setDuration(max(110, int(span)))
+        anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+        anim.setStartValue(start)
+        anim.setEndValue(0.0)
+
+        def _tick(value):
+            try:
+                self._month_slide = float(value)
+                self.update()
+            except RuntimeError:
+                pass
+
+        anim.valueChanged.connect(_tick)
+        anim.finished.connect(anim.deleteLater)
+        self._month_anim = anim
+        anim.start()
+
+    def monthShown(self) -> QDate:
+        return QDate(self._month)
+
+    def _go_to_month(self, target: QDate, *, slide: int = 0) -> None:
+        """Move the visible month and keep the selected day inside it.
+
+        The day-of-month is kept when it exists in the target month and clamped
+        to the last day otherwise (31 Jan -> 28/29 Feb), matching the stock
+        calendar's month navigation.
+        """
+        target = QDate(target.year(), target.month(), 1)
+        if not target.isValid():
+            return
+        selected = QDate(
+            target.year(),
+            target.month(),
+            min(self._selected.day(), target.daysInMonth()),
+        )
+        old_center = QPointF(self._sel_center)
+        if old_center.isNull():
+            old_center = self._day_center(self._selected)
+        changed = selected != self._selected
+        self._month = target
+        self._selected = selected
+        self._animate_month(slide)
+        self._animate_selection(old_center)
+        self.update()
+        if changed:
+            self.selectionChanged.emit()
+
+    def setCurrentPage(self, year: int, month: int) -> None:
+        target = QDate(int(year), int(month), 1)
+        if target.isValid():
+            self._go_to_month(target)
+
+    def showSelectedDate(self) -> None:
+        self._month = QDate(self._selected.year(), self._selected.month(), 1)
+        self._month_slide = 0.0
+        if self._sel_anim is not None:
+            try:
+                self._sel_anim.stop()
+                self._sel_anim.deleteLater()
+            except RuntimeError:
+                pass
+            self._sel_anim = None
+        target = self._day_center(self._selected)
+        if not target.isNull():
+            self._sel_center = target
+        self.update()
+
+    def set_marked_dates(self, dates) -> None:
+        self._marked = {str(value) for value in (dates or ()) if value}
+        self.update()
+
+    def marked_dates(self):
+        return set(self._marked)
+
+    # -- geometry helpers
+    def _content_rect(self):
+        return QRect(self.rect()).adjusted(8, 0, -8, -4)
+
+    def _nav_rects(self, rect):
+        prev_rect = QRect(rect.right() - 60, 5, 26, 28)
+        next_rect = QRect(rect.right() - 32, 5, 26, 28)
+        return prev_rect, next_rect
+
+    def _grid_area(self, rect):
+        top = self.HEADER_H + self.WEEKDAY_H
+        area = QRect(rect.left(), rect.top() + top, rect.width(), max(120, rect.height() - top))
+        return area
+
+    def _cell_rect(self, area, row, col):
+        col_w = area.width() / 7.0
+        row_h = area.height() / 6.0
+        x = int(area.left() + col * col_w)
+        y = int(area.top() + row * row_h)
+        return QRect(x, y, int(col_w), int(row_h))
+
+    def _dates(self):
+        first = QDate(self._month.year(), self._month.month(), 1)
+        offset = first.dayOfWeek() - 1  # Monday-first
+        return [first.addDays(index - offset) for index in range(42)]
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._sel_anim is not None:
+            try:
+                self._sel_anim.stop()
+                self._sel_anim.deleteLater()
+            except RuntimeError:
+                pass
+            self._sel_anim = None
+        self._sel_center = self._day_center(self._selected)
+        self.update()
+
+    # -- paint
+    def paintEvent(self, _event):
+        try:
+            p = theme.palette(base_dir=self._base_dir)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = self._content_rect()
+
+        # Month title, editorial serif
+        title_font = components._font(17, components.WEIGHT_DEMI, p.get("FONT_DISPLAY") or components.DISPLAY_FAMILY)
+        painter.setFont(title_font)
+        painter.setPen(QColor(p["TEXT"]))
+        painter.drawText(
+            QRect(rect.left() + 4, 2, max(60, rect.width() - 80), self.HEADER_H - 4),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            self._month.toString("MMMM yyyy"),
+        )
+        if self._sel_center.isNull():
+            self._sel_center = self._day_center(self._selected)
+
+        # Quiet month arrows
+        prev_rect, next_rect = self._nav_rects(rect)
+        for key, target, points_left in (
+            ("prev", prev_rect, True),
+            ("next", next_rect, False),
+        ):
+            if self._hover_nav == key:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(p["ITEM_HOVER"]))
+                painter.drawRoundedRect(target, 6, 6)
+            pen = QPen(QColor(p["TEXT"] if self._hover_nav == key else p["TEXT_MUTED"]), 1.6)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
+            cx, cy = target.center().x() + 0.5, target.center().y() + 0.5
+            path = QPainterPath()
+            if points_left:
+                path.moveTo(cx + 2.5, cy - 4.5)
+                path.lineTo(cx - 2.0, cy)
+                path.lineTo(cx + 2.5, cy + 4.5)
+            else:
+                path.moveTo(cx - 2.5, cy - 4.5)
+                path.lineTo(cx + 2.0, cy)
+                path.lineTo(cx - 2.5, cy + 4.5)
+            painter.drawPath(path)
+
+        grid = self._grid_area(rect)
+        # Weekday row
+        wk_font = components._font(9, components.WEIGHT_BOLD, tracking=0.8)
+        painter.setFont(wk_font)
+        painter.setPen(QColor(p["TEXT_MUTED"]))
+        col_w = grid.width() / 7.0
+        for col, label in enumerate(("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")):
+            cell = QRect(
+                int(grid.left() + col * col_w),
+                rect.top() + self.HEADER_H,
+                int(col_w),
+                self.WEEKDAY_H,
+            )
+            painter.drawText(cell, Qt.AlignCenter, label)
+
+        today = QDate.currentDate()
+        dates = self._dates()
+        day_font = components._font(12, components.WEIGHT_NORMAL)
+        day_font_bold = components._font(12, components.WEIGHT_DEMI)
+        # Month flip: the whole day grid eases sideways a few pixels (never
+        # more than 14) so changing months reads as a turn of the page.
+        if abs(self._month_slide) > 0.01:
+            painter.save()
+            painter.translate(self._month_slide, 0)
+        for index, date in enumerate(dates):
+            row, col = divmod(index, 7)
+            cell = self._cell_rect(grid, row, col)
+            in_month = date.month() == self._month.month() and date.year() == self._month.year()
+            is_today = date == today
+            has_events = date.toString("yyyy-MM-dd") in self._marked
+            center = cell.center()
+            radius = 14.5
+
+            if date == self._hover_date and date != self._selected and in_month:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(p["ITEM_HOVER"]))
+                painter.drawRoundedRect(cell.adjusted(6, 3, -6, -3), 8, 8)
+
+            if is_today and date != self._selected:
+                pen = QPen(QColor(p["ACCENT_QUIET"]), 1.4)
+                painter.setPen(pen)
+                painter.setBrush(Qt.NoBrush)
+                painter.drawEllipse(QPointF(center.x(), center.y() - 1), radius, radius)
+
+            painter.setFont(day_font_bold if (date == self._selected or is_today) else day_font)
+            if date == self._selected:
+                painter.setPen(QColor(p["TEXT_ON_ACCENT"]))
+            elif not in_month:
+                painter.setPen(QColor(p["TEXT_DIM"]))
+            elif is_today:
+                painter.setPen(QColor(p["ACCENT_HOVER"]))
+            else:
+                painter.setPen(QColor(p["TEXT"]))
+            number_rect = QRect(cell.left(), cell.top(), cell.width(), cell.height() - 4)
+            painter.drawText(number_rect, Qt.AlignCenter, str(date.day()))
+            if has_events:
+                painter.setPen(Qt.NoPen)
+                dot = QColor(p["TEXT_ON_ACCENT"]) if date == self._selected else QColor(p["ACCENT"] if in_month else p["TEXT_DIM"])
+                painter.setBrush(dot)
+                painter.drawEllipse(QPointF(center.x(), cell.bottom() - 5), 2.0, 2.0)
+
+        # The selected-day disk is painted on top (it glides between cells
+        # during a selection change; the number is redrawn in light ink).
+        if not self._sel_center.isNull():
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawEllipse(self._sel_center, self._sel_radius, self._sel_radius)
+            for index, date in enumerate(dates):
+                if date == self._selected:
+                    row, col = divmod(index, 7)
+                    cell = self._cell_rect(grid, row, col)
+                    painter.setFont(day_font_bold)
+                    painter.setPen(QColor(p["TEXT_ON_ACCENT"]))
+                    painter.drawText(QRect(cell.left(), cell.top(), cell.width(), cell.height() - 4), Qt.AlignCenter, str(date.day()))
+                    break
+        if abs(self._month_slide) > 0.01:
+            painter.restore()
+        painter.end()
+
+    # -- interaction
+    def _hit_nav(self, pos):
+        rect = self._content_rect()
+        prev_rect, next_rect = self._nav_rects(rect)
+        if prev_rect.contains(pos):
+            return "prev"
+        if next_rect.contains(pos):
+            return "next"
+        return ""
+
+    def _hit_date(self, pos):
+        rect = self._content_rect()
+        grid = self._grid_area(rect)
+        if not grid.contains(pos):
+            return None
+        col_w = grid.width() / 7.0
+        row_h = grid.height() / 6.0
+        col = int((pos.x() - grid.left()) / col_w)
+        row = int((pos.y() - grid.top()) / row_h)
+        if not (0 <= row < 6 and 0 <= col < 7):
+            return None
+        return self._dates()[row * 7 + col]
+
+    def _shift_month(self, delta: int):
+        if not delta:
+            return
+        self._go_to_month(self._month.addMonths(int(delta)), slide=1 if delta > 0 else -1)
+
+    def mouseMoveEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        nav = self._hit_nav(pos)
+        date = self._hit_date(pos) if not nav else None
+        if nav != self._hover_nav or date != self._hover_date:
+            self._hover_nav = nav
+            self._hover_date = date or QDate()
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover_nav = ""
+        self._hover_date = QDate()
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        nav = self._hit_nav(pos)
+        if nav == "prev":
+            self._shift_month(-1)
+            event.accept()
+            return
+        if nav == "next":
+            self._shift_month(1)
+            event.accept()
+            return
+        date = self._hit_date(pos)
+        if date is not None:
+            self.setSelectedDate(date)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        delta = None
+        if key == Qt.Key_Left:
+            delta = -1
+        elif key == Qt.Key_Right:
+            delta = 1
+        elif key == Qt.Key_Up:
+            delta = -7
+        elif key == Qt.Key_Down:
+            delta = 7
+        if delta is not None:
+            self.setSelectedDate(self._selected.addDays(delta))
+            event.accept()
+            return
+        if key == Qt.Key_PageUp:
+            self._shift_month(-1)
+            event.accept()
+            return
+        if key == Qt.Key_PageDown:
+            self._shift_month(1)
+            event.accept()
+            return
+        if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.selectionChanged.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+

@@ -52,15 +52,21 @@ class BoardsPageMixin:
     def _build_boards_page(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(12, 10, 12, 12)
-        l.setSpacing(8)
-        l.addWidget(components.page_header("Idea Boards", "Sticky cards, ink and links on one wall"))
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(12)
+        l.addWidget(
+            components.page_header(
+                "Idea Boards",
+                "Sticky cards, ink and links on one wall.",
+                kicker="Studio",
+            )
+        )
 
         # ---- Primary toolbar: the verbs, then the mode those verbs act in. ----
         self._board_toolbar = QWidget()
         self._board_toolbar.setObjectName("BoardToolbar")
         toolbar_layout = QVBoxLayout(self._board_toolbar)
-        toolbar_layout.setContentsMargins(8, 6, 8, 7)
+        toolbar_layout.setContentsMargins(0, 0, 0, 8)
         toolbar_layout.setSpacing(6)
 
         primary = QHBoxLayout()
@@ -88,20 +94,17 @@ class BoardsPageMixin:
         self.chk_board_grid.setToolTip(
             "Show a faint dot grid on the paper; it is not part of the board"
         )
-        mode_caption = QLabel("Mode")
-        mode_caption.setObjectName("BoardToolLabel")
         primary.addWidget(self.btn_add_card)
-        primary.addSpacing(4)
-        primary.addWidget(mode_caption)
+        primary.addSpacing(6)
         primary.addWidget(self.btn_mode_pan)
         primary.addWidget(self.btn_mode_draw)
         primary.addWidget(self.btn_mode_link)
-        primary.addSpacing(4)
+        primary.addSpacing(8)
         primary.addWidget(self.btn_board_undo)
         primary.addWidget(self.btn_board_redo)
         primary.addStretch(1)
         primary.addWidget(self.chk_board_grid)
-        primary.addSpacing(4)
+        primary.addSpacing(2)
         primary.addWidget(
             more_menu(
                 (
@@ -141,7 +144,7 @@ class BoardsPageMixin:
         self.cmb_pen_color.setAccessibleName("Pen color preset")
         self.cmb_pen_color.setToolTip("Ink colour for new strokes")
         self.cmb_pen_color.setMinimumWidth(98)
-        self.btn_pen_custom = ghost_button("Color…", "Choose any drawing color")
+        self.btn_pen_custom = ghost_button("Color", "Choose any drawing color")
         self.cmb_pen_width = QComboBox()
         for label, value in (("1 px", 1.0), ("3 px", 3.0), ("6 px", 6.0), ("12 px", 12.0), ("24 px", 24.0)):
             self.cmb_pen_width.addItem(label, value)
@@ -153,20 +156,20 @@ class BoardsPageMixin:
         self.sld_board_opacity = QSlider(Qt.Horizontal)
         self.sld_board_opacity.setRange(5, 100)
         self.sld_board_opacity.setValue(100)
-        self.sld_board_opacity.setFixedWidth(110)
+        self.sld_board_opacity.setFixedWidth(94)
         self.sld_board_opacity.setAccessibleName("Ink opacity")
         self.sld_board_opacity.setToolTip("Opacity of new strokes")
         self.lbl_board_opacity = QLabel("100%")
         self.lbl_board_opacity.setObjectName("BoardToolLabel")
         self.lbl_board_opacity.setFixedWidth(40)
-        self.btn_canvas_color = ghost_button("Paper…", "Choose the canvas background color")
+        self.btn_canvas_color = ghost_button("Paper", "Choose the canvas background color")
         self.btn_canvas_color.setEnabled(False)
 
         self._board_settings = QWidget()
         self._board_settings.setObjectName("BoardSettings")
         tools_row = QHBoxLayout(self._board_settings)
         tools_row.setContentsMargins(0, 0, 0, 0)
-        tools_row.setSpacing(10)
+        tools_row.setSpacing(8)
         opacity_field = QWidget()
         opacity_field.setObjectName("BoardToolField")
         opacity_row = QHBoxLayout(opacity_field)
@@ -215,7 +218,7 @@ class BoardsPageMixin:
         self.boards_list.setMaximumWidth(320)
         self.boards_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.boards_list.setTextElideMode(Qt.ElideRight)
-        self.boards_list.setItemDelegate(BoardRowDelegate(self.boards_list))
+        self.boards_list.setItemDelegate(BoardRowDelegate(self.boards_list, base_dir=self.base_dir))
         self.boards_list.setUniformItemSizes(True)
         self.boards_list.currentItemChanged.connect(self._load_selected_board)
         shelf.addWidget(self.boards_list, 1)
@@ -264,7 +267,7 @@ class BoardsPageMixin:
         self.board_view.setScene(self.board_scene)
         # The desk follows the theme; the saved paper colour never does.
         try:
-            desk = QColor(theme.palette().get("SURFACE_SUNK", "#b7b8b8"))
+            desk = QColor(theme.palette(base_dir=self.base_dir).get("SURFACE_SUNK", "#b7b8b8"))
             if desk.isValid():
                 self.board_view.set_desk_color(desk.darker(104).name())
         except (KeyError, RuntimeError, TypeError) as exc:
@@ -284,10 +287,11 @@ class BoardsPageMixin:
         empty_box.setContentsMargins(24, 28, 24, 28)
         empty_box.setSpacing(8)
         empty_box.setAlignment(Qt.AlignCenter)
-        empty_glyph = QLabel("◈")
-        empty_glyph.setObjectName("EmptyGlyph")
-        empty_glyph.setAlignment(Qt.AlignCenter)
-        empty_box.addWidget(empty_glyph)
+        empty_art = QLabel()
+        empty_art.setObjectName("EmptyArt")
+        empty_art.setAlignment(Qt.AlignCenter)
+        empty_art.setPixmap(components.illustration("cards", 60))
+        empty_box.addWidget(empty_art, 0, Qt.AlignHCenter)
         self._board_empty_title = QLabel("No boards yet")
         self._board_empty_title.setObjectName("BoardEmptyTitle")
         self._board_empty_title.setAlignment(Qt.AlignCenter)
@@ -576,8 +580,18 @@ class BoardsPageMixin:
                 self._board_saved_id = self.current_board_id
                 self._board_disk_snapshot = {key: copy.deepcopy(board.get(key, "#ffffff" if key == "background" else [])) for key in ("nodes", "strokes", "edges", "background")}
                 self.board_view.fit_canvas()
+                parts = []
+                node_count = len(board.get("nodes", []))
+                edge_count = len(board.get("edges", []))
+                stroke_count = len(board.get("strokes", []))
+                if node_count:
+                    parts.append(f"{node_count} sticky card{'s' if node_count != 1 else ''}")
+                if edge_count:
+                    parts.append(f"{edge_count} link{'s' if edge_count != 1 else ''}")
+                if stroke_count:
+                    parts.append(f"{stroke_count} ink stroke{'s' if stroke_count != 1 else ''}")
                 self.lbl_board_hint.setText(
-                    f"{len(board.get('nodes', []))} sticky cards · {len(board.get('edges', []))} links · {len(board.get('strokes', []))} ink strokes"
+                    " · ".join(parts) if parts else "A blank sheet — place a sticky or draw a line."
                 )
                 break
 
@@ -636,7 +650,7 @@ class BoardsPageMixin:
         self.board_view.set_pen(color, width, self.sld_board_opacity.value() / 100)
         # A swatch carries the current ink; the old "Color #292D32" label made
         # this control the widest thing in the settings row for no benefit.
-        self.btn_pen_custom.setText("Color…")
+        self.btn_pen_custom.setText("Color")
         self.btn_pen_custom.setIcon(QIcon(_color_dot(color)))
         self.btn_pen_custom.setToolTip(f"Current ink: {color.upper()} · choose a custom color")
 

@@ -6,7 +6,7 @@
 ; wipes someone's notes.
 
 #define MyAppName "Mei Tea Room Edition"
-#define MyAppVersion "1.0.4.0"
+#define MyAppVersion "1.0.5.0"
 #define MyAppExeName "Mei.exe"
 
 [Setup]
@@ -27,7 +27,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 
 [Files]
 Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; web_support (~600 MB) is served from beside the exe, so install it too:
+; Public web_support sites are staged beside the exe by tools/build_release.py:
 Source: "dist\web_support\*"; DestDir: "{app}\web_support"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]

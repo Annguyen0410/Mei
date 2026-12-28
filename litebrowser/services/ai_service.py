@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -62,17 +63,19 @@ def _chunks(text: str, size: int = 1100):
     return parts or [text[:size]]
 
 
-_index_signature_cache: dict[str, tuple[float, str]] = {}
+_index_signature_cache: dict[str, tuple[int, float, str]] = {}
 # Bumped by rebuild/reindex entry points so an immediate recheck after a data
 # mutation never returns the stale cached signature (a plain TTL made the
 # auto-refresh test flaky and could serve stale results to the user).
 _index_signature_epoch = 0
+_index_signature_lock = threading.RLock()
 
 
 def reset_index_signature_cache():
     global _index_signature_epoch
-    _index_signature_epoch += 1
-    _index_signature_cache.clear()
+    with _index_signature_lock:
+        _index_signature_epoch += 1
+        _index_signature_cache.clear()
 
 
 def _index_signature(base_dir: str) -> str:
@@ -83,9 +86,10 @@ def _index_signature(base_dir: str) -> str:
     entry point (rebuild_index, note/task/event/board writes) resets the
     epoch, so callers immediately after a change always recompute."""
     now = time.time()
-    cached = _index_signature_cache.get(base_dir)
-    if cached and cached[0] == _index_signature_epoch and now - cached[1] < 3.0:
-        return cached[2]
+    with _index_signature_lock:
+        cached = _index_signature_cache.get(base_dir)
+        if cached and cached[0] == _index_signature_epoch and now - cached[1] < 3.0:
+            return cached[2]
     paths = (
         prefs.bookmarks_path(base_dir), prefs.history_path(base_dir), prefs.downloads_list_path(base_dir),
         life_service.tasks_path(base_dir), life_service.calendar_path(base_dir), life_service.boards_path(base_dir),
@@ -113,7 +117,8 @@ def _index_signature(base_dir: str) -> str:
                 # changes the signature, which is the conservative direction.
                 _log.debug("index signature skipped %s: %s", name, exc)
     signature = hashlib.blake2s("\0".join(rows).encode("utf-8", "surrogatepass"), digest_size=16).hexdigest()
-    _index_signature_cache[base_dir] = (_index_signature_epoch, now, signature)
+    with _index_signature_lock:
+        _index_signature_cache[base_dir] = (_index_signature_epoch, now, signature)
     return signature
 
 

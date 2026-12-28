@@ -14,8 +14,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from PyQt5.QtCore import QEvent, QPoint, QRect, Qt, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
-from PyQt5.QtGui import QIcon, QKeySequence
+from PyQt5.QtCore import QEvent, QObject, QPoint, QRect, Qt, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
+from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
     QApplication,
     QCompleter,
@@ -67,6 +67,45 @@ from litebrowser.ui.shell.pages import (
 )
 
 
+def _set_stylesheet_if_changed(widget, qss: str) -> bool:
+    """Apply QSS only when the widget does not already carry that exact sheet.
+
+    Re-applying the same ~46 KB main sheet forces Qt to reparse it and
+    repolish the whole subtree. During startup every page was repolished even
+    though child pages with no own sheet already inherit the shell's sheet.
+    """
+    if widget.styleSheet() == qss:
+        return False
+    widget.setStyleSheet(qss)
+    return True
+
+
+class _PageSlideReceiver(QObject):
+    """Applies one workspace slide-in step to its page; parented to the shell
+    so it lives exactly as long as the animation that calls it."""
+
+    def __init__(self, shell, page, dx, dy):
+        super().__init__(shell)
+        self._page = page
+        self._dx = float(dx)
+        self._dy = float(dy)
+        try:
+            self._rect = shell.stack.contentsRect()
+        except (AttributeError, RuntimeError):
+            self._rect = None
+
+    def apply(self, value):
+        if self._rect is None:
+            return
+        try:
+            t = float(value)
+            self._page.setGeometry(
+                self._rect.adjusted(int(round(self._dx * t)), int(round(self._dy * t)), 0, 0)
+            )
+        except (RuntimeError, TypeError, ValueError):
+            pass
+
+
 class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMixin, RoutinesMixin, SyncMixin, OmnibarMixin, QMainWindow):
     update_checked = pyqtSignal(object, bool)
     update_progress = pyqtSignal(int, int)
@@ -110,9 +149,11 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # Brand comes from core/product.py: the taskbar used to spell out a name
         # the exe, installer and data folder did not share.
         self.setWindowTitle(f"{app_version.APP_NAME} - {title_suffix}")
-        from litebrowser.ui.icons import app_icon_path
+        from litebrowser.ui.icons import app_icon
 
-        self.setWindowIcon(QIcon(app_icon_path(self.app_dir)))
+        _icon = app_icon(self.app_dir)
+        if not _icon.isNull():
+            self.setWindowIcon(_icon)
         self.resize(1560, 940)
         self.setMinimumSize(760, 560)
         win_titlebar.apply_dark_titlebar(self, enabled=True)
@@ -125,6 +166,9 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         shell_layout.setSpacing(0)
         self._rail_collapsed = False
         self._topbar_collapsed = False
+        self._workspace_order = {}
+        self._workspace_slide_animations = {}
+        self._page_slide_animation = None
 
         # ---------- App top bar: brand + omnibar + actions ----------
         top_bar = QWidget()
@@ -175,6 +219,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         from litebrowser.ui.icons import search_icon
 
         self._omnibar_search_action = self.omnibar.addAction(search_icon("#9ca3af"), QLineEdit.LeadingPosition)
+        self._refresh_search_icon()
         self._omnibar_search_action.setToolTip("Search app features — start typing in the search box")
         self._omnibar_search_action.triggered.connect(self._open_omnibar_feature_finder)
         # Inline feature finder: typing any letters in the omnibar drops a
@@ -297,7 +342,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             (
                 "MAKE & KEEP",
                 (
-                    ("ai", "AI", "✦"),
+                    ("ai", "Ask AI", "✦"),
                     ("personal", "Personal", "◍"),
                     ("library", "Library", "▤"),
                 ),
@@ -342,6 +387,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         status_layout.setSpacing(8)
         self.lbl_status = QLabel("")
         self.lbl_status.setObjectName("StatusPill")
+        self.lbl_status.setTextFormat(Qt.TextFormat.PlainText)
         self.lbl_status_context = QLabel("")
         self.lbl_status_context.setObjectName("MutedLabel")
         status_layout.addWidget(self.lbl_status)
@@ -421,8 +467,12 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         )
         self.browser_page.set_workspace_id(self.browser_workspace_id, persist=False)
         self.history_page = HistoryPage(self)
-        self.ai_page = AIWindow(self.profile_dir, app_dir=self.app_dir, embedded=True)
-        self.personal_page = PersonalWindow(self.profile_dir, app_dir=self.app_dir, embedded=True)
+        self.ai_page = AIWindow(
+            self.profile_dir, app_dir=self.app_dir, embedded=True, inherit_shell_qss=True
+        )
+        self.personal_page = PersonalWindow(
+            self.profile_dir, app_dir=self.app_dir, embedded=True, inherit_shell_qss=True
+        )
         self.library_page = LibraryPage(self)
         self.settings_page = SettingsPage(self)
         self.settings_page.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -476,35 +526,38 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         return theme.dialog_qss(prefs.resolved_auto_theme(self.profile_dir), prefs.get_accent(self.profile_dir))
 
     def eventFilter(self, obj, ev):
-        if obj is QApplication.instance() and ev.type() == QEvent.Type.Quit:
-            windows = [window for window in QApplication.topLevelWidgets() if isinstance(window, AppShell) and not window._closing]
-            if not all(window.persist_state() for window in windows):
-                return True
-        # Arrow keys / Esc steer the inline feature popup while it is open.
-        if obj is getattr(self, "omnibar", None) and getattr(self, "_feature_popup", None) is not None and self._feature_popup.isVisible():
-            if ev.type() == QEvent.Type.KeyPress:
+        # This filter is installed application-wide, so it sees every event in
+        # both shells. Check the cheap event type first instead of querying
+        # QApplication.instance()/widget visibility for every paint and timer
+        # event (hundreds of thousands during startup).
+        event_type = ev.type()
+        if event_type == QEvent.Type.Quit:
+            if obj is QApplication.instance():
+                windows = [window for window in QApplication.topLevelWidgets() if isinstance(window, AppShell) and not window._closing]
+                if not all(window.persist_state() for window in windows):
+                    return True
+        elif event_type == QEvent.Type.KeyPress:
+            # Arrow keys / Esc steer the inline feature popup while it is open.
+            popup = getattr(self, "_feature_popup", None)
+            if obj is getattr(self, "omnibar", None) and popup is not None and popup.isVisible():
                 key = ev.key()
                 if key == Qt.Key_Down:
-                    self._feature_popup.setCurrentRow(min(self._feature_popup.count() - 1, self._feature_popup.currentRow() + 1))
+                    popup.setCurrentRow(min(popup.count() - 1, popup.currentRow() + 1))
                     return True
                 if key == Qt.Key_Up:
-                    self._feature_popup.setCurrentRow(max(0, self._feature_popup.currentRow() - 1))
+                    popup.setCurrentRow(max(0, popup.currentRow() - 1))
                     return True
                 if key == Qt.Key_Escape:
                     self._hide_feature_popup()
                     return True
-        # Outside click (anywhere but the popup or the omnibar) closes it,
-        # mimicking the Qt.Popup dismissal without stealing keyboard focus.
-        if (
-            obj is not self
-            and isinstance(obj, QWidget)
-            and getattr(self, "_feature_popup", None) is not None
-            and self._feature_popup.isVisible()
-            and ev.type() == QEvent.Type.MouseButtonPress
-        ):
-            if obj is self._feature_popup or obj is self.omnibar or self._feature_popup.isAncestorOf(obj):
-                return False
-            self._hide_feature_popup()
+        elif event_type == QEvent.Type.MouseButtonPress:
+            # Outside click (anywhere but the popup or the omnibar) closes it,
+            # mimicking the Qt.Popup dismissal without stealing keyboard focus.
+            popup = getattr(self, "_feature_popup", None)
+            if obj is not self and isinstance(obj, QWidget) and popup is not None and popup.isVisible():
+                if obj is popup or obj is self.omnibar or popup.isAncestorOf(obj):
+                    return False
+                self._hide_feature_popup()
         return super().eventFilter(obj, ev)
 
     def _announce_focus(self, status: dict):
@@ -512,9 +565,9 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         if status.get("running"):
             remaining = int(status.get("remaining", 0))
             mm, ss = divmod(remaining, 60)
-            self.lbl_status.setText("🍵 Focus: %02d:%02d left — %s" % (mm, ss, status.get("session", {}).get("label", "")))
+            self.lbl_status.setText("Focus: %02d:%02d left — %s" % (mm, ss, status.get("session", {}).get("label", "")))
         else:
-            self.lbl_status.setText("No café focus pour running. Try /focus 25")
+            self.lbl_status.setText("No focus session running. Try /focus 25")
 
     def toggle_insights(self):
         self._insights_user_toggled = True
@@ -542,7 +595,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             "home": ("Home", "◧"),
             "browser": ("Browser", "↗"),
             "history": ("History", "◷"),
-            "ai": ("AI", "◈"),
+            "ai": ("Ask AI", "✦"),
             "personal": ("Personal", "◍"),
             "library": ("Library", "▤"),
             "settings": ("Settings", "⚙"),
@@ -724,12 +777,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # Re-polishing 8 top-level widgets reparses a ~790-line QSS sheet and
         # repaints every child. Only do it when the theme/accent actually
         # changed (v6.4 did it for every omnibar command — visible lag).
-        qss_key = (theme_name, prefs.get_accent(self.profile_dir))
+        accent = prefs.get_accent(self.profile_dir)
+        qss_key = (theme_name, accent)
         if force_deep or qss_key != getattr(self, "_qss_key", None):
             self._qss_key = qss_key
             self._refresh_search_icon()
-            qss = theme.main_qss(theme_name, prefs.get_accent(self.profile_dir))
-            self.setStyleSheet(qss)
+            qss = theme.main_qss(theme_name, accent)
+            # Set the sheet once on the shell: Qt cascades it to child pages.
+            # Only children that carry their own explicit sheet (SearchWindow,
+            # or a stale sheet left by a future page) need an explicit update.
+            _set_stylesheet_if_changed(self, qss)
             for widget in (
                 self.home_page,
                 self.browser_page,
@@ -739,11 +796,12 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
                 self.library_page,
                 self.settings_page,
             ):
-                widget.setStyleSheet(qss)
+                if widget.styleSheet():
+                    _set_stylesheet_if_changed(widget, qss)
             # Popups are separate top-levels: keep the tray menu on-theme.
             tray = getattr(self, "tray", None)
             if tray is not None and tray.contextMenu() is not None:
-                tray.contextMenu().setStyleSheet(qss)
+                _set_stylesheet_if_changed(tray.contextMenu(), qss)
             # The browser chrome paints part of itself with inline styles (tab
             # rows, connection pill), which a stylesheet re-apply does not reach.
             browser_page = getattr(self, "browser_page", None)
@@ -1042,8 +1100,130 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self._refresh_insights()
         if previous != self.stack.currentIndex() and name != "browser":  # #[c] avoid compositing a QWebEngine surface.
             theme.animate_entrance(self.stack.currentWidget())
+            self._animate_workspace_change(name, current_name)
         self._apply_compact_shell_layout()
         return True
+
+    def _animate_workspace_change(self, name: str, previous_name: str = ""):
+        """Modern page transition without touching the composited browser:
+        the incoming page slides in from the direction of travel (never an
+        opacity effect), the status line reveals with a short character
+        reveal and the pill pulses once, and an open insights rail pulses so
+        the new workspace's facts read as fresh. Honours Reduce motion."""
+        from litebrowser.ui import motion
+
+        page = self.stack.currentWidget()
+        if page is not None and name != "browser":
+            direction = self._workspace_direction(previous_name, name)
+            self._slide_page_in(page, direction)
+        if not motion.allowed(self.profile_dir):
+            self.lbl_status.setText(f"Workspace: {name}")
+            return
+        if not getattr(self, "_status_reveal_running", False):
+            self.lbl_status.setText(f"Workspace: {name}")
+            motion.pulse_property(self.lbl_status, "pulse", base_dir=self.profile_dir)
+        if getattr(self, "insights", None) is not None and self.insights.isVisible():
+            motion.pulse_property(self.insights, "pulse", base_dir=self.profile_dir)
+
+    def _workspace_direction(self, previous_name: str, name: str) -> int:
+        """+1 when the new workspace sits to the right of the old one in the
+        rail, -1 when to the left (0 for the same or an unknown pair)."""
+        order = getattr(self, "_workspace_order", None)
+        if not order:
+            keys = [key for key in getattr(self, "workspace_index", {}) or {}]
+            order = {key: index for index, key in enumerate(keys)}
+            self._workspace_order = order
+        if previous_name not in order or name not in order:
+            return 0
+        return 1 if order[name] > order[previous_name] else -1
+
+    def _stop_page_slide(self, page=None):
+        animations = getattr(self, "_workspace_slide_animations", None)
+        if animations is None:
+            animations = {}
+            self._workspace_slide_animations = animations
+        if page is not None:
+            anim = animations.pop(page, None)
+            if anim is not None:
+                try:
+                    anim.stop()
+                except RuntimeError:
+                    pass
+            self._settle_page(page)
+            return
+        for anim in list(animations.values()):
+            try:
+                anim.stop()
+            except RuntimeError:
+                pass
+        animations.clear()
+
+    def _slide_page_in(self, page, direction: int = 0):
+        """Slide the incoming workspace in: 14px horizontally from the side
+        of travel plus a 6px rise, settling on the stack's contents rect.
+        Pages are frame containers (the composited browser page is excluded
+        by the caller), so moving the widget briefly is safe. A single
+        receiver object owns the timing so frequent switches never leave
+        Python closures on C++-owned animations."""
+        from litebrowser.ui import motion
+
+        if page is None or self.stack is None:
+            return
+        self._stop_page_slide(page)
+        span = motion.duration(self.profile_dir, "standard")
+        if span <= 0:
+            self._settle_page(page)
+            return
+        offset_x = float(direction) * 14.0
+        # Keep only the newest flight: stop and drop every older page first.
+        for other in list(self._workspace_slide_animations):
+            if other is not page:
+                self._stop_page_slide(other)
+        animation = QVariantAnimation(self)
+        animation.setDuration(max(110, int(span) + 60))
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+
+        # The value receiver is a small QObject parented to the stack so the
+        # callback lives as long as the animation (a bare closure referenced
+        # only by a C++-owned signal made PyQt treat it as destroyed).
+        receiver = _PageSlideReceiver(self, page, offset_x, 6.0)
+        animation.valueChanged.connect(receiver.apply)
+        animation.finished.connect(self._finish_page_slide)
+        animation.finished.connect(animation.deleteLater)
+        self._workspace_slide_animations[page] = animation
+        receivers = getattr(self, "_page_slide_receivers", None)
+        if receivers is None:
+            receivers = []
+            self._page_slide_receivers = receivers
+        receivers.append(receiver)
+        animation.start()
+
+    def _finish_page_slide(self):
+        sender = self.sender()
+        animations = getattr(self, "_workspace_slide_animations", None)
+        if animations:
+            for page, anim in list(animations.items()):
+                if anim is sender:
+                    animations.pop(page, None)
+                    self._settle_page(page)
+                    break
+        receivers = getattr(self, "_page_slide_receivers", None)
+        if receivers:
+            for rec in list(receivers):
+                try:
+                    rec.deleteLater()
+                except RuntimeError:
+                    pass
+            receivers.clear()
+
+    def _settle_page(self, page):
+        try:
+            if self.stack is not None and page is not None:
+                page.setGeometry(self.stack.contentsRect())
+        except RuntimeError:
+            pass
 
     def current_browser_widget(self):
         return self.browser_page
@@ -1163,13 +1343,46 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
     def _flash_status(self, message: str):
         """Transient status-line feedback (mirrors SearchWindow's toast but
-        lands in the shell's status strip instead)."""
-        self.lbl_status.setText(f"● {message}")
+        lands in the shell's status strip instead). The line reveals with a
+        short decelerating character reveal and the pill pulses once."""
+        from litebrowser.ui import motion
+
+        full = f"● {message}"
         if getattr(self, "_status_restore_timer", None) is None:
             self._status_restore_timer = QTimer(self)
             self._status_restore_timer.setSingleShot(True)
             self._status_restore_timer.timeout.connect(lambda: self.lbl_status.setText(self._theme_status_text()))
+            self._status_reveal_timer = QTimer(self)
+            self._status_reveal_timer.setInterval(16)
+            self._status_reveal_timer.timeout.connect(self._step_status_reveal)
         self._status_restore_timer.start(3000)
+        reveal_ms = motion.duration(self.profile_dir, "standard")
+        if reveal_ms <= 0:
+            self._status_reveal_timer.stop()
+            self._status_reveal_running = False
+            self.lbl_status.setText(full)
+            return
+        self._status_reveal_text = full
+        self._status_reveal_elapsed = 0
+        self._status_reveal_running = True
+        self.lbl_status.setText(full[:1])
+        motion.pulse_property(self.lbl_status, "pulse", base_dir=self.profile_dir)
+        self._status_reveal_timer.start()
+
+    def _step_status_reveal(self):
+        if not getattr(self, "_status_reveal_running", False):
+            getattr(self, "_status_reveal_timer", None) and self._status_reveal_timer.stop()
+            return
+        from litebrowser.ui import motion
+
+        self._status_reveal_elapsed = int(getattr(self, "_status_reveal_elapsed", 0)) + 16
+        text = motion.reveal_step(self._status_reveal_text, self._status_reveal_elapsed, base_dir=self.profile_dir)
+        if self._status_reveal_elapsed >= motion.duration(self.profile_dir, "standard") or text == self._status_reveal_text:
+            self._status_reveal_timer.stop()
+            self._status_reveal_running = False
+            self.lbl_status.setText(self._status_reveal_text)
+            return
+        self.lbl_status.setText(text)
 
     def persist_state(self) -> bool:
         if not self.personal_page.persist_state():

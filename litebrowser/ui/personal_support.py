@@ -138,5 +138,29 @@ def _format_ts(ts_value: int) -> str:
 
     return format_ts(ts_value)
 
+
+def _friendly_when(ts_value: int) -> str:
+    """Human date for an upcoming event: Today/Tomorrow, else weekday and time.
+
+    Returns "-" for a malformed or empty timestamp, matching ``_format_ts``.
+    """
+    try:
+        stamp = int(ts_value)
+    except (TypeError, ValueError):
+        return "-"
+    if stamp <= 0:
+        return "-"
+    import datetime as _dt
+
+    moment = _dt.datetime.fromtimestamp(stamp)
+    today = _dt.date.today()
+    if moment.date() == today:
+        prefix = "Today"
+    elif moment.date() == today + _dt.timedelta(days=1):
+        prefix = "Tomorrow"
+    else:
+        prefix = moment.strftime("%a %d %b")
+    return f"{prefix} · {moment.strftime('%H:%M')}"
+
 def stats_text(stats: dict) -> str:
     return f"{stats.get('total', 0)} cards, {stats.get('due', 0)} due"

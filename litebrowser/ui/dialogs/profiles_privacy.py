@@ -101,12 +101,7 @@ def show_privacy_dialog(parent):
     dialog.setWindowTitle("Privacy & Security (2.0)")
     dialog.setMinimumWidth(480)
     dialog.resize(540, 420)
-    dialog.setStyleSheet(_stylesheet(parent) + """
-        QCheckBox { color: #e8e8ec; font-size: 13px; spacing: 8px; }
-        QCheckBox::indicator { width: 18px; height: 18px; border-radius: 4px; border: 2px solid #4a4a52; background: #1e1e22; }
-        QCheckBox::indicator:checked { background: #3b5bce; border-color: #4a6fa5; }
-        QCheckBox::indicator:hover { border-color: #6b8ad4; }
-    """)
+    dialog.setStyleSheet(_stylesheet(parent))
     layout = QVBoxLayout(dialog)
     layout.setSpacing(14)
     layout.setContentsMargins(20, 20, 20, 20)

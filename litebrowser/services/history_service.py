@@ -752,8 +752,7 @@ def import_profile_payload(
                 _log.error("Restore recovery retained at %s", recovery)
             return False
         finally:
-            prefs._prefs_cache.pop(base_dir, None)
-            prefs._prefs_copy_cache.pop(base_dir, None)
+            prefs._invalidate_prefs_cache(base_dir)
             personal_service._invalidate_cache()
             if recovery and rollback_ok:
                 shutil.rmtree(recovery, ignore_errors=True)

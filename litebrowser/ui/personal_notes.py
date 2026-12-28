@@ -50,8 +50,8 @@ class NotesPageMixin:
     def _build_notes_page(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(22, 18, 22, 18)
-        l.setSpacing(10)
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(12)
         l.addWidget(components.page_header("Notes", "A quiet page for reading, writing and linking ideas", kicker="SafeVault"))
         top_row = QHBoxLayout()
         self.ed_note_search = QLineEdit()
@@ -167,10 +167,11 @@ class NotesPageMixin:
         # A narrow shelf must elide its titles, not slice them mid-word.
         self.notes_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.notes_list.setTextElideMode(Qt.ElideRight)
-        self.notes_list.setItemDelegate(NoteRowDelegate(self.notes_list))
+        self.notes_list.setItemDelegate(NoteRowDelegate(self.notes_list, base_dir=self.base_dir))
         self.notes_list.setUniformItemSizes(True)
         self.notes_list.currentItemChanged.connect(self._load_selected_note)
         left_layout.addWidget(self.notes_list, 1)
+        left_layout.addWidget(components.rule())
         categories_hint = QLabel("Drag a note to a category to move it")
         categories_hint.setObjectName("MutedLabel")
         categories_hint.setWordWrap(True)
@@ -225,10 +226,11 @@ class NotesPageMixin:
         empty_box.setContentsMargins(24, 28, 24, 28)
         empty_box.setSpacing(8)
         empty_box.setAlignment(Qt.AlignCenter)
-        empty_glyph = QLabel("✎")
-        empty_glyph.setObjectName("EmptyGlyph")
-        empty_glyph.setAlignment(Qt.AlignCenter)
-        empty_box.addWidget(empty_glyph)
+        empty_art = QLabel()
+        empty_art.setObjectName("EmptyArt")
+        empty_art.setAlignment(Qt.AlignCenter)
+        empty_art.setPixmap(components.illustration("page", 62))
+        empty_box.addWidget(empty_art, 0, Qt.AlignHCenter)
         self._note_empty_title = QLabel("Pick a note to start writing")
         self._note_empty_title.setObjectName("NoteEmptyTitle")
         self._note_empty_title.setAlignment(Qt.AlignCenter)
@@ -259,7 +261,9 @@ class NotesPageMixin:
         self.note_editor.setPlaceholderText("Longform notes, clipped notes, study notes...\n\nTip: type [[ to link another note — Obsidian-style, with autocomplete.")
         editor_layout.addWidget(self.note_editor, 1)
         # Wiki-links: accent-highlight [[targets]] + completion from note titles.
-        self._wiki_highlighter = WikiLinkHighlighter(self.note_editor.document(), lambda: theme.palette())
+        self._wiki_highlighter = WikiLinkHighlighter(
+            self.note_editor.document(), lambda: theme.palette(base_dir=self.base_dir)
+        )
         self._wiki_completer = QCompleter(self)
         try:
             self._wiki_completer.setCaseSensitivity(Qt.CaseInsensitive)
@@ -528,6 +532,8 @@ class NotesPageMixin:
         query = self.ed_note_search.text().strip() if hasattr(self, "ed_note_search") else ""
         selected_category = self.cmb_note_category.currentText().strip() if hasattr(self, "cmb_note_category") else ""
         self._refresh_note_categories(keep_value=selected_category)
+        if hasattr(self, "btn_note_back"):
+            self.btn_note_back.setVisible(bool(selected_category and selected_category.lower() != "all"))
         # Flush pending edits BEFORE touching the list: list.clear() fires
         # currentItemChanged(None) which used to blank the editor and wipe
         # unsaved edits on every search keystroke (v6.4 data-loss bug).
@@ -794,10 +800,11 @@ class NotesPageMixin:
         if has_notes:
             self._note_empty_title.setText("Pick a note to start writing")
             self._note_empty_hint.setText(
-                "Search or filter on the left. Everything typed here saves to SafeVault automatically, "
+                "Search or filter on the left. Everything typed here saves to SafeVault, "
                 "and [[double brackets]] link one note to another."
             )
             self.btn_empty_search.show()
+            self.btn_empty_new.hide()
         else:
             self._note_empty_title.setText("Your vault is empty")
             self._note_empty_hint.setText(
@@ -805,6 +812,7 @@ class NotesPageMixin:
                 "Start with a title — you can organise and link them as the shelf fills up."
             )
             self.btn_empty_search.hide()
+            self.btn_empty_new.show()
 
     def _refresh_backlinks(self, note):
         """'Linked mentions' — every note whose content references this one."""
@@ -864,7 +872,7 @@ class NotesPageMixin:
         entries = [(link, link["to_type"], link["to_id"]) for link in related["outgoing"]]
         entries += [(link, link["from_type"], link["from_id"]) for link in related["incoming"]]
         for link, entity_type, entity_id in entries:
-            row = QListWidgetItem(f"🔗 {self._link_title(entity_type, entity_id)} · {entity_type}")
+            row = QListWidgetItem(f"{self._link_title(entity_type, entity_id)} · {entity_type}")
             row.setData(
                 Qt.UserRole,
                 {"link_id": link.get("id", ""), "kind": entity_type, "id": entity_id},
@@ -1099,7 +1107,7 @@ class NotesPageMixin:
                 extra.cursor = cursor
                 # Theme-aware highlight: v6.4 hard-coded amber/ink colors that
                 # vanished on dark themes.
-                p = theme.palette()
+                p = theme.palette(base_dir=self.base_dir)
                 extra.format.setBackground(QColor(p["ACCENT"]))
                 extra.format.setForeground(QColor(p["MAIN_BG"]))
                 selections.append(extra)
@@ -1271,7 +1279,9 @@ class NotesPageMixin:
         self._refresh_notes()
         self._refresh_overview()
         if removed_cards:
-            self._flash(f"Note deleted — {removed_cards} linked card(s) removed too")
+            self._flash(
+                f"Note deleted — {removed_cards} linked card{'s' if removed_cards != 1 else ''} removed too"
+            )
 
     def _make_flashcard_from_selection(self):
         """Selection → flashcard: front = the selection, back = a prompt; or

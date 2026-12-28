@@ -26,7 +26,11 @@ Tab management
 | History | `history_service` | every domain service that logs events | History page, Home, AI index, privacy cleanup |
 | Reading/progress + monitor | `page_monitor`, history | `safe_http`, activity log | toasts, duplicates |
 | Favicons | engine `iconChanged` → `tab_manager` | `prefs.favicon_cache_dir` | tab rows, new tab page |
-| Password vault | `password_manager` | `cryptography`, profile lock, capture script | autofill, login, backup exclusion |
+| Password vault | `services/password_manager.py` | `cryptography`, profile lock, `credential_capture.py` + `credential_bridge.py` (ADR-0008) | autofill, login, backup exclusion, OTR refusal |
+| Personal Hub | `ui/personal_window.py` + page mixins (`personal_planner`, `personal_calendar`, `personal_review`, …) | profile stores via services, `prefs`, `theme`/`motion` profile context | tabs, profile isolation, calendar/planner/review workflows |
+| Theme & motion | `ui/theme.py`, `core/theme_data.py`, `ui/theme_art.py`, `ui/motion.py` | per-profile `prefs`, `TOOL_ACTIVE_*` contrast tokens, QSS assets in `ui/assets/`, cached palette/QSS builders | readability, profile themes/accents, Reduced motion, EXE packaging |
+| Clean release & updates | `tools/build_release.py`, `Mei.spec`, `.github/workflows/release.yml`, `services/update_service.py` | public `web_support` whitelist, archive asset/private-path checks, `%LOCALAPPDATA%\Mei\runtime_data` profile root | fresh-user install, signed self-update, `web_support` bundle swap, profile preservation |
+| RSS/Atom reader | `services/rss_service.py` | safe HTTP fetch, strict expat XML parser, `feeds.json` | feed refresh, cache preservation, security rejects |
 | Permissions | `BrowserPage` | prefs, OTR state | site functionality, privacy |
 | Proxy/VPN hub | `main._apply` flags + `vpn_hub` | Chromium startup flags | every request; requires restart |
 | Android bridge | `android_bridge_service` + `open_request` | token, loopback, profile | mobile link, file ingest |

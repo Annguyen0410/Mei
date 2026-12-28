@@ -1,9 +1,9 @@
 # Current state
 
-Verified on 2026-11-27 against local `main`; the former
-`security/overhaul-autofill-bridge-hardening` work is already merged. The current debt-mandate
-ledger is `DEBT_MANDATE_WORKLOG.md`; do not treat this snapshot as evidence that unfinished
-Registry items are complete.
+Baseline snapshot verified on 2026-11-27 against local `main`; the former
+`security/overhaul-autofill-bridge-hardening` work is already merged. The audit repair pass
+was re-verified on 2026-12-28. The current debt-mandate ledger is `DEBT_MANDATE_WORKLOG.md`;
+do not treat this snapshot as evidence that unfinished Registry items are complete.
 
 ## Environment (verified)
 
@@ -24,6 +24,17 @@ Registry items are complete.
 - After R1 (`b25512f`): **3403 passed, 56 skipped, 1531 subtests passed**, one known warning;
   ruff passed. The one additional skip is the existing environment-dependent web_support test,
   not a removed or skipped regression test.
+- Audit repair pass on 2026-12-28: **3644 passed, 56 skipped, 1665 subtests passed**; ruff
+  F-gate, engine report/security gate, architecture checks and the frozen-exe `--smoke-test`
+  (marker `ok 1.0.4.0`) passed.
+- Startup optimization + clean-release pass on 2026-12-29: **3666 passed, 56 skipped,
+  1665 subtests passed**; ruff F-gate, engine report/security, and frozen-clock tests
+  (10:00 and 22:00: 37 passed + 5 subtests each) passed. `tools/build_release.py` built
+  `dist/Mei.exe` (198.6 MB, sha256 `0b45ff88…c3ec849a`, 1926 archive entries), staged
+  public `dist/web_support` (87 files, 4.10 MB), and passed frozen smoke `ok 1.0.4.0`
+  with a throwaway `LITEBROWSER_DATA_DIR`. Offscreen fresh-profile startup ready time
+  measured ~1.9 s (was ~2.5–3.5 s; cProfile total ~5.0 s vs ~6.5 s). Version 1.0.5.0
+  packages this pass for the clean release and website update.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,
@@ -31,7 +42,9 @@ Registry items are complete.
 
 ## Security and feature state carried on main
 
-- Page-context credential capture is removed and save-on-login remains suspended (ADR-0006).
+- Page-context credential capture is removed; save-on-login uses the isolated-world bridge
+  (`browser/credential_capture.py` + `services/credential_bridge.py`, ADR-0008) for
+  non-private profiles when the password manager is enabled and cryptography is available.
   Autofill requires `Ctrl+Shift+L`, an exact allowed origin and a POST-only form.
 - Private downloads do not persist; cookie policy covers every profile including OTR;
   Client Hints exemptions are limited to exact sign-in hosts; challenge exceptions are narrow.
@@ -61,8 +74,10 @@ workflow is blocked until the maintainer configures `MEI_UPDATE_KEY_ID` and
 
 ### Still pending
 
-R2–R15 except the initial R14 truth sweep remain pending. In particular, the updater still does
-not replace `web_support`; silent handlers, god files, favicon eviction, isolated credential
-capture, bridge device identity, lifecycle runtime tests, CI/dependency updates and parked
-features must not be described as finished. R16 needed no archive repack in R1 because neither
-`Extensions/` source nor `web_support/` source changed.
+The earlier worklog snapshot marked R2–R15 except the initial R14 truth sweep pending; R6
+(isolated credential capture) now ships per ADR-0008 and its protocol/e2e tests. Remaining
+items in the worklog — including updater handling of `web_support`, silent handlers, god
+files, favicon eviction, bridge device identity, lifecycle runtime tests, CI/dependency
+updates and parked features — must still be checked against the code before being described
+as finished. R16 needed no archive repack in R1 because neither `Extensions/` source nor
+`web_support/` source changed.

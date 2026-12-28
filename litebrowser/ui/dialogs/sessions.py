@@ -568,7 +568,7 @@ def show_tab_sets_dialog(parent):
 
     # Five flat buttons became: open (what you came for), a refresh glyph that
     # belongs to the list, and one menu holding rename/delete.
-    btn_open = primary_button("Open & merge")
+    btn_open = primary_button("Open && merge")
     btn_open.clicked.connect(lambda: open_selected("merge"))
     btn_refresh = icon_button("↻", "Reload the list from disk")
     btn_refresh.clicked.connect(refresh)

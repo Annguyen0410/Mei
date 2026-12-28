@@ -5,17 +5,21 @@ The tray lives on the primary shell: quick actions (new tab, quick note,
 downloads, focus reminders and routines — visible even when Mei is in the
 background. If the desktop has no tray, everything degrades gracefully.
 """
-from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QMenu, QSystemTrayIcon
 
 from litebrowser.core import prefs
 from litebrowser.ui import theme
+from litebrowser.ui.icons import app_icon
 
 
 class MeiTray(QSystemTrayIcon):
     def __init__(self, shell):
         self.shell = shell
-        icon = QIcon(shell.app_dir + "/icon.png")
+        icon = app_icon(getattr(shell, "app_dir", None))
+        if icon.isNull():
+            fallback = getattr(shell, "windowIcon", None)
+            if callable(fallback):
+                icon = fallback()
         super().__init__(icon, shell)
         self.setToolTip("Mei — your café")
 

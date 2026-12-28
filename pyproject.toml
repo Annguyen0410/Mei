@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mei"
-version = "1.0.4.0"
+version = "1.0.5.0"
 description = "Mei — Qt WebEngine desktop browser with Personal and AI hubs"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -47,6 +47,7 @@ include = ["litebrowser*"]
 # same project chain (see litebrowser/core/app_paths.py).
 [tool.setuptools.package-data]
 litebrowser = ["data/*.json", "data/plugins/*.json"]
+"litebrowser.ui" = ["assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -63,8 +63,6 @@ class SessionMixin:
     def remember_closed_tab(self, metadata):
         if bool((metadata or {}).get("incognito")):
             return
-        state = prefs.session_state_load(self.base_dir)
-        recently_closed = state.get("recently_closed", [])
         entry = {
             "kind": metadata.get("kind", "tab"),
             "url": metadata.get("url", ""),
@@ -75,10 +73,12 @@ class SessionMixin:
             "workspace_id": metadata.get("workspace_id") or metadata.get("workspace") or self.current_workspace_id,
         }
         if entry["url"]:
-            recently_closed = [item for item in recently_closed if item.get("url") != entry["url"]]
-            recently_closed.insert(0, entry)
-            state["recently_closed"] = recently_closed[:50]
-            prefs.session_state_save(self.base_dir, state)
+            def apply(recently_closed):
+                recently_closed = [item for item in recently_closed if item.get("url") != entry["url"]]
+                recently_closed.insert(0, entry)
+                return recently_closed[:50]
+
+            prefs.session_recently_closed_update(self.base_dir, apply)
 
     def reopen_closed_tab(self):
         """Reopen the most recently closed tab (or window) via Ctrl+Shift+T.
@@ -87,15 +87,19 @@ class SessionMixin:
         list so an empty history produces a clear message instead of silently doing
         nothing. Windows (multi-tab) are surfaced through the History panel.
         """
-        state = prefs.session_state_load(self.base_dir)
-        recently_closed = state.get("recently_closed", [])
-        tab_index = next((i for i, e in enumerate(recently_closed) if e.get("kind") == "tab" and e.get("url")), None)
-        if tab_index is None:
+        entry = {}
+
+        def apply(recently_closed):
+            tab_index = next((i for i, e in enumerate(recently_closed) if e.get("kind") == "tab" and e.get("url")), None)
+            if tab_index is None:
+                return None
+            entry.update(recently_closed[tab_index])
+            recently_closed.pop(tab_index)
+            return recently_closed
+
+        if prefs.session_recently_closed_update(self.base_dir, apply) is None:
             QMessageBox.information(self, "Reopen Closed Tab", "No recently closed tab to reopen.")
             return
-        entry = recently_closed.pop(tab_index)
-        state["recently_closed"] = recently_closed
-        prefs.session_state_save(self.base_dir, state)
         url = entry.get("url", "")
         if not url:
             return
@@ -112,18 +116,22 @@ class SessionMixin:
 
     def reopen_closed_window(self):
         """Reopen the most recently closed multi-tab window (from session state)."""
-        state = prefs.session_state_load(self.base_dir)
-        recently_closed = state.get("recently_closed", [])
-        window_index = next(
-            (i for i, entry in enumerate(recently_closed) if entry.get("kind") == "window" and entry.get("tabs")),
-            None,
-        )
-        if window_index is None:
+        entry = {}
+
+        def apply(recently_closed):
+            window_index = next(
+                (i for i, e in enumerate(recently_closed) if e.get("kind") == "window" and e.get("tabs")),
+                None,
+            )
+            if window_index is None:
+                return None
+            entry.update(recently_closed[window_index])
+            recently_closed.pop(window_index)
+            return recently_closed
+
+        if prefs.session_recently_closed_update(self.base_dir, apply) is None:
             QMessageBox.information(self, "Reopen Closed Window", "No recently closed window to reopen.")
             return
-        entry = recently_closed.pop(window_index)
-        state["recently_closed"] = recently_closed
-        prefs.session_state_save(self.base_dir, state)
         tabs = [tab for tab in entry.get("tabs", []) if tab.get("url")]
         if not tabs:
             return
@@ -144,16 +152,18 @@ class SessionMixin:
         tabs = [dict(tab) for tab in (tabs or []) if tab.get("url")]
         if len(tabs) < 2:
             return
-        state = prefs.session_state_load(self.base_dir)
-        recently_closed = state.get("recently_closed", [])
         entry = {
             "kind": "window",
             "title": f"Window with {len(tabs)} tabs",
             "tabs": tabs,
         }
-        recently_closed.insert(0, entry)
-        state["recently_closed"] = recently_closed[:30]
-        prefs.session_state_save(self.base_dir, state)
+
+        def apply(recently_closed):
+            recently_closed.insert(0, entry)
+            return recently_closed[:30]
+
+        prefs.session_recently_closed_update(self.base_dir, apply)
+
 
     def _tab_state_payload(self, index, browser, active_browser):
         item = self.tab_list.item(index)

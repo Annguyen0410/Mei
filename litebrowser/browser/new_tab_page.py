@@ -69,6 +69,9 @@ def _resolve_theme_tokens(mode, accent):
         "@ACCENT_FILL_HOVER@": p["ACCENT_FILL_HOVER"],
         "@BORDER_SOFT@": p["BORDER_SOFT"],
         "@ACCENT_SOFT@": p["ACCENT_SOFT"],
+        "@ATMOS_A@": p["ATMOS_A"],
+        "@ATMOS_B@": p["ATMOS_B"],
+        "@ATMOS_C@": p["ATMOS_C"],
         "@GLOW1@": _rgba(p["ACCENT"], 0.16),
         "@GLOW2@": _rgba(p["ACCENT"], 0.20),
         "@WATERMARK@": _rgba(p["ACCENT"], 0.12),
@@ -122,7 +125,52 @@ body {
   font-family: "Segoe UI", "Segoe UI Symbol", sans-serif;
   color: @TEXT@;
   background: @MAIN_BG@;
+  background: linear-gradient(135deg, @ATMOS_A@ 0%, @ATMOS_C@ 48%, @ATMOS_B@ 100%);
+  background-attachment: fixed;
 }
+/* The page shares the shell's painted light: a restrained wash plus one
+   motif per mood, behind the content and never over the words. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.mood-lamp::before { background: radial-gradient(52% 44% at 8% 0%, @GLOW2@, transparent 72%); }
+.mood-dawn::before, .mood-ember::before, .mood-sunset::before {
+  background: radial-gradient(62% 46% at 50% 104%, @GLOW2@, transparent 72%);
+}
+.mood-blossom::before { background: radial-gradient(46% 42% at 92% 0%, @GLOW2@, transparent 72%); }
+.mood-botanical::before, .mood-forest::before {
+  background: radial-gradient(54% 46% at 10% 0%, @GLOW1@, transparent 72%);
+}
+.mood-ocean::before { background: radial-gradient(58% 42% at 14% 0%, @GLOW1@, transparent 72%); }
+.mood-mist::before {
+  background:
+    radial-gradient(48% 46% at 12% 4%, @GLOW1@, transparent 72%),
+    radial-gradient(44% 40% at 90% 78%, @GLOW2@, transparent 72%);
+}
+.mood-aurora::before {
+  background:
+    radial-gradient(56% 40% at 18% 0%, @GLOW2@, transparent 72%),
+    radial-gradient(42% 34% at 86% 12%, @GLOW1@, transparent 72%);
+}
+.mood-neon::before {
+  background:
+    linear-gradient(180deg, transparent 64%, @GLOW1@ 64.3%, transparent 65%),
+    radial-gradient(48% 38% at 4% 4%, @GLOW1@, transparent 72%),
+    radial-gradient(42% 34% at 96% 0%, @GLOW2@, transparent 72%);
+}
+.mood-rain::before {
+  background-image: repeating-linear-gradient(112deg, transparent 0 16px, @GLOW1@ 16px 17px);
+  opacity: .5;
+}
+.mood-terminal::before {
+  background: repeating-linear-gradient(180deg, transparent 0 3px, @GLOW1@ 3px 4px);
+  opacity: .55;
+}
+.mood-midnight::before, .mood-studio::before, .mood-paper::before { display: none; }
 
 /* The house line: a paper header rule, not a shop awning. */
 .awning {
@@ -157,6 +205,8 @@ body {
 }
 
 .shell {
+  position: relative;
+  z-index: 1;
   width: min(1280px, calc(100% - 48px));
   margin: 0 auto;
   padding: 36px 0 44px;
@@ -538,6 +588,9 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
         mode = prefs.resolved_auto_theme(base_dir)
     if accent is None:
         accent = prefs.get_accent(base_dir)
+    from litebrowser.core import theme_data as _theme_data
+
+    mood = _theme_data.theme_mood(mode if mode in _theme_data.PALETTES else _theme_data.DEFAULT_THEME)
     bookmarks = prefs.load_bookmarks(base_dir)
     entries = prefs.load_history_entries(base_dir)
     entries.sort(key=lambda item: -item[0])
@@ -694,7 +747,7 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
 <title>@BRAND@ Home</title>
 <style>%s</style>
 </head>
-<body>
+<body class="mood-%s">
   <div class="awning"><span class="cup-logo">M</span> @BRAND@ · The Quiet Table</div>
   <div class="shell">
     <header class="hero">
@@ -739,6 +792,7 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
 </html>""" % (
         escape_html(_CSP),
         css,
+        escape_html(mood),
         escape_html(eyebrow),
         escape_html(headline),
         escape_html(form_action),

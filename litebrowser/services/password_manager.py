@@ -436,10 +436,10 @@ def build_autofill_script(username, password, origin=""):
         + "})();"
     )
 
-# Save-password capture was removed in the 2026 overhaul. The old
-# DocumentCreation script ran in the page's MAIN world and stored submitted
-# credentials as plaintext in ``sessionStorage``, where any script on the
-# page could read them. Qt WebEngine has no browser-internal password
-# manager and no page->native channel that survives a navigation, so the
-# feature is suspended until an isolated-world bridge exists
-# (see .ai/decisions/ADR-0006). Autofill and Vault entries are unaffected.
+# The old MAIN-world save-password script that wrote plaintext credentials into
+# ``sessionStorage`` was removed in the 2026 overhaul. Save-on-login now uses
+# the isolated-world bridge in ``browser/credential_capture.py`` with the
+# protocol in ``services/credential_bridge.py`` (ADR-0008): non-private pages
+# only, a per-document nonce, origin re-check at save time, and a confirmation
+# dialog before anything enters this vault. Autofill and Vault entries remain
+# independent of capture.

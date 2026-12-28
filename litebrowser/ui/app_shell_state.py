@@ -115,7 +115,7 @@ class WindowStateMixin:
                 "home": ("Home", "◧", 1),
                 "browser": ("Browser", "↗", 2),
                 "history": ("History", "◷", 3),
-                "ai": ("AI", "◈", 4),
+                "ai": ("Ask AI", "✦", 4),
                 "personal": ("Personal", "◍", 5),
                 "library": ("Library", "▤", 6),
                 "settings": ("Settings", "⚙", 7),

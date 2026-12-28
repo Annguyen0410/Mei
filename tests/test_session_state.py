@@ -83,6 +83,34 @@ class TestSessionStateRoundTrip(unittest.TestCase):
         self.assertEqual(len(loaded["tabs"]), 2)
         self.assertEqual(loaded["tabs"][0]["url"], "https://example.com")
 
+    def test_recently_closed_helpers_keep_the_other_window_slot_tabs(self):
+        """remember_closed_tab/reopen_closed_* must not overwrite the other
+        window's tabs (or mint duplicates) when they only change recently_closed."""
+        prefs.session_state_save(self.base, {"tabs": [{"url": "https://p.example", "title": "P"}]}, window_slot="primary")
+        prefs.session_state_save(self.base, {"tabs": [{"url": "https://s.example", "title": "S"}]}, window_slot="secondary")
+
+        class _FakeWindow:
+            base_dir = self.base
+            _window_slot_hint = "secondary"
+            current_workspace_id = "ws2"
+            _session_slot = SearchWindow._session_slot
+
+        window = _FakeWindow()
+        SearchWindow.remember_closed_tab(window, {"url": "https://closed.example", "title": "Closed"})
+        state = prefs.session_state_load(self.base)
+        slots = {tab.get("url"): tab.get("window_slot") for tab in state["tabs"]}
+        self.assertEqual(slots, {"https://p.example": "primary", "https://s.example": "secondary"})
+        self.assertEqual(state["recently_closed"][0]["url"], "https://closed.example")
+
+    def test_recently_closed_update_returns_current_list_and_only_touches_that_field(self):
+        prefs.session_state_save(self.base, {"tabs": [{"url": "https://p.example", "title": "P"}]}, window_slot="primary")
+        prefs.session_state_save(self.base, {"tabs": [{"url": "https://s.example", "title": "S"}]}, window_slot="secondary")
+        result = prefs.session_recently_closed_update(self.base, lambda items: items + [{"kind": "tab", "url": "https://x.example"}])
+        self.assertEqual([i["url"] for i in result], ["https://x.example"])
+        state = prefs.session_state_load(self.base)
+        self.assertEqual(len(state["tabs"]), 2)
+        self.assertEqual(state["recently_closed"][0]["url"], "https://x.example")
+
 
 if __name__ == "__main__":
     unittest.main()

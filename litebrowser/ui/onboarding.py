@@ -25,7 +25,7 @@ from __future__ import annotations
 from litebrowser.core import app_version, prefs
 from litebrowser.qt import QtCore, QtGui, QtWidgets
 from litebrowser.services import anki_service, study_ritual
-from litebrowser.ui import theme
+from litebrowser.ui import theme, theme_art
 from litebrowser.ui.dialogs.common import (
     _stylesheet,
     ghost_button,
@@ -140,12 +140,12 @@ class _ThemeCard(QtWidgets.QWidget):
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         colors = self._get_colors()
-        preview = theme._palette(self.mode_id, colors.get("_accent_id", None))
-        brass = theme.ACCENTS.get(colors.get("_accent_id") or "brass", theme.ACCENTS["brass"])
+        accent_id = colors.get("_accent_id", None)
+        preview = theme._palette(self.mode_id, accent_id)
 
         frame = QtCore.QRectF(1, 1, self.width() - 2, self.height() - 22)
         if self._selected:
-            painter.setPen(QtGui.QPen(QtGui.QColor(brass[0]), 2))
+            painter.setPen(QtGui.QPen(QtGui.QColor(preview["ACCENT"]), 2))
         elif self._hovered:
             painter.setPen(QtGui.QPen(QtGui.QColor(colors.get("BORDER_SOFT", "#E3DACA")), 1.5))
         else:
@@ -154,44 +154,30 @@ class _ThemeCard(QtWidgets.QWidget):
         painter.drawRoundedRect(frame, 10, 10)
 
         inner = frame.adjusted(8, 8, -8, -8)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(QtGui.QColor(preview.get("MAIN_BG", "#F7F3EA")))
+        clip = QtGui.QPainterPath()
+        clip.addRoundedRect(inner, 6, 6)
+        painter.save()
+        painter.setClipPath(clip, QtCore.Qt.ClipOperation.IntersectClip)
+        # The same painted window the Settings theme studio shows: wash,
+        # topbar, rail, hero and cards, all from the palette's real tokens.
+        theme_art.paint_theme_thumbnail(painter, inner, preview, self.mode_id)
+        painter.restore()
+        painter.setPen(QtGui.QPen(QtGui.QColor(preview["BORDER_SOFT"]), 1))
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(inner, 6, 6)
-        # Mini Home: sidebar strip, top bar, two cards and the brass CTA.
-        sidebar = QtCore.QRectF(inner.left(), inner.top(), inner.width() * 0.26, inner.height())
-        painter.setBrush(QtGui.QColor(preview.get("SIDEBAR_BG", "#F2ECDF")))
-        painter.drawRoundedRect(sidebar, 6, 6)
-        painter.setBrush(QtGui.QColor(preview.get("CARD_BG", "#FCF9F2")))
-        painter.drawRoundedRect(
-            QtCore.QRectF(inner.left() + 3, inner.top() + 3, sidebar.width() - 6, 5), 2, 2
-        )
-        content_left = inner.left() + sidebar.width() + 6
-        content_width = inner.right() - content_left - 4
-        painter.setBrush(QtGui.QColor(preview.get("CARD_BG", "#FCF9F2")))
-        painter.drawRoundedRect(
-            QtCore.QRectF(content_left, inner.top() + 4, content_width, inner.height() * 0.34), 4, 4
-        )
-        painter.drawRoundedRect(
-            QtCore.QRectF(content_left, inner.top() + 8 + inner.height() * 0.34, content_width * 0.8, inner.height() * 0.22),
-            4,
-            4,
-        )
-        painter.setBrush(QtGui.QColor(brass[0]))
-        painter.drawRoundedRect(
-            QtCore.QRectF(content_left, inner.bottom() - 12, content_width * 0.42, 9), 4, 4
-        )
 
         painter.setPen(QtGui.QColor(colors.get("TEXT", "#302D27")))
         font = QtGui.QFont(colors.get("FONT_FAMILY", "Segoe UI"))
-        font.setPointSize(9)
+        font.setPixelSize(11)
+        font.setWeight(QtGui.QFont.Weight.DemiBold)
         painter.setFont(font)
         name = painter.fontMetrics().elidedText(
-            theme.theme_display_name(self.mode_id),
+            theme.theme_title(self.mode_id),
             QtCore.Qt.TextElideMode.ElideRight,
             self.width() - 12,
         )
         painter.drawText(
-            QtCore.QRect(6, self.height() - 19, self.width() - 12, 15),
+            QtCore.QRect(6, self.height() - 20, self.width() - 12, 16),
             int(QtCore.Qt.AlignmentFlag.AlignCenter),
             name,
         )
@@ -599,7 +585,8 @@ def show_onboarding(shell) -> None:
         QtWidgets.QMessageBox.information(
             dlg,
             "Deck imported",
-            f"Imported {report.get('imported', 0)} card(s) from “{report.get('deck', 'Anki')}”"
+            f"Imported {report.get('imported', 0)} card{'s' if report.get('imported', 0) != 1 else ''} "
+            f"from “{report.get('deck', 'Anki')}”"
             + (f" — {report.get('skipped', 0)} skipped" if report.get("skipped") else ""),
         )
 

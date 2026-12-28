@@ -117,7 +117,7 @@ Browser features worth knowing:
 
 ## 4. Personal Hub
 
-The left rail inside Personal has its own collapse/expand (click the «/≫ button **or the divider** — the divider also drags to resize). Pages:
+Personal uses a single horizontal, wrapping tab row (Overview, Weekly Plan, Notes, Tasks, Review, Calendar, Boards, Files, Sites) inside the workspace; tabs wrap onto a second line at narrow widths rather than collapsing into a rail. Pages:
 
 - **Overview** — today at a glance, a 12-week **focus streak heatmap** (each cell = one day, months + year on top, today ringed).
 - **Weekly Plan** — courses (name, code, colour, schedule, credits) plus assignments, exams, projects and tasks on a weekly board. Pick the course when adding an item or a focus block, drag items between days to reschedule, double-click a block to edit it, and press **▶ Study** to pour a focus session for the selected item — its minutes are credited back to the item. *Planner first:* anything with a date or deadline belongs here; **Tasks** stays the quick inbox, and Home's *Today* card shows both side by side.
@@ -152,7 +152,7 @@ other systems it keeps motion enabled unless you choose **Reduce**. This is save
 per profile. Reduce removes the new-tab page's animation and makes the browser tab
 desk collapse immediately; it does not change animation or styling on websites.
 
-- `/theme <id>` — 32 café and art-directed themes; `/accent <id>` — accent presets. **Auto day/night** flips paired palettes at 6:00/18:00; standalone art themes stay selected.
+- `/theme <id>` — 35 café and art-directed themes; `/accent <id>` — accent presets. **Auto day/night** flips paired palettes at 6:00/18:00; standalone art themes stay selected.
 - **One theme, everywhere.** The dashboard charts, the tab desk, the connection chip and the
   new-tab page repaint when the theme changes (including the automatic 6:00/18:00 flip), so
   nothing is left in yesterday's colours. The "Your Week" and "Where time goes" charts sit on
@@ -168,7 +168,7 @@ desk collapse immediately; it does not change animation or styling on websites.
 - **Adblock** — filter lists, subscriptions, https-only, third-party cookie blocking.
   Subscription lists must be HTTPS; downloads connect only to a public address.
   If an update fails, the last working list is kept and the attempt is reported.
-- **Password vault** — save passwords after logins; master-passcode protected.
+- **Password vault** — when enabled, Mei prompts to save credentials after a successful non-private login; captured values stay in an isolated script world and are written only to the encrypted vault after confirmation. The vault is opened with your master password.
 - **Permissions manager** — per-origin camera/mic/notifications decisions.
 - **Google account** (Settings) — device-code sign-in; Mei never sees your password, and
   **Verify token** reuses the cached token without a network call whenever it is still fresh.

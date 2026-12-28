@@ -14,7 +14,7 @@ Two generations of helpers live here on purpose:
   them with these exact signatures.
 """
 from PyQt5.QtCore import QPointF, QRect, QRectF, Qt, QSize, QVariantAnimation, QEasingCurve
-from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 from litebrowser.core.log import get_logger
 
 _log = get_logger("components")
@@ -26,6 +26,7 @@ from PyQt5.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSizePolicy,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -280,68 +281,87 @@ def masthead(kicker: str, title: str, deck: str = "", trailing: QWidget | None =
     return head
 
 
-def page_header(title: str = "", subtitle: str = "", kicker: str = "") -> QWidget:
-    """A calm page header for full workspace pages.
+def page_header(
+    title: str = "",
+    subtitle: str = "",
+    kicker: str = "",
+    trailing: QWidget | None = None,
+) -> QWidget:
+    """The editorial opening of every workspace page.
 
-    The title is set in the editorial serif; the glyph is a small clay mark, not
-    a coloured bubble, so the header reads as a page opening rather than a
-    dashboard widget.
+    One clay kicker, one serif title, one quiet deck, and a hairline rule.
+    Deliberately unboxed and without a decorative glyph: the page speaks for
+    itself instead of wearing a badge on every header.
     """
     header = QWidget()
     header.setObjectName("PageHeader")
     header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-    layout = QHBoxLayout(header)
-    layout.setContentsMargins(2, 2, 2, 4)
-    layout.setSpacing(12)
+    layout = QVBoxLayout(header)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(8)
 
-    glyph = QLabel("◈")
-    glyph.setObjectName("PageGlyph")
-    glyph.setFont(_font(12, WEIGHT_BOLD))
-    layout.addWidget(glyph, 0, Qt.AlignTop)
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(16)
 
     text_col = QVBoxLayout()
     text_col.setContentsMargins(0, 0, 0, 0)
-    text_col.setSpacing(2)
+    text_col.setSpacing(4)
     if kicker:
         text_col.addWidget(eyebrow(kicker))
     lbl_title = QLabel(title)
     lbl_title.setObjectName("PageTitle")
     lbl_title.setWordWrap(True)
-    lbl_title.setFont(_font(23, WEIGHT_DEMI, DISPLAY_FAMILY))
+    lbl_title.setFont(_font(26, WEIGHT_DEMI, DISPLAY_FAMILY))
     text_col.addWidget(lbl_title)
+    lbl_sub = None
     if subtitle:
         lbl_sub = QLabel(subtitle)
         lbl_sub.setObjectName("PageSubtitle")
         lbl_sub.setWordWrap(True)
-        lbl_sub.setFont(_font(11, WEIGHT_NORMAL))
+        lbl_sub.setFont(_font(12, WEIGHT_NORMAL))
         text_col.addWidget(lbl_sub)
-    layout.addLayout(text_col, 1)
+    row.addLayout(text_col, 1)
+    if trailing is not None:
+        row.addWidget(trailing, 0, Qt.AlignBottom)
+    layout.addLayout(row)
+
+    divider = rule(strong=False)
+    divider.setObjectName("PageRule")
+    layout.addWidget(divider)
     header._cafe_page_title = lbl_title
-    header._cafe_page_glyph = glyph
+    header._cafe_page_subtitle = lbl_sub
+    header._cafe_page_glyph = None
+    header._masthead_title = lbl_title
+    header._masthead_deck = lbl_sub
+    header._masthead_rule = divider
     return header
 
 
 def stat_tile(value: str = "0", label: str = "") -> QFrame:
-    """A quietly weighted stat: serif numeral over a small muted caption."""
+    """One fact in an inline strip: a numeral followed by its quiet caption.
+
+    The strip is a single hairline-ruled line of facts, not four cards of
+    oversized numbers (the dashboard habit the quiet table avoids).
+    """
     card = QFrame()
     card.setObjectName("StatTile")
-    card.setMinimumWidth(84)
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(8, 6, 8, 6)
-    layout.setSpacing(1)
+    card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+    layout = QHBoxLayout(card)
+    layout.setContentsMargins(0, 5, 0, 5)
+    layout.setSpacing(6)
     layout.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
     value_lbl = QLabel(value)
     value_lbl.setObjectName("StatValue")
-    value_lbl.setFont(_font(22, WEIGHT_DEMI, DISPLAY_FAMILY))
-    value_lbl.setAlignment(Qt.AlignLeft)
+    value_lbl.setFont(_font(18, WEIGHT_DEMI, DISPLAY_FAMILY))
+    value_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     layout.addWidget(value_lbl)
 
     label_lbl = QLabel(label)
     label_lbl.setObjectName("StatLabel")
-    label_lbl.setFont(_font(10, WEIGHT_NORMAL))
-    label_lbl.setAlignment(Qt.AlignLeft)
-    label_lbl.setWordWrap(True)
+    label_lbl.setFont(_font(11, WEIGHT_NORMAL))
+    label_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     layout.addWidget(label_lbl)
 
     card._value = value_lbl
@@ -350,25 +370,15 @@ def stat_tile(value: str = "0", label: str = "") -> QFrame:
 
 
 def stat_row(tiles) -> QWidget:
-    """An evenly distributed row of stat tiles (tiles: list of QFrame from stat_tile).
-
-    Every column gets equal stretch so the tiles spread across the full
-    available width; rows wrap every 5 tiles (works for any count, not just
-    multiples of 5).
-    """
+    """A single inline strip of stats (tiles: list of QFrame from stat_tile)."""
     wrap = QWidget()
     wrap.setObjectName("StatRow")
-    grid = QGridLayout(wrap)
-    grid.setContentsMargins(0, 0, 0, 0)
-    grid.setSpacing(6)
-    per_row = max(1, len(tiles)) if 0 < len(tiles) <= 5 else 5
-    for idx, tile in enumerate(tiles):
-        row, col = divmod(idx, per_row)
-        grid.addWidget(tile, row, col)
-    for col in range(per_row):
-        grid.setColumnStretch(col, 1)
-    for row in range((len(tiles) + per_row - 1) // per_row):
-        grid.setRowStretch(row, 1)
+    row = QHBoxLayout(wrap)
+    row.setContentsMargins(0, 2, 0, 2)
+    row.setSpacing(26)
+    for tile in tiles:
+        row.addWidget(tile, 0, Qt.AlignLeft | Qt.AlignVCenter)
+    row.addStretch(1)
     return wrap
 
 
@@ -491,6 +501,47 @@ def illustration(kind: str = "page", width: int = 64) -> QPixmap:
         painter.drawLine(QPointF(w * 0.50, h * 0.12), QPointF(w * 0.50, h * 0.40))
         painter.drawLine(QPointF(w * 0.50, h * 0.52), QPointF(w * 0.50, h * 0.80))
         painter.drawLine(QPointF(w * 0.30, h * 0.46), QPointF(w * 0.70, h * 0.46))
+    elif kind == "task":
+        painter.setPen(line)
+        painter.drawEllipse(QRectF(w * 0.24, h * 0.22, w * 0.28, w * 0.28))
+        painter.setPen(mark)
+        tick = QPainterPath()
+        tick.moveTo(w * 0.31, h * 0.37)
+        tick.lineTo(w * 0.36, h * 0.43)
+        tick.lineTo(w * 0.46, h * 0.31)
+        painter.drawPath(tick)
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.58, h * 0.34), QPointF(w * 0.82, h * 0.34))
+        painter.drawLine(QPointF(w * 0.58, h * 0.48), QPointF(w * 0.74, h * 0.48))
+        painter.setPen(line)
+        painter.drawEllipse(QRectF(w * 0.24, h * 0.62, w * 0.28, w * 0.28))
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.58, h * 0.72), QPointF(w * 0.80, h * 0.72))
+    elif kind == "cards":
+        painter.setPen(faint)
+        painter.drawRoundedRect(QRectF(w * 0.28, h * 0.18, w * 0.46, h * 0.58), 4, 4)
+        painter.setPen(line)
+        painter.drawRoundedRect(QRectF(w * 0.22, h * 0.26, w * 0.46, h * 0.58), 4, 4)
+        painter.setPen(mark)
+        painter.drawLine(QPointF(w * 0.31, h * 0.44), QPointF(w * 0.55, h * 0.44))
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.31, h * 0.56), QPointF(w * 0.48, h * 0.56))
+    elif kind == "window":
+        painter.setPen(line)
+        painter.drawRoundedRect(QRectF(w * 0.14, h * 0.18, w * 0.72, h * 0.60), 4, 4)
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.14, h * 0.36), QPointF(w * 0.86, h * 0.36))
+        painter.setPen(mark)
+        for x in (0.22, 0.28, 0.34):
+            painter.drawEllipse(QRectF(w * x, h * 0.25, w * 0.035, w * 0.035))
+        painter.setPen(faint)
+        painter.drawLine(QPointF(w * 0.24, h * 0.50), QPointF(w * 0.50, h * 0.50))
+        painter.drawLine(QPointF(w * 0.24, h * 0.62), QPointF(w * 0.66, h * 0.62))
+    elif kind == "search":
+        painter.setPen(line)
+        painter.drawEllipse(QRectF(w * 0.22, h * 0.16, w * 0.40, w * 0.40))
+        painter.setPen(mark)
+        painter.drawLine(QPointF(w * 0.56, h * 0.50), QPointF(w * 0.76, h * 0.70))
     else:  # a sheet of paper, the default mark
         painter.setPen(line)
         sheet = QPainterPath()
@@ -589,13 +640,14 @@ def empty_state(
     return card
 
 
-def hint_list_item(text: str, glyph: str = "✦") -> object:
+def hint_list_item(text: str, glyph: str = "") -> object:
     """A non-interactive placeholder row for empty lists, tinted with the
     active theme's muted color (plain addItem rows ignored the theme)."""
     from litebrowser.ui import theme
 
-    item = QListWidgetItem(f"{glyph}  {text}")
+    item = QListWidgetItem(f"{glyph}  {text}" if glyph else text)
     item.setFlags(Qt.NoItemFlags)
+    item.setData(LEDGER_SUBTLE_ROLE, True)
     try:
         p = theme.palette()
         item.setForeground(QColor(p["TEXT_MUTED"]))
@@ -625,31 +677,40 @@ def nav_button(label: str, glyph: str = "◆", tooltip: str = "") -> QPushButton
 
 
 def action_tile(glyph: str, label: str, hint: str = "") -> QPushButton:
-    """A launcher tile (glyph above label) for quick actions."""
+    """A compact launcher entry: name on the left, a quiet hint underneath.
+
+    The old glyph-above-label tile read as a feature-menu icon grid; an empty
+    ``glyph`` drops the mark instead of leaving a blank line above the name.
+    """
     button = QPushButton()
     button.setObjectName("ActionTile")
     button.setAccessibleName(label)
     button.setAccessibleDescription(hint)
     button.setToolTip(hint or label)
     layout = QVBoxLayout(button)
-    layout.setContentsMargins(8, 10, 8, 9)
-    layout.setSpacing(3)
-    layout.setAlignment(Qt.AlignCenter)
-    g = QLabel(glyph)
-    g.setObjectName("ActionGlyph")
-    g.setAlignment(Qt.AlignCenter)
-    layout.addWidget(g)
+    layout.setContentsMargins(12, 8, 12, 8)
+    layout.setSpacing(1)
+    layout.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    head = QHBoxLayout()
+    head.setContentsMargins(0, 0, 0, 0)
+    head.setSpacing(6)
+    if glyph:
+        g = QLabel(glyph)
+        g.setObjectName("ActionGlyph")
+        g.setAlignment(Qt.AlignCenter)
+        head.addWidget(g, 0, Qt.AlignVCenter)
     lbl = QLabel(label)
     lbl.setObjectName("ActionLabel")
-    lbl.setAlignment(Qt.AlignCenter)
-    layout.addWidget(lbl)
+    lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    head.addWidget(lbl, 1)
+    layout.addLayout(head)
     if hint:
         h = QLabel(hint)
         h.setObjectName("ActionHint")
-        h.setAlignment(Qt.AlignCenter)
+        h.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        h.setWordWrap(True)
         layout.addWidget(h)
     for child in button.findChildren(QLabel):
-        child.setWordWrap(True)
         child.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         child.setProperty("decorative", True)
     button._label = lbl
@@ -672,6 +733,182 @@ def badge(text: str, kind: str = "plain") -> QLabel:
     lbl = QLabel(text)
     lbl.setObjectName("BadgeAccent" if kind == "accent" else "Badge")
     return lbl
+
+
+# Roles read by LedgerRowDelegate (Library, History, and any section ledger
+# that wants the same quiet table row).
+LEDGER_KIND_ROLE = Qt.UserRole + 1
+LEDGER_TITLE_ROLE = Qt.UserRole + 2
+LEDGER_DETAIL_ROLE = Qt.UserRole + 3
+LEDGER_META_ROLE = Qt.UserRole + 4
+LEDGER_HEADER_ROLE = Qt.UserRole + 5
+LEDGER_SUBTLE_ROLE = Qt.UserRole + 6
+
+
+def _ledger_selected(option, index) -> bool:
+    """Read selection through the view model (see personal_widgets note:
+    Qt flag arithmetic on option.state crashed this Qt build)."""
+    widget = getattr(option, "widget", None)
+    if widget is None or index is None:
+        return False
+    try:
+        if not index.isValid():
+            return False
+        selection = widget.selectionModel()
+        return bool(selection.isSelected(index)) if selection is not None else False
+    except (AttributeError, TypeError, RuntimeError):
+        return False
+
+
+class LedgerRowDelegate(QStyledItemDelegate):
+    """A row in a section ledger: kind mark, title, quiet detail, right meta.
+
+    The columns are painted so rows read like a printed index rather than a
+    toolbar of raw typed strings. Kind labels and day/section headers are set
+    in small clay capitals; titles use the working sans; details and meta stay
+    muted. No card, no zebra slab — just a hairline of rhythm.
+    """
+
+    ROW_HEIGHT = 42
+    ROW_HEIGHT_DETAIL = 50
+    HEADER_HEIGHT = 36
+    KIND_WIDTH = 94
+
+    def __init__(self, parent=None, base_dir=None):
+        super().__init__(parent)
+        self._base_dir = base_dir
+
+    def sizeHint(self, option, index):
+        if index.data(LEDGER_HEADER_ROLE):
+            return QSize(0, self.HEADER_HEIGHT)
+        if index.data(LEDGER_SUBTLE_ROLE):
+            return QSize(0, 34)
+        hint = index.data(Qt.SizeHintRole)
+        if isinstance(hint, QSize) and hint.height() > 0:
+            return QSize(0, hint.height())
+        detail = str(index.data(LEDGER_DETAIL_ROLE) or "")
+        return QSize(0, self.ROW_HEIGHT_DETAIL if detail else self.ROW_HEIGHT)
+
+    def paint(self, painter, option, index):
+        from litebrowser.ui import theme
+
+        try:
+            p = theme.palette(base_dir=self._base_dir)
+        except (AttributeError, KeyError, RuntimeError, TypeError):
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = QRect(option.rect)
+
+        if index.data(LEDGER_HEADER_ROLE):
+            text = str(index.data(Qt.DisplayRole) or "").upper()
+            font = _font(9, WEIGHT_BOLD, UI_FAMILY, 1.2)
+            painter.setFont(font)
+            metrics = QFontMetrics(font)
+            painter.setPen(QColor(p["CLAY"]))
+            label = metrics.elidedText(text, Qt.ElideRight, max(40, rect.width() - 48))
+            used = metrics.horizontalAdvance(label)
+            y = rect.top() + max(0, (rect.height() - metrics.height()) // 2)
+            painter.drawText(QRect(rect.left() + 10, y, used + 2, metrics.height()), Qt.AlignLeft | Qt.AlignVCenter, label)
+            line_y = y + metrics.height() // 2
+            painter.setPen(QPen(QColor(p["RULE"]), 1))
+            painter.drawLine(rect.left() + 10 + used + 12, line_y, rect.right() - 8, line_y)
+            painter.restore()
+            return
+
+        if index.data(LEDGER_SUBTLE_ROLE):
+            text = str(index.data(Qt.DisplayRole) or "")
+            font = _font(11, WEIGHT_NORMAL)
+            font.setItalic(True)
+            painter.setFont(font)
+            metrics = QFontMetrics(font)
+            painter.setPen(QColor(p["TEXT_MUTED"]))
+            painter.drawText(
+                rect.adjusted(12, 0, -12, 0),
+                Qt.AlignLeft | Qt.AlignVCenter,
+                metrics.elidedText(text, Qt.ElideRight, max(20, rect.width() - 24)),
+            )
+            painter.restore()
+            return
+
+        inner = rect.adjusted(8, 2, -8, -2)
+        selected = _ledger_selected(option, index)
+        if selected:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT_WASH"]))
+            painter.drawRoundedRect(inner, 6, 6)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(p["ACCENT"]))
+            painter.drawRoundedRect(QRect(inner.left(), inner.top() + 6, 2, max(0, inner.height() - 12)), 1, 1)
+
+        kind = str(index.data(LEDGER_KIND_ROLE) or "").upper()
+        title = str(index.data(LEDGER_TITLE_ROLE) or index.data(Qt.DisplayRole) or "")
+        detail = str(index.data(LEDGER_DETAIL_ROLE) or "")
+        meta = str(index.data(LEDGER_META_ROLE) or "")
+
+        left = inner.left() + 7
+        kind_font = _font(9, WEIGHT_BOLD, UI_FAMILY, 1.1)
+        kind_metrics = QFontMetrics(kind_font)
+        title_font = _font(13, WEIGHT_DEMI)
+        title_metrics = QFontMetrics(title_font)
+        detail_font = _font(11, WEIGHT_NORMAL)
+        detail_metrics = QFontMetrics(detail_font)
+        meta_font = _font(10, WEIGHT_NORMAL)
+        meta_metrics = QFontMetrics(meta_font)
+
+        title_x = left
+        if kind:
+            painter.setFont(kind_font)
+            painter.setPen(QColor(p["CLAY"]))
+            painter.drawText(
+                QRect(left, inner.top(), self.KIND_WIDTH - 8, inner.height()),
+                Qt.AlignLeft | Qt.AlignVCenter,
+                kind_metrics.elidedText(kind, Qt.ElideRight, self.KIND_WIDTH - 12),
+            )
+            title_x = left + self.KIND_WIDTH
+
+        meta_w = 0
+        if meta:
+            meta_text = meta_metrics.elidedText(meta, Qt.ElideRight, 120)
+            meta_w = meta_metrics.horizontalAdvance(meta_text) + 10
+            painter.setFont(meta_font)
+            painter.setPen(QColor(p["TEXT_MUTED"]))
+            painter.drawText(
+                QRect(inner.right() - meta_w, inner.top(), meta_w, inner.height()),
+                Qt.AlignRight | Qt.AlignVCenter,
+                meta_text,
+            )
+
+        title_w = max(24, inner.right() - meta_w - title_x - 4)
+        if detail:
+            block = title_metrics.height() + 1 + detail_metrics.height()
+            top = inner.top() + max(0, (inner.height() - block) // 2)
+            title_rect = QRect(title_x, top, title_w, title_metrics.height())
+            detail_top = top + title_metrics.height() + 1
+            detail_rect = QRect(title_x, detail_top, title_w, detail_metrics.height())
+            painter.setFont(title_font)
+            painter.setPen(QColor(p["TEXT"]))
+            painter.drawText(
+                title_rect,
+                Qt.AlignLeft | Qt.AlignVCenter,
+                title_metrics.elidedText(title, Qt.ElideRight, title_w),
+            )
+            painter.setFont(detail_font)
+            painter.setPen(QColor(p["TEXT_MUTED"]))
+            painter.drawText(
+                detail_rect,
+                Qt.AlignLeft | Qt.AlignVCenter,
+                detail_metrics.elidedText(detail, Qt.ElideRight, title_w),
+            )
+        else:
+            painter.setFont(title_font)
+            painter.setPen(QColor(p["TEXT"]))
+            painter.drawText(
+                QRect(title_x, inner.top(), title_w, inner.height()),
+                Qt.AlignLeft | Qt.AlignVCenter,
+                title_metrics.elidedText(title, Qt.ElideRight, title_w),
+            )
+        painter.restore()
 
 
 class StorageHealthBanner(QFrame):

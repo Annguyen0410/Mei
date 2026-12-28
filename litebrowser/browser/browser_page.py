@@ -1,4 +1,5 @@
 # Mei - Custom QWebEnginePage for permissions (notifications, geolocation)
+import json
 import os
 
 from PyQt5.QtCore import QUrl, pyqtSignal
@@ -31,47 +32,157 @@ _FORCED_DARK_SCRIPT_NAME = "litebrowser_forced_dark"
 _TEXT_HIGHLIGHT_SCRIPT_NAME = "litebrowser_text_highlight"
 
 
-def build_forced_dark_js(enabled: bool = True) -> str:
+# Neutral fallback colours for forced-dark pages, used when no palette is
+# available (no profile yet or a palette lookup failed).
+_DARK_NEUTRAL_TOKENS = {
+    "bg": "#141414",
+    "text": "#e6e6e6",
+    "link": "#8ec4ff",
+    "field_bg": "#1e1e1e",
+    "field_text": "#ececec",
+    "border": "#444444",
+}
+
+
+def _safe_hex(value, fallback: str) -> str:
+    text = str(value or "").strip()
+    if len(text) == 7 and text.startswith("#") and all(ch in "0123456789abcdefABCDEF" for ch in text[1:]):
+        return text
+    return fallback
+
+
+def forced_dark_tokens(base_dir=None) -> dict:
+    """Resolve the forced-dark page colours from the shell's night palette.
+
+    The page surface follows the same art direction as the chrome (current
+    theme's night sibling, or ``minimal-night`` when the theme is light-only),
+    so forced-dark pages and the window frame never disagree. Falls back to the
+    neutral dark palette when prefs/theme data are unavailable.
+    """
+    fallback = dict(_DARK_NEUTRAL_TOKENS)
+    try:
+        from litebrowser.core import theme_data
+
+        mode = prefs.resolved_auto_theme(base_dir) if base_dir else theme_data.DEFAULT_THEME
+        accent = prefs.get_accent(base_dir) if base_dir else None
+        dark_mode = theme_data.theme_variant(mode, dark=True)
+        if not theme_data.is_night_theme(dark_mode):
+            dark_mode = "minimal-night"
+        pal = theme_data._palette(dark_mode, accent)
+        return {
+            "bg": _safe_hex(pal.get("MAIN_BG"), fallback["bg"]),
+            "text": _safe_hex(pal.get("TEXT"), fallback["text"]),
+            "link": _safe_hex(pal.get("ACCENT_HOVER") or pal.get("ACCENT"), fallback["link"]),
+            "field_bg": _safe_hex(pal.get("CARD_BG"), fallback["field_bg"]),
+            "field_text": _safe_hex(pal.get("TEXT"), fallback["field_text"]),
+            "border": _safe_hex(pal.get("BORDER_SOFT") or pal.get("INPUT_BORDER"), fallback["border"]),
+        }
+    except Exception:
+        return fallback
+
+
+def build_forced_dark_js(enabled: bool = True, tokens: dict | None = None) -> str:
     """Return JS that injects a durable dark-mode `<style>` or removes the one before.
 
-    When enabled, light background/foreground is recast to the app's dark neutral so
-    non-dark sites read comfortably at night. Images/video are left untouched to avoid
-    color-inverting photos. Skips sites that already ask for dark (media-query) or that
-    we know ship their own dark theme.
+    When enabled, light background/foreground is recast to the shell's night
+    palette (or a neutral dark fallback) so non-dark sites read comfortably at
+    night. Images/video are left untouched to avoid color-inverting photos.
+    Skips sites that already ask for dark (media-query) or that ship their own
+    dark theme / security challenge, and removes the legacy `lite-dark-mode`
+    tag older builds injected.
     """
     if not enabled:
         return (
             "var el = document.getElementById('lite-forced-dark');"
             " if (el) el.parentNode && el.parentNode.removeChild(el);"
+            " var old = document.getElementById('lite-dark-mode');"
+            " if (old) old.parentNode && old.parentNode.removeChild(old);"
         )
+    base = _DARK_NEUTRAL_TOKENS
+    colors = {key: _safe_hex((tokens or {}).get(key), base[key]) for key in base}
+    css = (
+        "html { color-scheme: dark; }"
+        "html, body { background: %(bg)s !important; color: %(text)s !important; }"
+        "body * { background-color: transparent !important; }"
+        "a, a:link, a:visited { color: %(link)s !important; }"
+        "input, textarea, select, button { background: %(field_bg)s !important;"
+        " color: %(field_text)s !important; border-color: %(border)s !important; }"
+    ) % colors
     return r"""
     (function() {
         try {
-            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                return; // Site already renders dark; leave it alone.
+            var host = (location.hostname || '').toLowerCase();
+            var path = (location.pathname || '').toLowerCase();
+            function hostIs(domain) {
+                return host === domain || host.slice(-(domain.length + 1)) === '.' + domain;
             }
-            if (document.getElementById('lite-forced-dark')) return;
-            var style = document.createElement('style');
+            function hostFamily(name) {
+                return host === name || host.slice(-(name.length + 1)) === '.' + name ||
+                    new RegExp('(^|\\.)' + name + '\\.[a-z0-9-]+(\\.[a-z0-9-]+)*$').test(host);
+            }
+            function removeLegacy() {
+                var old = document.getElementById('lite-dark-mode');
+                if (old && old.parentNode) old.parentNode.removeChild(old);
+            }
+            // Only the actual host and path are relevant. Query strings and
+            // fragments containing "captcha" or "challenge" are ordinary page
+            // content and must not disable forced dark mode.
+            var skipHost = (
+                hostIs('claude.ai') ||
+                hostIs('chatgpt.com') ||
+                hostIs('copilot.microsoft.com') ||
+                hostIs('gemini.google.com') ||
+                hostIs('perplexity.ai') ||
+                hostFamily('google') ||
+                hostFamily('youtube') ||
+                hostFamily('bing')
+            );
+            var challengePath = (
+                path.indexOf('/cdn-cgi/challenge-platform') >= 0 ||
+                /(^|\/)(captcha|challenges?)(\/|$)/.test(path) ||
+                /(^|\/)security(?:[-_ ]|%20)?verification(\/|$)/.test(path)
+            );
+            if (skipHost || challengePath ||
+                (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                removeLegacy();
+                var stale = document.getElementById('lite-forced-dark');
+                if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+                return; // Site renders its own dark theme; leave it alone.
+            }
+            removeLegacy();
+            var css = __CSS__;
+            var style = document.getElementById('lite-forced-dark');
+            if (style) {
+                if (style.textContent !== css) style.textContent = css;
+                return;
+            }
+            style = document.createElement('style');
             style.id = 'lite-forced-dark';
             style.type = 'text/css';
-            style.innerHTML =
-                'html { color-scheme: dark; }' +
-                'html, body { background: #141414 !important; color: #e6e6e6 !important; }' +
-                'body * { background-color: transparent !important; }' +
-                'a, a:link, a:visited { color: #8ec4ff !important; }' +
-                'input, textarea, select, button { background: #1e1e1e !important; color: #ececec !important; border-color: #444 !important; }';
+            style.textContent = css;
             (document.head || document.documentElement).appendChild(style);
         } catch (e) {}
     })();
-    """
+    """.replace("__CSS__", json.dumps(css))
+
+
+def _script_source(script) -> str:
+    getter = getattr(script, "sourceCode", None)
+    if not callable(getter):
+        return ""
+    try:
+        return str(getter() or "")
+    except Exception:
+        return ""
 
 
 def ensure_forced_dark_script(profile, enabled: bool, base_dir=None) -> None:
-    """Install or remove a per-profile DocumentCreation dark-mode script.
+    """Install, refresh or remove a per-profile DocumentReady dark-mode script.
 
-    Using a profile-scoped script (rather than run-on-load JavaScript) makes the
-    override apply to every page from the first render, including pages that paint
-    before loadFinished fires.
+    Using a profile-scoped script (rather than run-on-load JavaScript) applies
+    the override from the first layout pass. The source is re-generated when the
+    resolved theme changes, so an existing script from an older theme (or an
+    older build with the old hard-coded colours) is replaced rather than kept.
     """
     try:
         scripts = profile.scripts()
@@ -108,11 +219,18 @@ def ensure_forced_dark_script(profile, enabled: bool, base_dir=None) -> None:
             except Exception as exc:
                 _log.warning("could not remove the forced-dark script: %s", exc)
         return
+    source = build_forced_dark_js(True, forced_dark_tokens(base_dir))
     if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
-        return
+        if _script_source(existing) == source:
+            return
+        try:
+            scripts.remove(existing)
+        except Exception as exc:
+            _log.warning("could not replace the forced-dark script: %s", exc)
+            return
     script = QWebEngineScript()
     script.setName(_FORCED_DARK_SCRIPT_NAME)
-    script.setSourceCode(build_forced_dark_js(True))
+    script.setSourceCode(source)
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
     script.setRunsOnSubFrames(False)

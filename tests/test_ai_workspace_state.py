@@ -152,6 +152,16 @@ class TestAIWorkspaceState(unittest.TestCase):
         ):
             self.assertFalse(button.isHidden())
 
+    def test_compact_layout_sizes_the_three_pane_body_splitter(self):
+        self.window.setFixedWidth(656)
+        self.window._apply_compact_layout()
+
+        sizes = self.window._ai_body_split.sizes()
+        self.assertEqual(len(sizes), 3)
+        self.assertEqual(sizes[0], 0)
+        self.assertAlmostEqual(sizes[2], 176, delta=6)
+        self.assertGreaterEqual(sizes[1], 240)
+
     def test_the_context_summary_matches_the_enabled_options(self):
         self.window.chk_browser_context.setChecked(True)
         self.window.chk_research_context.setChecked(False)

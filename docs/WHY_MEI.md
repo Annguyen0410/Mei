@@ -22,8 +22,9 @@ Companion docs: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) (layers and extension
 ```
 
 - **One profile, one directory.** Tabs, history, cookies, notes, planner, cards, links and the
-  pour journal all live under `runtime_data/profiles/<Name>/`. There is no account, no server
-  round-trip, and no cross-app permission model to negotiate.
+  pour journal all live under `runtime_data/profiles/<Name>/` from source, or
+  `%LOCALAPPDATA%\Mei\runtime_data\profiles\<Name>\` in the installed app. There is no account,
+  no server round-trip, and no cross-app permission model to negotiate.
 - **Layers, enforced.** `core/` → `services/` (pure data, never imports Qt widgets) →
   `browser/` → `ui/`. `tests/test_architecture_boundaries.py` fails the build on a back-edge,
   an orphan module or a stale allowlist entry.

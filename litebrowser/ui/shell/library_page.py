@@ -2,6 +2,8 @@
 
 Moved verbatim; its public surface is re-exported through ``shell.pages``.
 """
+import re
+
 from litebrowser.qt import QtCore, QtWidgets
 
 Qt = QtCore.Qt
@@ -25,6 +27,41 @@ from litebrowser.ui.shell._page_support import (
     _panel,
 )
 
+def _clean_title(kind: str, title: str) -> str:
+    text = " ".join((title or "").split())
+    if (kind or "").lower() in ("note", "vault_note"):
+        text = re.sub(r"^#+\s*", "", text).strip()
+    return text or "Untitled"
+
+
+def _clean_detail(kind: str, title: str, subtitle: str) -> str:
+    raw = (subtitle or "").strip()
+    if not raw:
+        return ""
+    lowered_kind = (kind or "").lower()
+    if lowered_kind in ("note", "vault_note", "flashcard"):
+        lines = raw.splitlines()
+        # A note preview that opens with its own markdown heading repeats the
+        # row's title; drop that first line and show the prose after it.
+        if lines and re.match(r"^\s*#{1,6}\s+", lines[0]):
+            lines = lines[1:]
+        text = " ".join(" ".join(lines).split())
+        text = re.sub(r"(^|\s)#+\s*", " ", text).strip()
+        text = re.sub(r"(^|\s)[-*]\s+\[[ xX]\]\s*", " ", text).strip()
+        text = re.sub(r"(^|\s)[-*]\s+", " ", text).strip()
+        if title:
+            lowered = text.lower()
+            prefix = title.lower()
+            if lowered.startswith(prefix):
+                text = text[len(title):].lstrip(" —-·:")
+        text = re.sub(r"\s+", " ", text).strip()
+    else:
+        # Keep the user's original casing/acronyms (a task detail such as
+        # "Call mum about API" must not become "Call Mum About Api").
+        text = " ".join(raw.split())
+    return text
+
+
 class LibraryPage(QWidget):
     def __init__(self, shell):
         super().__init__()
@@ -33,37 +70,42 @@ class LibraryPage(QWidget):
         self._last_results = []
         self._library_filter = "all"
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setContentsMargins(24, 18, 24, 22)
         layout.setSpacing(12)
 
-        hero = QFrame()
-        hero.setObjectName("HeroCard")
-        hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(16, 14, 16, 14)
-        hero_layout.setSpacing(10)
-        heading = QHBoxLayout()
-        page = components.page_header("Library", "A calm shelf for pages, notes, tasks, and ideas")
-        heading.addWidget(page, 1)
         self.lbl_library_scope = components.badge("PRIVATE SHELF", "accent")
-        heading.addWidget(self.lbl_library_scope, 0, Qt.AlignTop)
-        hero_layout.addLayout(heading)
+        page = components.page_header(
+            "Library",
+            "A calm shelf for pages, notes, tasks, and ideas.",
+            kicker="Shelf",
+            trailing=self.lbl_library_scope,
+        )
+        layout.addWidget(page)
 
+        toolbar = QWidget()
+        toolbar.setObjectName("LibraryToolbar")
+        toolbar_layout = QVBoxLayout(toolbar)
+        toolbar_layout.setContentsMargins(0, 0, 0, 0)
+        toolbar_layout.setSpacing(8)
         search_row = QHBoxLayout()
-        search_row.setSpacing(8)
+        search_row.setContentsMargins(0, 0, 0, 0)
+        search_row.setSpacing(4)
         self.ed_search = QLineEdit()
-        self.ed_search.setPlaceholderText("Search your saved pages, notes, tasks, boards, and calendar...")
+        self.ed_search.setPlaceholderText("Search saved pages, notes, tasks, boards…")
+        self.ed_search.setClearButtonEnabled(True)
         self.ed_search.setMinimumWidth(0)
         self.ed_search.setAccessibleName("Search the library")
         search_row.addWidget(self.ed_search, 1)
         self.btn_refresh = QPushButton("Refresh")
-        self.btn_refresh.setObjectName("TopAccentButton")
+        self.btn_refresh.setObjectName("QuietButton")
+        self.btn_refresh.setToolTip("Reload the library shelf")
         search_row.addWidget(self.btn_refresh)
-        hero_layout.addLayout(search_row)
+        toolbar_layout.addLayout(search_row)
 
-        filter_label = QLabel("SHOW")
+        filter_label = QLabel("Show")
         filter_label.setObjectName("MutedLabel")
         self.library_filter_label = filter_label
-        hero_layout.addWidget(filter_label)
+        toolbar_layout.addWidget(filter_label)
         self.library_filter_buttons = {}
         for key, label in (
             ("all", "Everything"),
@@ -86,8 +128,8 @@ class LibraryPage(QWidget):
         chip_flow = FlowLayout(chip_row, margin=0, hspacing=6, vspacing=6)
         for button in self.library_filter_buttons.values():
             chip_flow.addWidget(button)
-        hero_layout.addWidget(chip_row)
-        layout.addWidget(hero)
+        toolbar_layout.addWidget(chip_row)
+        layout.addWidget(toolbar)
         self.page_store_notice = components.PageStoreNotice(
             self.shell,
             (
@@ -127,8 +169,12 @@ class LibraryPage(QWidget):
         shelf_layout.addWidget(self.library_empty)
 
         self.list_widget = QListWidget()
-        self.list_widget.setObjectName("CafeList")
-        self.list_widget.setSpacing(2)
+        self.list_widget.setObjectName("LedgerList")
+        self.list_widget.setItemDelegate(
+            components.LedgerRowDelegate(self.list_widget, base_dir=getattr(self.shell, "profile_dir", None))
+        )
+        self.list_widget.setMouseTracking(True)
+        self.list_widget.setSpacing(0)
         shelf_layout.addWidget(self.list_widget, 1)
         layout.addWidget(shelf_card, 1)
 
@@ -231,10 +277,12 @@ class LibraryPage(QWidget):
         self._last_results = items
         self.list_widget.clear()
         for item in items:
+            kind = item.get("kind", "")
+            title = _clean_title(kind, item.get("title", ""))
             list_item = _activity_item(
-                item.get("kind", ""),
-                item.get("title", ""),
-                item.get("subtitle", ""),
+                kind,
+                title,
+                _clean_detail(kind, title, item.get("subtitle", "")),
             )
             list_item.setData(Qt.UserRole, item)
             self.list_widget.addItem(list_item)
@@ -259,8 +307,14 @@ class LibraryPage(QWidget):
                 self.list_widget.addItem(components.hint_list_item(hint))
         else:
             scope = self.library_filter_buttons.get(self._library_filter).text().lower()
+            if self._library_filter == "all":
+                noun = "item" if len(items) == 1 else "items"
+            elif len(items) == 1 and scope.endswith("s"):
+                noun = scope[:-1]
+            else:
+                noun = scope
             self.lbl_summary.setVisible(True)
-            self.lbl_summary.setText(f"{len(items)} {scope} ready to reopen")
+            self.lbl_summary.setText(f"{len(items)} {noun} ready to reopen")
         self.library_stats["results"]._value.setText(str(len(items)))
         self.library_stats["pages"]._value.setText(str(len(life_service.load_saved_pages(self.shell.profile_dir))))
         self.library_stats["notes"]._value.setText(str(len(personal_service.list_notes(self.shell.profile_dir))))

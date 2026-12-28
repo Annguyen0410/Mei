@@ -57,38 +57,17 @@ jobs:
       - name: Run test suite
         run: python -m pytest -p no:cacheprovider --no-header -q
 
-      - name: Build shared assets
-        run: python tools/build_shared_assets.py
-
-      - name: Build Windows application
+      # One clean builder for local and CI releases. It builds through Mei.spec
+      # (so the six UI painter assets in litebrowser/ui/assets can never be
+      # forgotten as they were when this workflow duplicated PyInstaller args),
+      # filters web_support to public files, verifies the archive holds no
+      # profile/local data, and stages dist/web_support for installer.iss and
+      # publish_release.py. The frozen smoke test runs in its own step below.
+      - name: Build clean Windows release
         shell: pwsh
         run: |
-          $icon = (Resolve-Path "icon.ico").Path
-          $iconPng = (Resolve-Path "icon.png").Path
-          $chain = (Resolve-Path "litebrowser/data/chain.json").Path
-          $plugins = (Resolve-Path "litebrowser/data/plugins").Path
-          $webApp = (Resolve-Path "web_support/boitoan").Path
-          python -m PyInstaller --onefile --noconfirm --windowed `
-            --icon="$icon" --name=Mei `
-            --distpath dist --workpath build/release --specpath build/release `
-            --add-data "$iconPng;." `
-            --add-data "$chain;litebrowser/data" `
-            --add-data "$plugins;litebrowser/data/plugins" `
-            --add-data "$webApp;web_support/boitoan" `
-            --collect-all cryptography --collect-all segno `
-            --collect-all PyQt6.QtWebEngineCore `
-            --collect-all PyQt6.QtWebEngineWidgets `
-            --collect-all PyQt6.QtWebChannel `
-            --exclude-module PyQt5 --clean browser.py
-          if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
-
-      # Both consumers of the sites folder read dist/web_support: installer.iss
-      # copies it beside the exe, and publish_release.py zips it into the
-      # companion archive. PyInstaller only writes dist/Mei.exe, so without this
-      # step ISCC failed on "No files found matching dist\web_support\*" and the
-      # release shipped no installer at all.
-      - name: Stage web_support beside the build
-        run: python tools/sync_web_support.py
+          python tools/build_release.py --skip-smoke
+          if ($LASTEXITCODE -ne 0) { throw "Clean release build failed with exit code $LASTEXITCODE" }
 
       # The app ships as Mei.exe; people should not have to know that, extract a
       # companion archive and place it themselves. installer.iss already describes

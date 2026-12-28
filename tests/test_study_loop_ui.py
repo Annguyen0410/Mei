@@ -461,7 +461,7 @@ class TestPlannerStudyHint(unittest.TestCase):
         win._refresh_plan()
         label = win.lbl_plan_study.text()
         self.assertIn("Studying", label)
-        self.assertIn("1 card(s) due", label)
+        self.assertIn("1 card due", label)
         # While the pour runs, the next step *is* the pour — no second suggestion.
         self.assertNotIn("next:", label)
 
@@ -487,7 +487,7 @@ class TestPlannerStudyHint(unittest.TestCase):
         label = win.lbl_plan_study.text()
         self.assertIn("Study credited", label)
         self.assertIn("25 min", label)
-        self.assertIn("next: 🧠 Review 1 due card(s)", label)
+        self.assertIn("next: Review 1 due card", label)
         self.assertEqual(personal_plan.load_plan(self.base)["items"][0]["studied_minutes"], 25)
 
     def test_quiet_planner_shows_no_study_label(self):

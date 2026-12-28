@@ -231,8 +231,8 @@ class TabListItemWidget(QWidget):
         )
         self.btn_close.setStyleSheet(
             "QToolButton { background: transparent; border: none; color: %(MUTED)s; font-size: 12px;}"
-            " QToolButton:hover { color: #d06a5a; background: %(HOVER)s; border-radius: 4px; }"
-            % {"MUTED": pal["TEXT_MUTED"], "HOVER": pal["ITEM_HOVER"]}
+            " QToolButton:hover { color: %(DANGER)s; background: %(HOVER)s; border-radius: 4px; }"
+            % {"MUTED": pal["TEXT_MUTED"], "HOVER": pal["ITEM_HOVER"], "DANGER": pal["DANGER"]}
         )
         self._base_title_style = f"color: {pal['TEXT']}; font-size: 11px; font-weight: 400; background: transparent;"
         self._apply_title_style()

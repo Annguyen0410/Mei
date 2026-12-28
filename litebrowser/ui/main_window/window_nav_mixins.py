@@ -603,38 +603,17 @@ class NavLifecycleMixin:
         """
 
     def _dark_mode_js(self, enabled):
-        if enabled:
-            return """
-            (function() {
-                var host = (location.hostname || '').toLowerCase();
-                var href = (location.href || '').toLowerCase();
-                if (
-                    host.indexOf('claude.ai') >= 0 ||
-                    host.indexOf('chatgpt.com') >= 0 ||
-                    host.indexOf('copilot.microsoft.com') >= 0 ||
-                    host.indexOf('gemini.google.com') >= 0 ||
-                    host.indexOf('perplexity.ai') >= 0 ||
-                    host.indexOf('google.') >= 0 ||
-                    host.indexOf('youtube.') >= 0 ||
-                    host.indexOf('bing.') >= 0 ||
-                    href.indexOf('security verification') >= 0 ||
-                    href.indexOf('captcha') >= 0 ||
-                    href.indexOf('challenge') >= 0
-                ) {
-                    var old = document.getElementById('lite-dark-mode');
-                    if (old) old.remove();
-                    return;
-                }
-                if (!document.getElementById('lite-dark-mode')) {
-                    var style = document.createElement('style');
-                    style.id = 'lite-dark-mode';
-                    style.type = 'text/css';
-                    style.innerHTML = 'html, body { background: #16110d !important; color: #eadfcd !important; } body { filter: none !important; } img, video, iframe, canvas, svg, picture { filter: none !important; }';
-                    document.head.appendChild(style);
-                }
-            })();
-            """
-        return "var el = document.getElementById('lite-dark-mode'); if (el) el.parentNode.removeChild(el);"
+        """The one forced-dark page style shared with the profile script.
+
+        Previously this injected a second, hard-coded warm style
+        (`lite-dark-mode`) over the profile script's neutral one, so pages got
+        two conflicting overrides and neither followed the active theme. Both
+        paths now generate the same theme-derived CSS.
+        """
+        from litebrowser.browser.browser_page import build_forced_dark_js, forced_dark_tokens
+
+        base_dir = getattr(self, "base_dir", None)
+        return build_forced_dark_js(bool(enabled), forced_dark_tokens(base_dir) if enabled else None)
 
     def _update_audio_indicators(self):
         """Mark playing tabs with a 🔊 badge in the state slot.

@@ -314,7 +314,7 @@ class TestHomeDesk(unittest.TestCase):
     def test_the_launcher_grid_is_collapsed_by_default(self):
         self.assertTrue(self.page._more_panel.isHidden(), "a menu is not a home page")
         self.assertFalse(self.page.btn_all_features.isChecked())
-        self.assertEqual(self.page.btn_all_features.text(), "☰ All features")
+        self.assertEqual(self.page.btn_all_features.text(), "All features")
 
     def test_the_toggle_brings_the_launcher_back(self):
         self.page.btn_all_features.setChecked(True)
@@ -329,13 +329,43 @@ class TestHomeDesk(unittest.TestCase):
             "size": "compact",
         })
         self.page._apply_home_preferences()
+        self.page.refresh()
         self.assertEqual(
             [widget.property("deskBlock") for widget in self.page._desk_grid._widgets],
             ["due", "next", "today", "in_progress"],
         )
         self.assertFalse(self.page._desk_cards["due"]["card"].isHidden())
         self.assertFalse(self.page._desk_cards["today"]["card"].isVisible())
-        self.assertEqual(self.page._desk_cards["due"]["list"].minimumHeight(), 76)
+        # An empty due block has no list to show: the empty hint is visible and
+        # the list collapses to zero height rather than reserving blank space.
+        due_list = self.page._desk_cards["due"]["list"]
+        self.assertTrue(due_list.isHidden())
+        self.assertEqual(due_list.maximumHeight(), 0)
+        self.assertEqual(due_list.minimumHeight(), 0)
+
+    def test_visible_due_list_hugs_its_rows(self):
+        personal_plan.create_item(self.base, "Late lab report", due_date="2020-01-01")
+        self.page.refresh()
+        due_list = self.page._desk_cards["due"]["list"]
+        self.assertFalse(due_list.isHidden())
+        self.assertEqual(due_list.count(), 1)
+        row_height = due_list.sizeHintForRow(0)
+        self.assertGreater(row_height, 0)
+        # The list honors the shared compact floor/cap bounds and reserves at
+        # least its real row height (never the old tautological >= 0 check).
+        expected_height = max(76, min(108, row_height * 1 + 8))
+        self.assertEqual(due_list.minimumHeight(), expected_height)
+        self.assertEqual(due_list.maximumHeight(), expected_height)
+        self.assertGreaterEqual(due_list.maximumHeight(), row_height)
+
+    def test_silent_review_row_collapses_the_due_list(self):
+        flashcard_service.add_card(self.base, "Front", "Back")
+        self.page.refresh()
+        due_block = desk_service.block_by_key(desk_service.build_desk(self.base), "due")
+        self.assertEqual(due_block["rows"][0]["kind"], "due-cards")
+        due_list = self.page._desk_cards["due"]["list"]
+        self.assertTrue(due_list.isHidden())
+        self.assertEqual(due_list.maximumHeight(), 0)
 
     def test_the_blocks_render_what_the_service_reports(self):
         personal_plan.create_item(self.base, "Read chapter 4", scheduled_date=_today())

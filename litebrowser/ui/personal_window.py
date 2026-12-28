@@ -1,15 +1,14 @@
 """PersonalWindow: the Personal Hub workspace.
 
 Nine pages (Overview, Weekly Plan, Notes, Tasks, Review, Calendar, Boards, Files, Sites)
-sit in a QStackedWidget behind a navigation rail. The rail lives in a
-QSplitter so it can be dragged wider/narrower AND collapsed with one click on
-the divider (the same feel as the browser sidebar divider).
+sit in a QStackedWidget beneath one wrapping horizontal row of quiet tabs
+inside the shell's own left rail; the tab row wraps instead of clipping at
+narrow desktop widths.
 
 The Review page is a browsable flashcard deck (SM-2 scheduling); the Sites
 page can show user-added sites only, or also the bundled project apps
 (``Include bundled sites`` toggle, persisted in prefs).
 """
-import os
 import time
 
 from PyQt5.QtCore import (
@@ -17,16 +16,12 @@ from PyQt5.QtCore import (
     Qt,
     QTimer,
 )
-from PyQt5.QtGui import (
-    QIcon,
-)
 from PyQt5.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
     QSizePolicy,
-    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -43,6 +38,7 @@ from litebrowser.services import (
     tab_sets,
 )
 from litebrowser.ui import components, theme, win_titlebar
+from litebrowser.ui.icons import app_icon
 from litebrowser.ui.personal_watcher import NotesWatcherMixin
 from litebrowser.ui.personal_overview import OverviewPageMixin
 from litebrowser.ui.personal_notes import NotesPageMixin
@@ -160,12 +156,19 @@ from litebrowser.ui.personal_widgets import (  # noqa: F401  facade re-exports
 
 
 class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, ReviewPageMixin, PlannerPageMixin, TasksPageMixin, CalendarPageMixin, BoardsPageMixin, FilesPageMixin, SitesPageMixin, QMainWindow):
-    def __init__(self, base_dir: str, app_dir: str = None, embedded: bool = False):
+    def __init__(
+        self,
+        base_dir: str,
+        app_dir: str = None,
+        embedded: bool = False,
+        inherit_shell_qss: bool = False,
+    ):
         super().__init__()
         self.base_dir = prefs.ensure_profile_layout(base_dir)
         self.profile_dir = self.base_dir
         self.app_dir = app_dir or app_paths.project_root()
         self.embedded = embedded
+        self._inherit_shell_qss = bool(embedded and inherit_shell_qss)
         self.current_note_id = None
         self.current_note_category = "General"
         self._note_title = ""
@@ -173,12 +176,13 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         self._suppress_note_dirty = False
         self.current_board_id = None
         self._site_preview_on = False
-        self._nav_collapsed = False
         self._drag_note_ids = []
         self._current_note_image_path = ""
         self._note_find_matches = []
         self.setWindowTitle(f"Personal Hub - {app_version.APP_NAME}")
-        self.setWindowIcon(QIcon(os.path.join(self.app_dir, "icon.png")))
+        icon = app_icon(self.app_dir)
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.resize(1160, 760)
         self.setMinimumSize(0 if embedded else 900, 0 if embedded else 620)
         if not self.embedded:
@@ -187,80 +191,89 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         root = QWidget()
         root.setObjectName("PersonalWorkspace")
         self.setCentralWidget(root)
-        layout = QHBoxLayout(root)
+        layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        # Personal pages live inside the shell's own left rail, so they do not
+        # repeat a second sidebar. The hub's wayfinding is one horizontal row
+        # of quiet text tabs: room name on the left, tabs in the middle, session
+        # housekeeping in the right margin. It wraps if the desk narrows.
         nav = QWidget()
-        nav.setObjectName("LeftRail")
+        nav.setObjectName("PersonalNav")
         nav_layout = QVBoxLayout(nav)
-        nav_layout.setContentsMargins(8, 10, 8, 10)
-        nav_layout.setSpacing(3)
-        self.btn_nav_toggle = QPushButton("≪")
-        self.btn_nav_toggle.setCheckable(True)
-        self.btn_nav_toggle.setToolTip("Collapse / expand the sidebar")
-        self.btn_nav_toggle.setObjectName("NavToggle")
-        nav_layout.addWidget(self.btn_nav_toggle, 0, Qt.AlignRight)
-        # The rail names the room without spending a hero block on it: one
-        # serif line, one muted hint, then the shelf of pages.
+        nav_layout.setContentsMargins(20, 8, 20, 0)
+        nav_layout.setSpacing(6)
+        nav_row = QHBoxLayout()
+        nav_row.setContentsMargins(0, 0, 0, 0)
+        nav_row.setSpacing(18)
+
         self.nav_header = QWidget()
-        self.nav_header.setObjectName("RailBrandWrap")
+        self.nav_header.setObjectName("PersonalNavBrandWrap")
         nav_head_layout = QVBoxLayout(self.nav_header)
-        nav_head_layout.setContentsMargins(8, 0, 6, 4)
+        nav_head_layout.setContentsMargins(0, 2, 0, 2)
         nav_head_layout.setSpacing(0)
         nav_title = QLabel("Personal")
-        nav_title.setObjectName("RailBrand")
+        nav_title.setObjectName("PersonalNavBrand")
         nav_head_layout.addWidget(nav_title)
-        nav_hint = QLabel("Notes, plan, cards, calendar")
-        nav_hint.setObjectName("RailProfile")
-        nav_hint.setWordWrap(True)
-        nav_head_layout.addWidget(nav_hint)
-        nav_layout.addWidget(self.nav_header)
+        self._nav_hint = QLabel("Notes, plan, cards, calendar")
+        self._nav_hint.setObjectName("PersonalNavHint")
+        nav_head_layout.addWidget(self._nav_hint)
+        nav_row.addWidget(self.nav_header, 0, Qt.AlignVCenter)
+
+        self._nav_tabs_host = QWidget()
+        self._nav_tabs_host.setObjectName("PersonalNavBar")
+        tabs_policy = self._nav_tabs_host.sizePolicy()
+        tabs_policy.setHeightForWidth(True)
+        self._nav_tabs_host.setSizePolicy(tabs_policy)
+        tabs_flow = FlowLayout(self._nav_tabs_host, margin=0, hspacing=2, vspacing=0)
+        self._nav_tabs_host.installEventFilter(self)
         self.nav_buttons = {}
-        for key, label, glyph in (
-            ("overview", "Overview", "◧"),
-            ("notes", "Notes", "✎"),
-            ("plan", "Weekly Plan", "▦"),
-            ("tasks", "Tasks", "✓"),
-            ("review", "Review", "⇄"),
-            ("calendar", "Calendar", "◷"),
-            ("boards", "Boards", "◌"),
-            ("files", "Files", "▤"),
-            ("sites", "Sites", "↗"),
+        for key, label in (
+            ("overview", "Overview"),
+            ("notes", "Notes"),
+            ("plan", "Weekly Plan"),
+            ("tasks", "Tasks"),
+            ("review", "Review"),
+            ("calendar", "Calendar"),
+            ("boards", "Boards"),
+            ("files", "Files"),
+            ("sites", "Sites"),
         ):
-            button = components.nav_button(label, glyph)
+            button = QPushButton(label)
+            button.setObjectName("PersonalTab")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setToolTip(label)
+            button.setProperty("navTooltip", label)
+            button.setAccessibleName(label)
+            button.setProperty("navLabel", label)
             button.clicked.connect(lambda checked, item=key: self._switch_page(item))
             self.nav_buttons[key] = button
-            nav_layout.addWidget(button)
-        nav_layout.addStretch(1)
-        # Session controls are housekeeping, not destinations: quiet links at
-        # the foot of the shelf instead of two filled buttons.
+            tabs_flow.addWidget(button)
+        nav_row.addWidget(self._nav_tabs_host, 1)
+
+        self._nav_utils = QWidget()
+        self._nav_utils.setObjectName("PersonalNavUtils")
+        utils_row = QHBoxLayout(self._nav_utils)
+        utils_row.setContentsMargins(0, 0, 0, 0)
+        utils_row.setSpacing(2)
         self.btn_save_set = QPushButton("Save session")
         self.btn_save_set.setObjectName("QuietButton")
         self.btn_save_set.setToolTip("Save the current Personal session state")
         self.btn_set_root = QPushButton("Set root…")
         self.btn_set_root.setObjectName("QuietButton")
         self.btn_set_root.setToolTip("Choose the folder that stores personal data")
-        nav_layout.addWidget(self.btn_save_set)
-        nav_layout.addWidget(self.btn_set_root)
-        # The nav rail lives in a splitter so it is both resizable by dragging
-        # the divider and collapsible (click the divider, or the « button).
-        # The stack ignores horizontal size hints on purpose: the Boards/Notes
-        # pages hint ~1340px wide, which otherwise locks the divider shut (the
-        # stack would refuse to shrink and the rail could never widen).
-        self.nav_splitter = QSplitter(Qt.Horizontal)
-        self.nav_splitter.setChildrenCollapsible(False)
-        self.nav_splitter.setHandleWidth(8)
-        layout.addWidget(self.nav_splitter)
-        self.nav_splitter.addWidget(nav)
-        self.btn_nav_toggle.toggled.connect(self._toggle_nav_collapse)
+        utils_row.addWidget(self.btn_save_set)
+        utils_row.addWidget(self.btn_set_root)
+        nav_row.addWidget(self._nav_utils, 0, Qt.AlignVCenter)
+        nav_layout.addLayout(nav_row)
+        layout.addWidget(nav)
 
         self.stack = QStackedWidget()
         # Ignore the pages' (large) horizontal minimum hints — the boards/notes
-        # pages hint ~1340px, which otherwise locks the divider: the nav could
-        # never widen because the stack refused to shrink. Content pages stay
-        # fully usable; they scroll/compact like they already do when the
-        # window is narrow.
+        # pages hint ~1340px wide, which otherwise forces the whole workspace
+        # wider than the desk. Content pages scroll/compact when narrow.
         self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         # The Personal Hub hosts Notes, Plan, Tasks, Review, Calendar and Boards.
         # A damaged JSON store must not look like an empty page in any of them.
@@ -289,15 +302,7 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         )
         _content_layout.addWidget(self.page_store_notice)
         _content_layout.addWidget(self.stack, 1)
-        self.nav_splitter.addWidget(self._content_wrap)
-        self.nav_splitter.setStretchFactor(0, 0)
-        self.nav_splitter.setStretchFactor(1, 1)
-        self.nav_splitter.setCollapsible(0, False)
-        self.nav_splitter.setCollapsible(1, False)
-        self._nav_split_press = None
-        _nav_handle = self.nav_splitter.handle(1)
-        if _nav_handle is not None:
-            _nav_handle.installEventFilter(self)
+        layout.addWidget(self._content_wrap, 1)
         self.page_order = {}
         for key, widget in (
             ("overview", self._build_overview_page()),
@@ -315,7 +320,12 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
 
         self.btn_set_root.clicked.connect(self._choose_root)
         self.btn_save_set.clicked.connect(self.save_current_set)
-        self.setStyleSheet(theme.main_qss(prefs.resolved_auto_theme(self.base_dir), prefs.get_accent(self.base_dir)))
+        # AppShell-hosted pages inherit the shell stylesheet by cascade
+        # (inherit_shell_qss=True) instead of re-parsing the same QSS on this
+        # page tree at startup. A standalone embedded page still gets its own
+        # sheet so previews and tests keep styled widget metrics.
+        if not self._inherit_shell_qss:
+            self.setStyleSheet(theme.main_qss(prefs.resolved_auto_theme(self.base_dir), prefs.get_accent(self.base_dir)))
         self._switch_page("overview")
         self.refresh_all()
         self._apply_compact_layout()
@@ -353,101 +363,54 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
                 self._notes_splitter.setSizes([100, 400] if width < 680 else [220, 620])
         if hasattr(self, "_editor_layout"):
             self._apply_notes_measure()
-        if getattr(self, "_nav_collapsed", False):
-            nav = self.findChild(QWidget, "LeftRail")
-            if nav:
-                nav.setMinimumWidth(56)
-                nav.setMaximumWidth(320)
-            sw = max(0, width)
-            if sw > 0:
-                self.nav_splitter.setSizes([56, max(240, sw - 56)])
-            for button in getattr(self, "nav_buttons", {}).values():
-                button.setVisible(True)
-                button.setText(button.property("navGlyph") or "◇")
-                button.setToolTip(button.property("navLabel") or "")
-                self._set_icon_only(button, True)
-                button.setMinimumHeight(34)
-                button.setMaximumHeight(40)
-            self.btn_save_set.setVisible(False)
-            self.btn_set_root.setVisible(False)
-            self.nav_header.setVisible(False)
-            self.btn_nav_toggle.setVisible(True)
-            return
-        self.nav_header.setVisible(width >= 820)
-        compact = width < 1220
-        narrow = width < 980
-        tiny = width < 820
-        xtiny = width < 600
-        # The rail keeps its labels down to the narrowest desktop width: two
-        # unlabelled icon columns side by side read as a broken layout, not as
-        # a compact one.  Only phone-sized panes fall back to glyphs.
-        default_w = 64 if xtiny else 132 if tiny else 138 if narrow else 146 if compact else 162
-        nav = self.findChild(QWidget, "LeftRail")
-        if nav:
-            # Never lock min == max: the divider must stay draggable (dragging
-            # is how users resize the bar; a fixed-width lock made it look
-            # stuck in earlier builds). Only re-anchor when out of range.
-            nav.setMinimumWidth(56)
-            nav.setMaximumWidth(320)
-            current = nav.width()
-            sw = max(0, width)
-            nav_bucket = 600 if xtiny else 820 if tiny else 980 if narrow else 1220 if compact else 1 << 30
-            changed_bucket = nav_bucket != getattr(self, "_nav_size_bucket", None)
-            self._nav_size_bucket = nav_bucket
-            if changed_bucket or current < 56 or current > 320:
-                if sw > 0:
-                    self.nav_splitter.setSizes([default_w, max(300, sw - default_w)])
-        self.btn_save_set.setVisible(not tiny)
-        self.btn_set_root.setVisible(not tiny)
+        if hasattr(self, "_reflow_plan_columns"):
+            self._reflow_plan_columns()
+        # The horizontal tab row is the only wayfinding in Personal. Keep the
+        # room name and tabs; tuck the hint and housekeeping links away first
+        # so the tabs always have the full width to wrap into.
+        if hasattr(self, "_nav_hint"):
+            self._nav_hint.setVisible(width >= 1080)
+        if hasattr(self, "nav_header"):
+            self.nav_header.setVisible(width >= 620)
+        if hasattr(self, "_nav_utils"):
+            self._nav_utils.setVisible(width >= 1080)
         if hasattr(self, "nav_buttons"):
             for key, button in self.nav_buttons.items():
                 button.setVisible(True)
-                labels = {
-                    "overview": ("Overview", "◧"),
-                    "notes": ("Notes", "✎"),
-                    "plan": ("Weekly Plan", "▦"),
-                    "tasks": ("Tasks", "✓"),
-                    "calendar": ("Calendar", "◷"),
-                    "boards": ("Boards", "◌"),
-                    "files": ("Files", "▦"),
-                    "sites": ("Sites", "↗"),
-                    "review": ("Review", "⇄"),
-                }
-                label, glyph = labels.get(key, (key.title(), "◇"))
-                icon_only = xtiny
-                button.setText(glyph if icon_only else f"{glyph}  {label}")
-                button.setToolTip(label)
-                self._set_icon_only(button, icon_only)
-                button.setMinimumHeight(34)
-                button.setMaximumHeight(40)
+                button.setMinimumHeight(30)
+                button.setMaximumHeight(36)
+                label = button.property("navLabel") or key.title()
+                tip = button.property("navTooltip") or label
+                button.setToolTip(tip)
+        self._sync_nav_tabs_height()
 
-    @staticmethod
-    def _set_icon_only(button, icon_only: bool):
-        """Keep the QSS in step with a glyph-only rail button."""
-        if bool(button.property("iconOnly")) == bool(icon_only):
+    def _sync_nav_tabs_height(self):
+        """Give the wrapping tab row the height its current width needs.
+
+        A FlowLayout reports heightForWidth, but a plain QWidget inside an
+        HBox is not always asked for it, so the second line of tabs could be
+        clipped at desktop widths once the room name and utility links take
+        their share of the row.
+        """
+        host = getattr(self, "_nav_tabs_host", None)
+        if host is None:
             return
-        button.setProperty("iconOnly", bool(icon_only))
-        style = button.style()
-        if style is not None:
-            style.unpolish(button)
-            style.polish(button)
-        button.update()
-
-    def _toggle_nav_collapse(self, checked: bool):
-        self._nav_collapsed = bool(checked)
-        self.btn_nav_toggle.setText("≫" if checked else "≪")
-        self._apply_compact_layout()
-        if not checked:
-            # Coming out of the 46px rail: explicitly re-open to a usable
-            # width (the expanded branch only re-anchors out-of-range widths,
-            # and 46 is exactly the rail minimum so it would stay stuck).
-            width = max(0, self.width())
-            default_w = 98 if width < 820 else 112 if width < 980 else 126 if width < 1220 else 150
-            sw = max(0, width)
-            if sw > 0:
-                self.nav_splitter.setSizes([default_w, max(300, sw - default_w)])
+        host.updateGeometry()
+        layout = host.layout()
+        width = host.width()
+        if layout is not None and width > 0 and layout.hasHeightForWidth():
+            needed = max(layout.heightForWidth(width), layout.sizeHint().height())
+            if host.maximumHeight() != needed:
+                host.setMaximumHeight(needed)
 
     def eventFilter(self, obj, ev):
+        # Weekly Plan board: its viewport width decides how many day cards fit
+        # per row (7 across, or 4+3 / 3+3+1 on narrower desks).
+        if obj is getattr(self, "_plan_viewport", None):
+            if ev.type() == QEvent.Type.Resize:
+                if hasattr(self, "_reflow_plan_columns"):
+                    self._reflow_plan_columns(obj.width())
+            return super().eventFilter(obj, ev)
         # Writing column: its width decides the editor's measure, and it is the
         # splitter/layout that actually knows the final size (a window resize
         # reaches _apply_compact_layout before the splitter settles).
@@ -455,27 +418,10 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
             if ev.type() == QEvent.Type.Resize:
                 QTimer.singleShot(0, self._apply_notes_measure)
             return super().eventFilter(obj, ev)
-        # Divider between the nav rail and the content: drag to resize, bare
-        # click (or double-click) to collapse/expand — same feel as the
-        # browser sidebar divider.
-        handle = self.nav_splitter.handle(1) if hasattr(self, "nav_splitter") else None
-        if handle is not None and obj is handle:
-            et = ev.type()
-            if et == QEvent.Type.MouseButtonPress and ev.button() == Qt.LeftButton:
-                self._nav_split_press = (ev.pos(), list(self.nav_splitter.sizes()), False)
-            elif et == QEvent.Type.MouseButtonDblClick and ev.button() == Qt.LeftButton:
-                self._nav_split_press = (ev.pos(), list(self.nav_splitter.sizes()), True)
-            elif et in (QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick):
-                press = getattr(self, "_nav_split_press", None)
-                self._nav_split_press = None
-                if press is not None and ev.button() == Qt.LeftButton:
-                    press_pos, press_sizes, was_dbl = press
-                    moved = (ev.pos() - press_pos).manhattanLength()
-                    if moved < 4 and not was_dbl:
-                        # Bare click: keep the pre-click widths, then toggle.
-                        self.nav_splitter.setSizes(press_sizes)
-                        self.btn_nav_toggle.setChecked(not self._nav_collapsed)
-            return False
+        if obj is getattr(self, "_nav_tabs_host", None):
+            if ev.type() == QEvent.Type.Resize:
+                self._sync_nav_tabs_height()
+            return super().eventFilter(obj, ev)
         return super().eventFilter(obj, ev)
 
     def _switch_page(self, key: str):
@@ -521,16 +467,22 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         self._refresh_sites()
         if getattr(self, "lbl_review_stats", None) is not None:
             self._refresh_review()
-            # Nav badge: due-count on the Review button so the queue is
-            # visible without opening the page.
+            self._refresh_review_nav_badge()
+
+    def _refresh_review_nav_badge(self, stats=None):
+        """Update the Review tab's due-count badge and dynamic tooltip."""
+        btn = getattr(self, "nav_buttons", {}).get("review")
+        if btn is None:
+            return
+        if stats is None:
             from litebrowser.services import flashcard_service
 
-            due = flashcard_service.stats(self.base_dir)["due"]
-            btn = self.nav_buttons.get("review")
-            if btn is not None:
-                base_label = "Review"
-                btn.setText("⇄" if self._nav_collapsed or self.width() < 820 else f"⇄  Review ({due})" if due else f"⇄  {base_label}")
-                btn.setToolTip(f"Review · {due} cards due")
+            stats = flashcard_service.stats(self.base_dir)
+        due = int(stats.get("due", 0) or 0)
+        btn.setText(f"Review ({due})" if due else "Review")
+        tooltip = f"Review · {due} card{'s' if due != 1 else ''} due" if due else "Review"
+        btn.setToolTip(tooltip)
+        btn.setProperty("navTooltip", tooltip)
 
 
 

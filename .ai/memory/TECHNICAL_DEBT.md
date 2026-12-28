@@ -2,10 +2,12 @@
 
 ## Priority 1 — security architecture
 
-1. **F-24 / F-34 credential capture.** The plaintext `sessionStorage` handoff is removed and
-   save-on-login is suspended (ADR-0006). Re-enabling needs an isolated-world bridge with a
-   nonce/Origin-validated native channel; userscripts stay in the page world by design
-   (documented, no secrets).
+1. **F-24 / F-34 credential capture — resolved.** ~~The plaintext `sessionStorage` handoff is
+   removed and save-on-login is suspended (ADR-0006).~~ ADR-0008 re-enabled save-on-login
+   through the isolated `ApplicationWorld` bridge (`browser/credential_capture.py` +
+   `services/credential_bridge.py`): non-private profiles only, per-document nonce, origin
+   re-checked at save time, POST/top-frame only, and the login still completes on refusal.
+   Userscripts remain in the page world by design (documented, no secrets).
 2. **F-32 silent exception suppression.** ~~Many UI/service paths use `except Exception: pass`.~~
    Closed 2026-11-27: 159 of 166 pass-only handlers log or are explicit; 7 logging-infrastructure
    / import-time shim sites remain `# justified`. See `SECURITY_REGRESSION_MATRIX.md` F-32 rows.

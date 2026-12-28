@@ -3,6 +3,7 @@ import os
 import shutil
 
 from litebrowser.core.log import get_logger
+from litebrowser.core.storage_utils import safe_child_path
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QDialog,
@@ -92,7 +93,10 @@ def show_vault_dialog(parent, base_vault, dialog_stylesheet):
         name, ok = QInputDialog.getText(dialog, "New folder", "Folder name:")
         if ok and name.strip():
             name = name.strip()
-            full = os.path.join(get_current(), name)
+            full = safe_child_path(get_current(), name)
+            if not full:
+                QMessageBox.warning(dialog, "Invalid name", "Use a plain name without / \\ .. or a drive letter.")
+                return
             if os.path.exists(full):
                 QMessageBox.warning(dialog, "Error", "A folder with this name already exists.")
                 return
@@ -109,7 +113,10 @@ def show_vault_dialog(parent, base_vault, dialog_stylesheet):
             name = name.strip()
             if not name.endswith(".txt"):
                 name += ".txt"
-            full = os.path.join(get_current(), name)
+            full = safe_child_path(get_current(), name)
+            if not full:
+                QMessageBox.warning(dialog, "Invalid name", "Use a plain name without / \\ .. or a drive letter.")
+                return
             if os.path.exists(full):
                 reply = QMessageBox.question(dialog, "Overwrite?", "The file already exists. Open it to edit?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
                 if reply != QMessageBox.Yes:
@@ -164,6 +171,13 @@ def show_vault_dialog(parent, base_vault, dialog_stylesheet):
         if reply != QMessageBox.Yes:
             return
         try:
+            # Never delete outside the vault (or the vault root itself), even if
+            # an item's path was somehow forged.
+            vault_root = os.path.normcase(os.path.realpath(base_vault))
+            target = os.path.normcase(os.path.realpath(full))
+            if not target.startswith(vault_root + os.sep):
+                QMessageBox.warning(dialog, "Error", "Refusing to delete outside the Vault.")
+                return
             if kind == "dir":
                 shutil.rmtree(full)
             else:

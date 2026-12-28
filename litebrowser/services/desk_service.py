@@ -232,7 +232,7 @@ def build_desk(base_dir: str, day: str = "") -> dict:
             action.get("id", ""),
             action.get("label", ""),
             action.get("reason", ""),
-            "▶ ",
+            "",
         )
     ] if action else []
 

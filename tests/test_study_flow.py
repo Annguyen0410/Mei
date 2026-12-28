@@ -193,8 +193,8 @@ class TestBuildFlow(_Base):
         self.assertEqual(counts["review"], 2)
         self.assertEqual(counts["capture"], 0, "the only fresh note already has a card")
         self.assertEqual(counts["reflect"], 1)
-        self.assertEqual(flow["steps"][2]["detail"], "1 item(s) never studied")
-        self.assertEqual(flow["steps"][3]["detail"], "2 card(s) due")
+        self.assertEqual(flow["steps"][2]["detail"], "1 item never studied")
+        self.assertEqual(flow["steps"][3]["detail"], "2 cards due")
 
     def test_pulse_reports_the_day_then_the_next_step(self):
         personal_plan.create_item(self.base, "Late essay", due_date=_days_ago(2))
@@ -203,8 +203,8 @@ class TestBuildFlow(_Base):
         flow = self._flow()
         self.assertIn("1 overdue", flow["pulse"])
         self.assertIn("2 planned today", flow["pulse"])
-        self.assertIn("1 card(s) due", flow["pulse"])
-        self.assertIn("next: ▶ Study “Late essay”", flow["pulse"])
+        self.assertIn("1 card due", flow["pulse"])
+        self.assertIn("next: Study “Late essay”", flow["pulse"])
 
     def test_pulse_of_an_empty_profile_is_calm(self):
         flow = self._flow()

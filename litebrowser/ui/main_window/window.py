@@ -11,7 +11,6 @@ from PyQt5.QtCore import (
     QUrl,
 )
 from PyQt5.QtGui import (
-    QIcon,
     QKeySequence,
 )
 from PyQt5.QtWebEngineWidgets import (
@@ -52,6 +51,7 @@ from litebrowser.services import (
     workspace_manager,
 )
 from litebrowser.ui import dialogs, win_titlebar
+from litebrowser.ui.icons import app_icon
 
 
 # Chrome-style memory saver: when the process working set grows past this many
@@ -113,7 +113,9 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self._executor = ThreadPoolExecutor(max_workers=2)
         self._worker_relay = _WorkerRelay(self)
         self._google_auth_running = False
-        self.setWindowIcon(QIcon(os.path.join(self.app_dir, "icon.png")))
+        icon = app_icon(self.app_dir)
+        if not icon.isNull():
+            self.setWindowIcon(icon)
 
         # Native title bar color (Windows) - using shared helper.
         if not self.embedded:

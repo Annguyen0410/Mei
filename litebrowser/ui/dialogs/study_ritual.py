@@ -33,7 +33,7 @@ def show_study_ritual(shell, desk: dict | None = None) -> dict | None:
     layout = QtWidgets.QVBoxLayout(dlg)
     layout.setSpacing(10)
 
-    title = QtWidgets.QLabel("Sit down properly ☕")
+    title = QtWidgets.QLabel("Sit down properly")
     title.setObjectName("HeroTitle")
     layout.addWidget(title)
     intro = QtWidgets.QLabel(

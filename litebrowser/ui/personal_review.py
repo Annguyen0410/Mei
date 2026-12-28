@@ -37,19 +37,26 @@ class ReviewPageMixin:
         """Flashcard review: card flip with Again/Hard/Good/Easy grading."""
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(12, 10, 12, 12)
-        l.setSpacing(8)
-        header_row = QHBoxLayout()
-        header_row.addWidget(components.page_header("Review", "Spaced repetition — a little every day"), 1)
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(12)
+
         self.lbl_review_stats = QLabel("")
         self.lbl_review_stats.setObjectName("MutedLabel")
-        header_row.addWidget(self.lbl_review_stats)
-        l.addLayout(header_row)
+        l.addWidget(
+            components.page_header(
+                "Review",
+                "A little recall, a little every day.",
+                kicker="Spaced repetition",
+                trailing=self.lbl_review_stats,
+            )
+        )
 
-        # Deck toolbar: practice scope (Due vs All cards) on the left; on the
-        # right the position counter with prev/next paging plus delete, so a
-        # long queue can be browsed in both directions at any time.
-        tool_row = QHBoxLayout()
+        # Deck toolbar: scope on the left, quiet paging and deck file on the
+        # right. One open row, not a card of equal-weight boxes.
+        tool_wrap = QWidget()
+        tool_wrap.setObjectName("ReviewToolbar")
+        tool_row = QHBoxLayout(tool_wrap)
+        tool_row.setContentsMargins(0, 0, 0, 0)
         tool_row.setSpacing(6)
         self.btn_mode_due = QPushButton("Due")
         self.btn_mode_all = QPushButton("All cards")
@@ -68,14 +75,15 @@ class ReviewPageMixin:
         self.lbl_review_counter.setObjectName("MutedLabel")
         self.lbl_review_counter.setToolTip("Position in the current practice deck")
         tool_row.addWidget(self.lbl_review_counter)
-        self.btn_review_prev = QPushButton("‹")
-        self.btn_review_prev.setObjectName("NavToggle")
+        tool_row.addSpacing(8)
+        self.btn_review_prev = QPushButton("Prev")
+        self.btn_review_prev.setObjectName("QuietButton")
         self.btn_review_prev.setToolTip("Previous card (←)")
-        self.btn_review_next = QPushButton("›")
-        self.btn_review_next.setObjectName("NavToggle")
+        self.btn_review_next = QPushButton("Next")
+        self.btn_review_next.setObjectName("QuietButton")
         self.btn_review_next.setToolTip("Next card (→)")
-        self.btn_card_delete = QPushButton("×")
-        self.btn_card_delete.setObjectName("NavToggle")
+        self.btn_card_delete = QPushButton("Delete")
+        self.btn_card_delete.setObjectName("QuietButton")
         self.btn_card_delete.setToolTip("Delete the current card")
         self.btn_card_delete.setAccessibleName("Delete the current card")
         # Importing a deck from Anki (and exporting this one back) is what the
@@ -96,13 +104,24 @@ class ReviewPageMixin:
         tool_row.addWidget(self.btn_review_next)
         tool_row.addWidget(self.btn_card_delete)
         tool_row.addWidget(self.btn_deck_file)
-        l.addLayout(tool_row)
+        l.addWidget(tool_wrap)
 
-        # Card surface: front/back flip in one themed card.
+        self.review_progress = QtWidgets.QProgressBar()
+        self.review_progress.setObjectName("ReviewProgress")
+        self.review_progress.setRange(0, 100)
+        self.review_progress.setValue(0)
+        self.review_progress.setTextVisible(False)
+        self.review_progress.setFixedHeight(3)
+        l.addWidget(self.review_progress)
+
+        # Card surface: one reading-sized card centered in the open desk.
         self.review_card = QFrame()
-        self.review_card.setObjectName("HeroCard")
+        self.review_card.setObjectName("ReviewCard")
+        self.review_card.setFixedHeight(300)
+        self.review_card.setMaximumWidth(720)
+        self.review_card.setMinimumWidth(300)
         card_layout = QVBoxLayout(self.review_card)
-        card_layout.setContentsMargins(22, 22, 22, 22)
+        card_layout.setContentsMargins(32, 26, 32, 26)
         card_layout.setSpacing(10)
         card_layout.addStretch(1)
         self.lbl_card_front = QLabel("")
@@ -130,53 +149,83 @@ class ReviewPageMixin:
         self.review_card.setAccessibleName("Flashcard — Space to reveal; 1 to 4 to grade")
         self.review_card.setCursor(Qt.PointingHandCursor)
         self.review_card.mousePressEvent = lambda _ev: self._flip_review_card()
-        self.review_card.setMinimumHeight(200)
 
         # The card and the empty state share one surface slot between the
-        # header and the grade/add rows.  (Previously the empty state was a
-        # separate layout entry BELOW the fixed rows: when the queue drained,
-        # hiding the stretch-1 card left the empty panel stranded at the
-        # bottom of the page and stretched it into a giant misplaced panel.)
+        # header and the grade/add rows.
         self.review_surface = QStackedWidget()
         card_slot = QWidget()
         card_slot_layout = QVBoxLayout(card_slot)
         card_slot_layout.setContentsMargins(0, 0, 0, 0)
-        card_slot_layout.addWidget(self.review_card)
+        card_slot_layout.addStretch(1)
+        card_row = QHBoxLayout()
+        card_row.setContentsMargins(0, 0, 0, 0)
+        card_row.setSpacing(0)
+        card_row.addStretch(1)
+        card_row.addWidget(self.review_card, 6)
+        card_row.addStretch(1)
+        card_slot_layout.addLayout(card_row)
+        card_slot_layout.addStretch(1)
         self.review_surface_card_index = self.review_surface.addWidget(card_slot)
 
         empty_slot = QWidget()
         empty_slot_layout = QVBoxLayout(empty_slot)
-        empty_slot_layout.setContentsMargins(40, 24, 40, 24)
-        empty = components.empty_state("No cards due", "Add a card above, or select text in a note and make one.")
+        empty_slot_layout.setContentsMargins(24, 12, 24, 12)
+        empty_slot_layout.addStretch(1)
+        empty = components.empty_state(
+            "No cards due",
+            "Add a card below, or select text in a note and make one.",
+            kind="cards",
+        )
         self.review_empty = empty
         empty_slot_layout.addWidget(empty)
+        empty_slot_layout.addStretch(1)
         self.review_surface_empty_index = self.review_surface.addWidget(empty_slot)
         l.addWidget(self.review_surface, 1)
 
-        grades_row = QHBoxLayout()
+        self._grades_widget = QWidget()
+        grades_row = QHBoxLayout(self._grades_widget)
+        grades_row.setContentsMargins(0, 0, 0, 0)
+        grades_row.setSpacing(8)
         grades_row.addStretch(1)
         self.btn_card_again = QPushButton("Again")
         self.btn_card_hard = QPushButton("Hard")
         self.btn_card_good = QPushButton("Good")
         self.btn_card_easy = QPushButton("Easy")
-        for _b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
-            # Grading belongs to a review; the row appears with the card.
-            _b.setVisible(False)
-        for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
+        for key, b in (
+            ("1", self.btn_card_again),
+            ("2", self.btn_card_hard),
+            ("3", self.btn_card_good),
+            ("4", self.btn_card_easy),
+        ):
+            b.setToolTip(f"Grade {b.text().lower()} ({key})")
             b.setEnabled(False)
             grades_row.addWidget(b)
-        l.addLayout(grades_row)
+        grades_row.addStretch(1)
+        self._grades_widget.setVisible(False)
+        l.addWidget(self._grades_widget)
 
+        add_bar = QFrame()
+        add_bar.setObjectName("ReviewAddBar")
+        add_layout = QVBoxLayout(add_bar)
+        add_layout.setContentsMargins(0, 10, 0, 0)
+        add_layout.setSpacing(6)
+        add_layout.addWidget(components.eyebrow("Add a card"))
         add_row = QHBoxLayout()
+        add_row.setContentsMargins(0, 0, 0, 0)
+        add_row.setSpacing(8)
         self.ed_card_front = QLineEdit()
-        self.ed_card_front.setPlaceholderText("New card front (question)...")
+        self.ed_card_front.setPlaceholderText("Question")
+        self.ed_card_front.setAccessibleName("New card front")
         self.ed_card_back = QLineEdit()
-        self.ed_card_back.setPlaceholderText("Back (answer)...")
+        self.ed_card_back.setPlaceholderText("Answer")
+        self.ed_card_back.setAccessibleName("New card back")
         self.btn_card_add = QPushButton("Add card")
+        self.btn_card_add.setObjectName("GhostButton")
         add_row.addWidget(self.ed_card_front, 1)
         add_row.addWidget(self.ed_card_back, 1)
         add_row.addWidget(self.btn_card_add)
-        l.addLayout(add_row)
+        add_layout.addLayout(add_row)
+        l.addWidget(add_bar)
 
         self._deck: list[dict] = []
         self._deck_pos = 0
@@ -236,12 +285,23 @@ class ReviewPageMixin:
         else:
             self._deck = flashcard_service.due_cards(self.base_dir)
         self._deck_pos = 0
+        self._deck_initial_total = len(self._deck)
         self._show_current_card()
 
     def _update_review_stats(self):
 
         stats = flashcard_service.stats(self.base_dir)
-        self.lbl_review_stats.setText(f"{stats['total']} cards · {stats['due']} due · {stats['matured']} matured")
+        stats_bits = [f"{stats['total']} card{'s' if stats['total'] != 1 else ''}"]
+        if stats.get("due"):
+            stats_bits.append(f"{stats['due']} due")
+        if stats.get("matured"):
+            stats_bits.append(f"{stats['matured']} matured")
+        if len(stats_bits) == 1 and not stats.get("total"):
+            stats_bits = ["No cards yet"]
+        self.lbl_review_stats.setText(" · ".join(stats_bits))
+        updater = getattr(self, "_refresh_review_nav_badge", None)
+        if callable(updater):
+            updater(stats)
 
     def _show_current_card(self):
         deck = getattr(self, "_deck", None)
@@ -258,6 +318,7 @@ class ReviewPageMixin:
         self.lbl_card_back.setText(card.get("back", ""))
         self.lbl_card_back.hide()
         self.lbl_card_hint.setText("Click to reveal")
+        self._grades_widget.setVisible(False)
         for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
             b.setVisible(True)
             b.setEnabled(False)
@@ -265,6 +326,10 @@ class ReviewPageMixin:
         self.btn_review_prev.setEnabled(pos > 0)
         self.btn_review_next.setEnabled(pos < len(deck) - 1)
         self.btn_card_delete.setEnabled(True)
+        initial = max(1, int(getattr(self, "_deck_initial_total", len(deck)) or len(deck)))
+        done = max(0, initial - len(deck))
+        self.review_progress.setValue(int(round(100 * done / initial)))
+        self.review_progress.setVisible(True)
 
     def _show_review_empty(self):
 
@@ -282,13 +347,19 @@ class ReviewPageMixin:
             self.review_empty._empty_title.setText(title)
         if getattr(self.review_empty, "_empty_hint", None) is not None:
             self.review_empty._empty_hint.setText(hint)
+        self._grades_widget.setVisible(False)
         for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
-            b.setVisible(False)
+            b.setVisible(True)
             b.setEnabled(False)
         self.btn_review_prev.setEnabled(False)
         self.btn_review_next.setEnabled(False)
         self.btn_card_delete.setEnabled(False)
         self.lbl_review_counter.setText("0 / 0")
+        self.review_progress.setVisible(total > 0)
+        if total > 0 and getattr(self, "_deck_initial_total", 0):
+            self.review_progress.setValue(100)
+        elif total == 0:
+            self.review_progress.setValue(0)
 
     def _nav_review(self, delta: int):
         """Move through the deck without grading (peek ahead / go back)."""
@@ -307,11 +378,14 @@ class ReviewPageMixin:
         if self.lbl_card_back.isHidden():
             self.lbl_card_back.show()
             self.lbl_card_hint.setText("How well did you remember?")
+            self._grades_widget.setVisible(True)
             for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
+                b.setVisible(True)
                 b.setEnabled(True)
         else:
             self.lbl_card_back.hide()
             self.lbl_card_hint.setText("Click to reveal")
+            self._grades_widget.setVisible(False)
             for b in (self.btn_card_again, self.btn_card_hard, self.btn_card_good, self.btn_card_easy):
                 b.setEnabled(False)
 

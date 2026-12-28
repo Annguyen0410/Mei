@@ -332,6 +332,20 @@ class TestZipImportLimits(unittest.TestCase):
         with self.assertRaises(ValueError):
             extension_bridge.import_from_zip(self.base, path)
 
+    def test_a_member_over_the_read_budget_is_not_swallowed_on_the_fallback_path(self):
+        # No workspace.json: the fallback loop reads every *.json. A member that
+        # blows the remaining budget must abort the import, not be skipped.
+        extension_bridge.ZIP_MAX_TOTAL_BYTES = 128
+        path = self._archive({"a.json": json.dumps({"tabs": [{"url": "https://a.example"}]}),
+                              "b.json": json.dumps({"tabs": [{"url": "https://b.example", "title": "x" * 200}]})})
+        with self.assertRaises(ValueError):
+            extension_bridge.import_from_zip(self.base, path)
+
+    def test_a_malformed_workspace_json_reports_a_value_error(self):
+        path = self._archive({"workspace.json": "{not json"})
+        with self.assertRaises(ValueError):
+            extension_bridge.import_from_zip(self.base, path)
+
 
 class TestReplayProtection(unittest.TestCase):
     """F-35 (partial): a captured request must not be replayable at will."""

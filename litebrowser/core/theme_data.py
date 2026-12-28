@@ -5,6 +5,7 @@ here so the data layer (core/services) can validate theme + accent names
 without importing the Qt UI. ``litebrowser.ui.theme`` re-exports everything
 below; new code should import from here when it needs no widgets.
 """
+from functools import lru_cache
 
 
 PALETTES = {
@@ -649,6 +650,169 @@ def theme_display_name(mode: str) -> str:
 def accent_display_name(accent: str) -> str:
     return accent.capitalize()
 
+
+# --------------------------------------------------------------------------- #
+# Art direction: every palette belongs to a shelf and paints a mood.
+# --------------------------------------------------------------------------- #
+# The picker reads these groups; the painted atmosphere in ui/theme_art.py reads
+# the mood.  Both live outside ``PALETTES`` on purpose: the 24 palette keys are
+# a stable contract (stored profiles, contrast tests and the new-tab tokens all
+# rely on every palette having exactly the same set of colour keys).
+THEME_GROUPS = (
+    ("cafe", "Café & weather", "Warm papers, weather light and quiet cafés"),
+    ("art", "Art editions", "Illustrated atmospheres, studio grades and night rooms"),
+)
+
+THEME_GROUP_BY_THEME = {
+    "minimal": "cafe",
+    "minimal-night": "cafe",
+    "latte": "cafe",
+    "rose-day": "cafe",
+    "dawn": "cafe",
+    "matcha-day": "cafe",
+    "sand-day": "cafe",
+    "cafe-night": "cafe",
+    "ocean-night": "cafe",
+    "forest-night": "cafe",
+    "rain-day": "cafe",
+    "rain-night": "cafe",
+    "sunrise-day": "cafe",
+    "autumn-day": "cafe",
+    "midnight-ember": "cafe",
+    "lavender-day": "cafe",
+    "cocoa-day": "cafe",
+    "lavender-night": "cafe",
+    "blueberry-night": "cafe",
+    "mocha-mint": "cafe",
+    "aurora-glass": "art",
+    "sakura-twilight": "art",
+    "cyberpunk-neon": "art",
+    "midnight-amoled": "art",
+    "arctic-aurora": "art",
+    "retro-terminal": "art",
+    "paper-studio": "art",
+    "monochrome-pro": "art",
+    "dreamscape": "art",
+    "solarized-focus": "art",
+    "high-contrast": "art",
+    "glasshouse": "art",
+    "forest-sanctuary": "art",
+    "ocean-depths": "art",
+    "sunset-dusk": "art",
+}
+
+# A mood names the light a theme is painted in, not a decoration: the sheet
+# stays readable, the motif stays behind the paper.  ``studio`` is deliberately
+# flat (Monochrome Pro, High Contrast) and ``midnight`` keeps the AMOLED canvas
+# truly black except for a few stars.
+THEME_MOODS = {
+    "minimal": "paper",
+    "minimal-night": "lamp",
+    "latte": "paper",
+    "rose-day": "blossom",
+    "dawn": "dawn",
+    "matcha-day": "botanical",
+    "sand-day": "paper",
+    "cafe-night": "lamp",
+    "ocean-night": "ocean",
+    "forest-night": "forest",
+    "rain-day": "rain",
+    "rain-night": "rain",
+    "sunrise-day": "dawn",
+    "autumn-day": "dawn",
+    "midnight-ember": "ember",
+    "lavender-day": "mist",
+    "cocoa-day": "paper",
+    "lavender-night": "lamp",
+    "blueberry-night": "lamp",
+    "mocha-mint": "botanical",
+    "aurora-glass": "aurora",
+    "sakura-twilight": "blossom",
+    "cyberpunk-neon": "neon",
+    "midnight-amoled": "midnight",
+    "arctic-aurora": "aurora",
+    "retro-terminal": "terminal",
+    "paper-studio": "paper",
+    "monochrome-pro": "studio",
+    "dreamscape": "mist",
+    "solarized-focus": "paper",
+    "high-contrast": "studio",
+    "glasshouse": "botanical",
+    "forest-sanctuary": "forest",
+    "ocean-depths": "ocean",
+    "sunset-dusk": "sunset",
+}
+
+THEME_MOOD_LABELS = {
+    "paper": "Warm paper",
+    "lamp": "Lamplight",
+    "blossom": "Petals",
+    "dawn": "First light",
+    "botanical": "Glass & leaf",
+    "ocean": "Tide lines",
+    "forest": "Forest air",
+    "ember": "Hearth glow",
+    "rain": "Rainfall",
+    "mist": "Soft mist",
+    "aurora": "Northern ribbons",
+    "neon": "Neon horizon",
+    "midnight": "True black & stars",
+    "terminal": "Phosphor scanlines",
+    "sunset": "Dusk haze",
+    "studio": "Flat studio",
+}
+
+# Mixing strengths per mood:
+# (canvas accent, canvas clay, chrome tint, rail tint, hero accent, hero clay).
+# They are intentionally small: on the canvas a 5–12% tint over MAIN_BG reads
+# as daylight, never as a coloured block behind the copy.
+_MOOD_WASH = {
+    "paper": (0.085, 0.052, 0.052, 0.045, 0.085, 0.040),
+    "lamp": (0.135, 0.165, 0.072, 0.052, 0.140, 0.090),
+    "blossom": (0.125, 0.072, 0.062, 0.048, 0.120, 0.060),
+    "dawn": (0.125, 0.078, 0.066, 0.048, 0.128, 0.066),
+    "botanical": (0.112, 0.058, 0.058, 0.050, 0.116, 0.052),
+    "ocean": (0.120, 0.068, 0.060, 0.050, 0.122, 0.058),
+    "forest": (0.112, 0.080, 0.060, 0.050, 0.118, 0.064),
+    "ember": (0.120, 0.155, 0.066, 0.050, 0.134, 0.090),
+    "rain": (0.090, 0.052, 0.062, 0.050, 0.096, 0.045),
+    "mist": (0.120, 0.076, 0.062, 0.050, 0.122, 0.064),
+    "aurora": (0.140, 0.100, 0.068, 0.054, 0.135, 0.076),
+    "neon": (0.158, 0.114, 0.068, 0.058, 0.140, 0.088),
+    "midnight": (0.000, 0.000, 0.030, 0.026, 0.062, 0.000),
+    "terminal": (0.102, 0.052, 0.046, 0.044, 0.100, 0.045),
+    "sunset": (0.125, 0.152, 0.066, 0.050, 0.140, 0.090),
+    "studio": (0.000, 0.000, 0.000, 0.000, 0.000, 0.000),
+}
+
+
+def theme_group(mode: str) -> str:
+    """Shelf id for ``mode`` (falls back to the default theme's shelf)."""
+    return THEME_GROUP_BY_THEME.get(mode, THEME_GROUP_BY_THEME[DEFAULT_THEME])
+
+
+def theme_mood(mode: str) -> str:
+    """Painted atmosphere id for ``mode`` (falls back to paper)."""
+    return THEME_MOODS.get(mode, THEME_MOODS[DEFAULT_THEME])
+
+
+def theme_is_flat(mode: str) -> bool:
+    """Whether ``mode`` intentionally opts out of gradients and motifs."""
+    return theme_mood(mode) == "studio"
+
+
+def theme_title(mode: str) -> str:
+    """Short name before the '·' in the display label (e.g. "Quiet Table")."""
+    label = theme_display_name(mode)
+    return label.split(" · ", 1)[0].strip() or label
+
+
+def theme_tagline(mode: str) -> str:
+    """The evocative second half of the display label, or an empty string."""
+    label = theme_display_name(mode)
+    parts = label.split(" · ", 1)
+    return parts[1].strip() if len(parts) == 2 else ""
+
 DEFAULTS = {
     "TEXT_DIM": "#8a7a63",
     # Geometry scale — every corner in the chrome comes from these five values.
@@ -735,15 +899,19 @@ def theme_variant(mode: str, dark: bool) -> str:
     return mode if mode in PALETTES else ("minimal-night" if dark else DEFAULT_THEME)
 
 
+@lru_cache(maxsize=4096)
+def _luminance(color: str) -> float:
+    channels = [int(color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+    return sum(channel * weight for channel, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
 def contrast_ratio(first: str, second: str) -> float:
-    def luminance(color):
-        channels = [int(color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-        linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
-        return sum(channel * weight for channel, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
-    a, b = sorted((luminance(first), luminance(second)))
+    a, b = sorted((_luminance(first), _luminance(second)))
     return (b + 0.05) / (a + 0.05)
 
 
+@lru_cache(maxsize=8192)
 def _readable_color(color, background, minimum=4.5):
     if contrast_ratio(color, background) >= minimum:
         return color
@@ -776,6 +944,7 @@ def _is_light_color(value: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=8192)
 def _blend_hex(foreground: str, background: str, amount: float) -> str:
     """Mix ``foreground`` into ``background`` without introducing a dark chip."""
     try:
@@ -789,7 +958,21 @@ def _blend_hex(foreground: str, background: str, amount: float) -> str:
         return foreground if foreground.startswith("#") else f"#{foreground}"
 
 
-def _derive_semantics(palette: dict) -> dict:
+def _readable_atmos(color: str, base: str, foregrounds, minimum: float = 4.5) -> str:
+    """Keep an atmosphere tint only as strong as the copy on it can bear.
+
+    The wash is decorative, so it yields: if a tinted top bar, rail or hero
+    would drop muted/clay/accent text below the readable floor, blend the tint
+    back toward its surface until every foreground clears it.
+    """
+    for amount in (1.0, 0.88, 0.76, 0.64, 0.52, 0.4, 0.25, 0.1, 0.0):
+        candidate = _blend_hex(color, base, amount)
+        if all(contrast_ratio(foreground, candidate) >= minimum for foreground in foregrounds):
+            return candidate
+    return base
+
+
+def _derive_semantics(palette: dict, mode: str | None = None) -> dict:
     """Add the semantic surface/status layer every theme shares.
 
     The raw palettes keep their 24 art-directed tokens so no stored profile or
@@ -810,13 +993,34 @@ def _derive_semantics(palette: dict) -> dict:
     palette["RULE_STRONG"] = _blend_hex(palette["TEXT"], palette["BORDER_SOFT"], 0.18)
     palette["ACCENT_WASH"] = _blend_hex(palette["ACCENT"], palette["MAIN_BG"], 0.13 if light else 0.20)
     palette["ACCENT_QUIET"] = _blend_hex(palette["ACCENT"], palette["CARD_BG"], 0.30 if light else 0.34)
+    # A hover wash for rows sitting on the sunken/selected wash: identical to
+    # ACCENT_WASH it would make the hover invisible on an already-lit row.
+    palette["ACCENT_WASH_STRONG"] = _blend_hex(palette["ACCENT"], palette["MAIN_BG"], 0.22 if light else 0.30)
+    # Ink drawn on the accent fill by the shared media assets (check mark).
+    palette["CHECK_INK"] = "#171a1c" if contrast_ratio("#171a1c", palette["ACCENT"]) >= contrast_ratio("#ffffff", palette["ACCENT"]) else "#ffffff"
+    palette["CHECK_ASSET"] = "check_dark.png" if palette["CHECK_INK"] == "#171a1c" else "check_light.png"
+    # Chevron arrows are painted over fields/menus: on dark themes use the
+    # light ink asset, on light themes the dark ink asset, so neither theme
+    # family keeps the unused low-contrast variant.
+    palette["CHEVRON_UP_ASSET"] = "chevron_up.png" if light else "chevron_up_light.png"
+    palette["CHEVRON_DOWN_ASSET"] = "chevron_down.png" if light else "chevron_down_light.png"
+    # A fill that is not the accent: active tool toggles, pressed toolbar chips.
+    # Blend only a quiet 14% of TEXT into CARD_BG on every palette: using a
+    # high weight on light themes made the fill nearly as dark as the TEXT ink
+    # painted on top of it (contrast 1.5:1), while the same 14% on dark themes
+    # keeps both the fill subtle and the copy readable.
+    palette["TOOL_ACTIVE_BG"] = _blend_hex(palette["TEXT"], palette["CARD_BG"], 0.14)
+    palette["TOOL_ACTIVE_FG"] = palette["TEXT"]
     # A warm counterpoint to the accent.  Derived from the palette's own danger
     # hue so it never clashes, and pulled back until it reads as clay, not alarm.
     clay = _blend_hex(palette["DANGER"], "#B77756", 0.45 if light else 0.30)
     # Clay is used as text (a section mark, an overdue timestamp) as well as a
     # chip fill, so it is pulled into contrast before anything reads it.
-    clay = _readable_color(clay, palette["CARD_BG"])
-    palette["CLAY"] = _readable_color(clay, palette["MAIN_BG"])
+    # 5.0 (not 4.5) leaves headroom for the painted atmosphere washes: clay and
+    # muted ink are used directly on the canvas/chrome, and a barely-4.5 ink
+    # would fall below the floor as soon as the paper is tinted.
+    clay = _readable_color(clay, palette["CARD_BG"], 5.0)
+    palette["CLAY"] = _readable_color(clay, palette["MAIN_BG"], 5.0)
     palette["CLAY_SOFT"] = _blend_hex(palette["CLAY"], palette["MAIN_BG"], 0.14 if light else 0.20)
     palette["WARNING"] = _blend_hex("#B07B18", palette["DANGER"], 0.35)
     palette["WARNING_SOFT"] = _blend_hex(palette["WARNING"], palette["MAIN_BG"], 0.13 if light else 0.20)
@@ -826,10 +1030,29 @@ def _derive_semantics(palette: dict) -> dict:
     palette["SELECT_BG"] = palette["ACCENT_WASH"]
     palette["SELECT_FG"] = palette["TEXT"]
     palette["ON_WARM"] = "#171a1c" if contrast_ratio("#171a1c", palette["CLAY"]) >= contrast_ratio("#ffffff", palette["CLAY"]) else "#ffffff"
+    # Atmosphere tokens: a quiet wash derived from the same ink and surfaces.
+    # They are hex colours (not rgba) so the QSS formatter, the new-tab page and
+    # the painted previews all consume the exact same values.
+    mood = theme_mood(mode or DEFAULT_THEME)
+    canvas_a, canvas_b, chrome, rail, hero_a, hero_b = _MOOD_WASH.get(mood, _MOOD_WASH["paper"])
+    text_inks = (palette["TEXT"], palette["TEXT_MUTED"], palette["CLAY"], palette["ACCENT_HOVER"])
+    rail_inks = (palette["TEXT"], palette["TEXT_MUTED"], palette["ACCENT_HOVER"])
+    main_bg = palette["MAIN_BG"]
+    surface = palette["CARD_BG"]
+    sidebar = palette["SIDEBAR_BG"]
+    palette["ATMOS_A"] = _readable_atmos(_blend_hex(palette["ACCENT"], main_bg, canvas_a), main_bg, text_inks)
+    palette["ATMOS_B"] = _readable_atmos(_blend_hex(palette["CLAY"], main_bg, canvas_b), main_bg, text_inks)
+    palette["ATMOS_C"] = main_bg
+    palette["ATMOS_TOP_A"] = _readable_atmos(_blend_hex(palette["ACCENT"], surface, chrome), surface, text_inks)
+    palette["ATMOS_TOP_B"] = _readable_atmos(_blend_hex(palette["CLAY"], surface, chrome * 0.7), surface, text_inks)
+    palette["ATMOS_RAIL_A"] = _readable_atmos(_blend_hex(palette["ACCENT"], sidebar, rail), sidebar, rail_inks)
+    palette["ATMOS_RAIL_B"] = _readable_atmos(_blend_hex(palette["CLAY"], sidebar, rail * 0.45), sidebar, rail_inks)
+    palette["ATMOS_HERO_A"] = _readable_atmos(_blend_hex(palette["ACCENT"], surface, hero_a), surface, text_inks)
+    palette["ATMOS_HERO_B"] = _readable_atmos(_blend_hex(palette["CLAY"], surface, hero_b), surface, text_inks)
     return palette
 
 
-def _palette(mode: str, accent: str | None = None):
+def _palette_uncached(mode: str, accent: str | None = None):
     palette = dict(DEFAULTS)
     # Unknown names fall back to the documented default theme, not a random one
     # (v6.5 audit: a typo'd theme silently rendered the whole app dark).
@@ -852,6 +1075,10 @@ def _palette(mode: str, accent: str | None = None):
         # 5.0 rather than 4.5: the fill must clear 4.5 against *both* candidate inks so TEXT_ON_ACCENT stays a real choice, not a rounding accident.
         palette["ACCENT"] = _readable_color(palette["ACCENT"], palette["MAIN_BG"], 5.0)
     palette["TEXT_ON_ACCENT"] = "#171a1c" if contrast_ratio("#171a1c", palette["ACCENT"]) >= contrast_ratio("#ffffff", palette["ACCENT"]) else "#ffffff"
+    # Classic windows dots (Boards list).  Pulled into contrast on every palette.
+    palette["WINDOW_DOT_RED"] = _readable_color("#D9564A", palette["MAIN_BG"], 3.0)
+    palette["WINDOW_DOT_AMBER"] = _readable_color("#D6A23A", palette["MAIN_BG"], 3.0)
+    palette["WINDOW_DOT_GREEN"] = _readable_color("#4FA36B", palette["MAIN_BG"], 3.0)
     # Mid-luminance accents cannot carry either ink at 4.5:1.  Nudge the fill
     # away from the chosen ink until the filled button is genuinely readable
     # (this is the only place a preset's base colour may be adjusted).
@@ -868,9 +1095,29 @@ def _palette(mode: str, accent: str | None = None):
     for background in ("MAIN_BG", "CARD_BG", "MAIN_BG_ALT", "ACCENT_SOFT"):
         palette["ACCENT_HOVER"] = _readable_color(palette["ACCENT_HOVER"], palette[background])
     for background in ("MAIN_BG", "CARD_BG", "MAIN_BG_ALT", "INPUT_BG"):
-        palette["TEXT_MUTED"] = _readable_color(palette["TEXT_MUTED"], palette[background])
+        palette["TEXT_MUTED"] = _readable_color(palette["TEXT_MUTED"], palette[background], 5.0)
     palette["TEXT_DIM"] = _blend_hex(palette["TEXT"], palette["MAIN_BG"], 0.55)
-    return _derive_semantics(palette)
+    return _derive_semantics(palette, mode if mode in PALETTES else DEFAULT_THEME)
+
+
+@lru_cache(maxsize=1024)
+def _palette_cached(mode: str, accent: str | None):
+    return _palette_uncached(mode, accent)
+
+
+def _palette(mode: str, accent: str | None = None):
+    """Resolved palette tokens.
+
+    Deriving a palette runs dozens of contrast checks and color blends; widgets
+    and delegates ask for the same theme/accent pair many times per frame. Cache
+    the derived tokens but hand callers a fresh dict, preserving the old
+    contract that mutating a returned palette cannot poison the next caller.
+    """
+    try:
+        return dict(_palette_cached(mode, accent))
+    except TypeError:
+        # Keep the old behaviour for an unhashable accent argument.
+        return _palette_uncached(mode, accent)
 
 
 def palette_tokens(mode: str = "minimal", accent: str | None = None) -> dict:
@@ -898,7 +1145,11 @@ __all__ = [
     "DEFAULTS",
     "DEFAULT_THEME",
     "PALETTES",
+    "THEME_GROUPS",
+    "THEME_GROUP_BY_THEME",
     "THEME_LABELS",
+    "THEME_MOODS",
+    "THEME_MOOD_LABELS",
     "_ACCENT_KEYS",
     "_accent_override",
     "_blend_hex",
@@ -911,4 +1162,9 @@ __all__ = [
     "is_night_theme",
     "palette_tokens",
     "theme_display_name",
+    "theme_group",
+    "theme_is_flat",
+    "theme_mood",
+    "theme_tagline",
+    "theme_title",
 ]

@@ -7,6 +7,7 @@ import time
 from litebrowser.qt import QtCore, QtGui, QtWidgets
 
 Qt = QtCore.Qt
+QEvent = QtCore.QEvent
 QTimer = QtCore.QTimer
 QUrl = QtCore.QUrl
 QColor = QtGui.QColor
@@ -39,7 +40,7 @@ from litebrowser.services import (
     study_flow,
     tab_sets,
 )
-from litebrowser.ui import components, dialogs
+from litebrowser.ui import components, dialogs, theme_art
 from litebrowser.ui.dialogs.common import _stylesheet, ghost_button, primary_button, quiet_button
 from litebrowser.ui.shell._page_support import _chart_tokens, _repolish
 
@@ -303,8 +304,11 @@ class HomeDashboardPage(QWidget):
         self.home_scroll.setWidgetResizable(True)
         self.home_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.home_scroll.setFrameShape(QFrame.NoFrame)
-        content = QWidget()
+        # The canvas paints its theme's atmosphere (wash + quiet motif) behind
+        # the paper cards instead of a single flat MAIN_BG fill.
+        content = theme_art.AtmospherePane(self.shell.profile_dir)
         content.setObjectName("HomeScrollContent")
+        self._content_pane = content
         content_layout = QVBoxLayout(content)
         # A tighter rhythm than the first pass: greeting, command line and the
         # first card are one scan, not three separate screens.
@@ -386,13 +390,6 @@ class HomeDashboardPage(QWidget):
         # One entry point for search and commands: the shell omnibar. Home keeps
         # the table itself, so a second command line no longer competes with it.
         layout.addWidget(self._build_table())
-        home_actions = QHBoxLayout()
-        home_actions.setSpacing(8)
-        self.btn_customize_home = quiet_button("Customize home", "Choose which cards the table shows")
-        self.btn_customize_home.clicked.connect(self._customize_home)
-        home_actions.addWidget(self.btn_customize_home)
-        home_actions.addStretch(1)
-        layout.addLayout(home_actions)
         self._details_panel = QWidget()
         details_layout = QVBoxLayout(self._details_panel)
         details_layout.setContentsMargins(0, 0, 0, 0)
@@ -425,24 +422,27 @@ class HomeDashboardPage(QWidget):
             chart_cards.append(card)
         layout.addWidget(components.ResponsiveGrid(chart_cards, minimum_width=310, maximum_columns=2))
 
-        self.btn_brief_refresh = QPushButton("↻ Refresh")
+        self.btn_brief_refresh = QPushButton("Refresh")
+        self.btn_brief_refresh.setObjectName("QuietButton")
         self.btn_brief_refresh.clicked.connect(self._refresh_brief)
         self.brief_card = QFrame()
-        self.brief_card.setObjectName("SectionCard")
+        self.brief_card.setObjectName("HomeNotePanel")
         brief_layout = QVBoxLayout(self.brief_card)
-        brief_layout.setContentsMargins(14, 12, 14, 12)
-        brief_layout.setSpacing(8)
+        brief_layout.setContentsMargins(0, 0, 0, 0)
+        brief_layout.setSpacing(6)
         brief_layout.addWidget(
-            components.section_header("Morning brief", "A local digest of your day", self.btn_brief_refresh, kicker="Reading")
+            components.section_header("Morning brief", "A local digest of your day", self.btn_brief_refresh)
         )
+        brief_layout.addWidget(components.rule())
         self.lbl_brief = QLabel("Pouring your brief...")
-        self.lbl_brief.setObjectName("HeroSubtitle")
+        self.lbl_brief.setObjectName("MutedLabel")
         self.lbl_brief.setWordWrap(True)
         brief_layout.addWidget(self.lbl_brief)
-        self.btn_brief_save = QPushButton("📝 Save as note")
+        self.btn_brief_save = QPushButton("Save as note")
+        self.btn_brief_save.setObjectName("GhostButton")
         self.btn_brief_save.setToolTip("Save this briefing as a Markdown note in the vault")
         self.btn_brief_save.clicked.connect(self._save_brief_note)
-        brief_layout.addWidget(self.btn_brief_save)
+        brief_layout.addWidget(self.btn_brief_save, 0, Qt.AlignLeft)
         layout.addWidget(self.brief_card)
 
         self.recent_notes = QListWidget()
@@ -508,9 +508,6 @@ class HomeDashboardPage(QWidget):
         self._desk_grid._reflow()
         for key, widgets in self._desk_cards.items():
             widgets["card"].setVisible(key in config["visible"])
-            listing = widgets["list"]
-            listing.setMinimumHeight(self._desk_list_bounds()[0])
-            listing.setMaximumHeight(self._desk_list_bounds()[1])
             self._fit_desk_list(key)
 
     def _desk_list_bounds(self):
@@ -539,7 +536,14 @@ class HomeDashboardPage(QWidget):
             # row only needs room for its explanation.
             listing.setFixedHeight(max(30, min(48, row_height * max(1, rows) + 6)))
             return
+        if listing.isHidden():
+            listing.setMinimumHeight(0)
+            listing.setMaximumHeight(0)
+            listing.setFixedHeight(0)
+            return
         minimum, maximum = self._desk_list_bounds()
+        listing.setMinimumHeight(minimum)
+        listing.setMaximumHeight(maximum)
         listing.setFixedHeight(max(minimum, min(maximum, row_height * max(1, rows) + 8)))
 
     def _customize_home(self):
@@ -629,8 +633,22 @@ class HomeDashboardPage(QWidget):
         desk_widget = self._desk_section()
         primary_layout.addWidget(desk_widget)
         primary_layout.addWidget(self._more_panel)
+        # The quiet "Customize home" verb sits right under the desk, not below
+        # the split (the margin column is taller, so a page-level row left a
+        # long blank strip under the desk's waiting blocks).
+        home_actions = QWidget()
+        home_actions.setObjectName("HomeActions")
+        home_actions_layout = QHBoxLayout(home_actions)
+        home_actions_layout.setContentsMargins(0, 0, 0, 0)
+        home_actions_layout.setSpacing(8)
+        self.btn_customize_home = quiet_button("Customize home", "Choose which cards the table shows")
+        self.btn_customize_home.clicked.connect(self._customize_home)
+        home_actions_layout.addWidget(self.btn_customize_home)
+        home_actions_layout.addStretch(1)
+        primary_layout.addWidget(home_actions)
         primary_layout.addStretch(1)
         self._desk_widget = desk_widget
+        self._home_actions = home_actions
 
         secondary = QWidget()
         secondary.setObjectName("HomeMarginColumn")
@@ -641,14 +659,16 @@ class HomeDashboardPage(QWidget):
         research_widget = self._research_workspace_card()
         reflect_widget = self._reflect_card()
         for card in (today_widget, research_widget, reflect_widget):
-            # The margin column's cards hug their content; the stretch below them
-            # absorbs spare height instead of turning one quiet sentence into a
-            # 250px empty rectangle.
+            # The margin column's cards hug their content; the stretch below
+            # them absorbs spare height instead of turning one quiet sentence
+            # into a 250px empty rectangle.
             card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         secondary_layout.addWidget(today_widget)
         secondary_layout.addWidget(research_widget)
         secondary_layout.addWidget(reflect_widget)
         secondary_layout.addStretch(1)
+        self._secondary_layout = secondary_layout
+        self._secondary = secondary
         self._today_widget = today_widget
         self._research_widget = research_widget
         self._reflect_widget = reflect_widget
@@ -670,15 +690,15 @@ class HomeDashboardPage(QWidget):
         launcher_grid.setHorizontalSpacing(9)
         launcher_grid.setVerticalSpacing(9)
         launch_specs = (
-            ("↗", "Browser", "Tabs & web", "browser"),
-            ("✦", "Ask AI", "RAG assistant", "ai"),
-            ("◌", "Personal", "Life hub", "personal"),
-            ("✓", "Quick Task", "Add a task", "task"),
-            ("☕", "Café Focus", "25-min pour", "focus"),
-            ("▦", "Library", "Everything", "library"),
-            ("◷", "History", "All activity", "history"),
-            ("⚙", "Settings", "Tune it all", "settings"),
-            ("?", "Help", "Guide & tools", "guide"),
+            ("", "Browser", "Tabs and web", "browser"),
+            ("", "Ask AI", "Local assistant", "ai"),
+            ("", "Personal", "Life hub", "personal"),
+            ("", "Quick Task", "Add a task", "task"),
+            ("", "Study session", "25-minute pour", "focus"),
+            ("", "Library", "Everything", "library"),
+            ("", "History", "All activity", "history"),
+            ("", "Settings", "Tune it all", "settings"),
+            ("", "Help", "Guide and tools", "guide"),
         )
         self._launch_tiles = []
         for index, (glyph, label, hint, _key) in enumerate(launch_specs):
@@ -707,7 +727,7 @@ class HomeDashboardPage(QWidget):
         more_layout.addLayout(cmd_row)
         self._more_panel.setVisible(False)
 
-        self.btn_all_features = components.chip("☰ All features", checkable=True, checked=False)
+        self.btn_all_features = components.chip("All features", checkable=True, checked=False)
         self.btn_all_features.setToolTip("Show the launcher grid and the quick-command chips")
         self.btn_all_features.toggled.connect(self._toggle_all_features)
 
@@ -728,12 +748,15 @@ class HomeDashboardPage(QWidget):
                 "The desk",
                 "Your next step, today's plate, and what is still waiting",
                 self.btn_all_features,
-                kicker="Working session",
             )
         )
         self._desk_cards = {}
         for key in desk_service.DESK_BLOCKS:
             self._desk_card(key)
+            # A block hugs its own content. Without a Maximum hint the tallest
+            # card in a row stretched every block to the same height, and the
+            # one-line Due block sat inside an empty box next to the desk.
+            self._desk_cards[key]["card"].setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self._desk_grid = components.ResponsiveGrid(
             [self._desk_cards[key]["card"] for key in ("next", *[value for value in desk_service.DESK_BLOCKS if value != "next"])],
             minimum_width=272, maximum_columns=2,
@@ -744,14 +767,185 @@ class HomeDashboardPage(QWidget):
             base_dir=getattr(getattr(self, "shell", None), "profile_dir", None),
         )
         self._desk_grid.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-        layout.addWidget(self._desk_grid)
+        # Alignment pins the section to the top of its column: without it a
+        # re-entered page centers the capped desk in the spare height.
+        layout.addWidget(self._desk_grid, 0, Qt.AlignTop)
+        # QGridLayout stretches every row to fill the grid's height (which the
+        # scroll content stretches to the viewport). The desk's blocks hug
+        # their own content, so the rows must not also share out leftover
+        # space: pin each column to its own height, like a desktop where the
+        # waiting row sits right under the primary one.
+        self._desk_grid.installEventFilter(self)
         return section
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Re-entering Home re-activates the split's grid layout; settle the
+        # desk columns back to their content-sized heights.
+        timer = getattr(self, "_desk_show_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._settle_desk_after_show)
+            self._desk_show_timer = timer
+        timer.start(0)
+
+    def _settle_desk_after_show(self):
+        if not self.isVisible():
+            return
+        grid = getattr(self, "_desk_grid", None)
+        if grid is not None:
+            self._sync_desk_column_heights()
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "_desk_grid", None) and event.type() == QEvent.Type.Resize:
+            self._sync_desk_column_heights()
+        return super().eventFilter(obj, event)
+
+    def _sync_desk_column_heights(self):
+        cards = getattr(self, "_desk_cards", None)
+        grid = getattr(self, "_desk_grid", None)
+        if not cards or grid is None:
+            return
+        grid_layout = getattr(grid, "_grid", None)
+        if grid_layout is None:
+            return
+        gap = 12
+        room = grid.width()
+        if room < 8:
+            room = grid.sizeHint().width()
+        visible = [k for k in ("next", "today", "due", "in_progress")
+                   if k in cards and not cards[k]["card"].isHidden()]
+        columns = max(1, min(grid._maximum_columns, len(visible) or 1,
+                             (room + gap) // (max(1, grid._minimum_width) + gap)))
+        window = grid.window()
+        below = getattr(grid, "_single_column_below", 0)
+        if below and window is not None and 0 < window.width() < below:
+            columns = 1
+        current_widgets = list(getattr(grid, "_widgets", ()))
+        wanted_widgets = [cards[key]["card"] for key in visible]
+        dirty = columns != getattr(grid, "_columns", 0) or current_widgets != wanted_widgets
+        if dirty:
+            while grid_layout.count():
+                grid_layout.takeAt(0)
+            for col in range(grid._maximum_columns):
+                grid_layout.setColumnStretch(col, 1 if col < columns else 0)
+            for index, key in enumerate(visible):
+                grid_layout.addWidget(cards[key]["card"], index // columns, index % columns)
+            grid._columns = columns
+            grid._widgets = wanted_widgets
+            grid_layout.activate()
+        rows = grid_layout.rowCount()
+        columns = max(1, grid_layout.columnCount())
+        for column in range(columns):
+            for row in (0, 1):
+                if row >= rows:
+                    break
+                item = grid_layout.itemAtPosition(row, column)
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.setFixedHeight(widget.sizeHint().height())
+                    break
+        # The grid stretches its rows to the widget's current height, so read
+        # each card's own hint instead of its stretched geometry.
+        row_heights = {}
+        for row in range(rows):
+            for column in range(columns):
+                item = grid_layout.itemAtPosition(row, column)
+                widget = item.widget() if item is not None else None
+                if widget is not None and not widget.isHidden():
+                    row_heights[row] = max(row_heights.get(row, 0), widget.sizeHint().height())
+        total = sum(row_heights.values())
+        if len(row_heights) > 1:
+            total += grid_layout.spacing() * (len(row_heights) - 1)
+        section = grid.parentWidget()
+        if dirty:
+            # A fresh wrapper row (QGridLayout re-adds its rows) starts flat;
+            # cap the section at its own natural height so the stretch below
+            # the desk absorbs spare room instead of the grid's rows.
+            if section is not None and section is not self:
+                section.setMinimumHeight(0)
+                section.setMaximumHeight(16777215)
+                section.setFixedHeight(section.sizeHint().height())
+            total = 0
+        if total > 0 and grid.height() != total:
+            # QGridLayout stretches rows to its own height, and a VBox hands a
+            # sized-by-content child extra room unless it is capped. The grid
+            # lives in a VBox whose last item is a stretch after the details
+            # panel, so the scroll content's leftover height is absorbed below
+            # the desk, not inside its rows.
+            grid.setFixedHeight(total)
+            section = grid.parentWidget()
+            if section is not None and section is not self:
+                section.setFixedHeight(section.sizeHint().height())
+        # The column's spare height (if any) must fall below the desk, not
+        # between the desk and the page's margin column: Qt's split grid
+        # re-centers a capped column in a re-entered page, so pin the column
+        # back to the top whenever its geometry settles.
+        column = grid.parentWidget().parentWidget() if grid.parentWidget() is not None else None
+        if column is not None and column.objectName() == "HomeDeskColumn":
+            if column.sizePolicy().verticalPolicy() != QSizePolicy.Expanding:
+                column.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            if column.y() != 0:
+                column.move(column.x(), 0)
+            self._pin_desk_column_later(column)
+
+    def _pin_desk_column_later(self, column):
+        def _pin():
+            try:
+                if column.isVisible() and column.y() != 0:
+                    column.move(column.x(), 0)
+                self._pin_margin_cards()
+            except RuntimeError:
+                pass
+        timer = getattr(self, "_desk_pin_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            self._desk_pin_timer = timer
+        try:
+            timer.timeout.disconnect()
+        except TypeError:
+            pass
+        timer.timeout.connect(_pin)
+        timer.start(0)
+
+    def _pin_margin_cards(self):
+        """Settle the margin column's cards to their own content heights.
+
+        QVBoxLayout compresses children whose minimumSizeHint is smaller than
+        their sizeHint when the column is shorter than sum(sizeHint). The
+        split row is sized by the desk column's hint, so without this the
+        margin cards stayed 15-45px short of their own height and the last
+        verb ("week and recent activity") was clipped inside the card.
+        """
+        layout = getattr(self, "_secondary_layout", None)
+        if layout is None:
+            return
+        for index in range(layout.count()):
+            item = layout.itemAt(index)
+            widget = item.widget() if item is not None else None
+            if widget is None:
+                continue
+            hint = widget.sizeHint().height()
+            if hint > 0 and widget.minimumHeight() != hint:
+                widget.setMinimumHeight(hint)
+                widget.setMaximumHeight(hint)
+        secondary = getattr(self, "_secondary", None)
+        if secondary is not None:
+            needed = layout.totalMinimumSize().height()
+            if needed > secondary.minimumHeight():
+                secondary.setMinimumHeight(needed)
+                split = secondary.parentWidget()
+                if split is not None and getattr(split, "_reflow", None) is not None:
+                    split._grid.setRowMinimumHeight(0, needed)
+                    split.updateGeometry()
 
     def _research_workspace_card(self):
         card = QFrame()
-        card.setObjectName("SectionCard")
+        card.setObjectName("HomeNotePanel")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         self.btn_research_manage = quiet_button("Manage", "Manage saved research workspaces")
         self.btn_research_manage.clicked.connect(self._manage_research_workspaces)
@@ -760,9 +954,9 @@ class HomeDashboardPage(QWidget):
                 "Where you were",
                 "A saved line of work across browser, notes and tasks",
                 self.btn_research_manage,
-                kicker="Research desk",
             )
         )
+        layout.addWidget(components.rule())
         self.lbl_research_workspace = QLabel("No active research workspace")
         self.lbl_research_workspace.setObjectName("HeroSubtitle")
         self.lbl_research_workspace.setWordWrap(True)
@@ -897,35 +1091,36 @@ class HomeDashboardPage(QWidget):
         body.setObjectName("DeskBody")
         card_row.addWidget(body, 1)
         layout = QVBoxLayout(body)
+        # Inner spacer is a plain QWidget: the brass spine needs a QFrame.
         if emphasis == "open":
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(4)
         else:
             # The primary and the plate share the same inner rhythm, so their
             # headings and list rows start on one baseline beside each other.
-            layout.setContentsMargins(16, 14, 16, 14)
+            layout.setContentsMargins(0, 2, 0, 2)
             layout.setSpacing(6)
         header_row = QHBoxLayout()
         header_row.setSpacing(6)
-        kicker = {"next": "The one thing", "today": "On the plate", "due": "Waiting", "in_progress": "Half-finished"}.get(key, "")
         # "Next step" already says what it is; the reason row and the button's
         # tooltip carry the loop's explanation without a second subtitle line.
-        subtitle = "" if key == "next" else ("" if emphasis == "open" else desk_service.BLOCK_SUBTITLES[key])
+        subtitle = desk_service.BLOCK_SUBTITLES[key] if key == "today" else ""
         header_row.addWidget(
             components.section_header(
                 desk_service.BLOCK_TITLES[key],
                 subtitle,
-                kicker=kicker,
             ),
             1,
         )
         badge = components.badge("0", "plain")
-        header_row.addWidget(badge, 0, Qt.AlignTop)
+        header_row.addWidget(badge, 0, Qt.AlignVCenter)
         layout.addLayout(header_row)
-        if emphasis == "open":
-            layout.addWidget(components.rule())
+        layout.addWidget(components.rule())
         listing = QListWidget()
         listing.setObjectName("CafeList")
+        # The section is a plain QWidget (not the page): give it an explicit
+        # Expanding policy so a rendered card keeps the width of its column.
+        listing.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         listing.setToolTip("Double-click a row to open where it lives")
         listing.setTextElideMode(Qt.ElideRight)
         listing.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -935,6 +1130,8 @@ class HomeDashboardPage(QWidget):
         # a single placeholder row also picks up the list's selection paint,
         # which drew a border the block never meant to have.
         empty = components.empty_state("Nothing here", compact=True, kind="clock")
+        empty._empty_art.hide()
+        empty.layout().setContentsMargins(0, 4, 0, 4)
         empty.hide()
         layout.addWidget(empty)
         if key == "next":
@@ -944,13 +1141,13 @@ class HomeDashboardPage(QWidget):
             self.btn_desk_continue.setToolTip("Run the next step of the loop")
             self.btn_desk_continue.clicked.connect(self._run_flow_next)
             self.btn_desk_ritual = QPushButton("Study session")
-            self.btn_desk_ritual.setObjectName("GhostButton")
+            self.btn_desk_ritual.setObjectName("QuietButton")
             self.btn_desk_ritual.setToolTip("Sit down properly: pick a pour, set the timer, study")
             self.btn_desk_ritual.clicked.connect(self._start_ritual)
             actions = QVBoxLayout()
-            actions.setSpacing(6)
+            actions.setSpacing(4)
             actions.addWidget(self.btn_desk_continue)
-            actions.addWidget(self.btn_desk_ritual)
+            actions.addWidget(self.btn_desk_ritual, 0, Qt.AlignLeft)
             layout.addLayout(actions)
         self._desk_cards[key] = {"card": card, "list": listing, "badge": badge, "empty": empty}
         return card
@@ -969,29 +1166,44 @@ class HomeDashboardPage(QWidget):
             badge = widgets["badge"]
             badge.setText(str(count))
             badge.setObjectName("BadgeAccent" if count else "Badge")
+            badge.setVisible(bool(count))
             _repolish(badge)
             rows = block.get("rows", [])
             for row in rows:
                 title = row.get("title", "")
                 reason = row.get("subtitle", "")
-                # The next step's button already carries the recommendation;
-                # repeating it inside the same card made the action appear
-                # twice. The row explains why the loop chose it instead.
-                text = f"{row.get('marker', '')}{reason or title}" if key == "next" else f"{row.get('marker', '')}{title}"
+                if key == "next":
+                    # The next step's button already carries the recommendation;
+                    # repeating it inside the same card made the action appear
+                    # twice. The row explains why the loop chose it instead.
+                    text = reason or title
+                else:
+                    text = title
+                silent = key == "due" and row.get("kind") == "due-cards"
+                if silent:
+                    # The accent "Review N due cards" button right above this
+                    # block already names the action; the row still routes and
+                    # counts, but its text is not painted a second time.
+                    text = ""
                 item = QListWidgetItem(text)
                 item.setToolTip(f"{title} — {reason}" if key == "next" and reason else (reason or title))
                 item.setData(Qt.UserRole, row)
                 listing.addItem(item)
             if not rows:
-                listing.addItem(components.hint_list_item(block.get("empty") or "Nothing here", "○"))
+                empty_text = block.get("empty") or "Nothing here"
+                empty = widgets.get("empty")
+                if empty is not None and hasattr(empty, "_empty_title"):
+                    empty._empty_title.setText(empty_text)
+                    empty.setVisible(True)
                 listing.clearSelection()
-                if hasattr(widgets.get("empty"), "_empty_title"):
-                    widgets["empty"]._empty_title.setText(block.get("empty") or "Nothing here")
                 listing.hide()
-                widgets["empty"].show()
             else:
                 widgets["empty"].hide()
                 listing.show()
+                if key == "due" and rows and all(not listing.item(i).text() for i in range(listing.count())):
+                    # Silent due-cards row: the sentence lives on the accent
+                    # button above, so the list collapses to nothing.
+                    listing.hide()
             self._fit_desk_list(key)
             if key == "next":
                 action = block.get("flow") or {}
@@ -1084,7 +1296,7 @@ class HomeDashboardPage(QWidget):
         self.btn_flow_next = quiet_button("Continue", "Run the next step of the loop")
         self.btn_flow_next.clicked.connect(self._run_flow_next)
         self.btn_agenda_promote = quiet_button(
-            "open planner",
+            "Open planner",
             "Promote the selected inbox task into the Weekly Plan (the two stay linked)",
         )
         self.btn_agenda_promote.clicked.connect(self._promote_agenda_task)
@@ -1095,22 +1307,16 @@ class HomeDashboardPage(QWidget):
         actions_layout.setSpacing(2)
         actions_layout.addWidget(self.btn_flow_next)
         actions_layout.addWidget(self.btn_agenda_promote)
-        layout.addWidget(
-            components.section_header(
-                "Today's agenda",
-                "",
-                actions,
-                kicker="The day",
-            )
-        )
+        layout.addWidget(components.section_header("Today", "", actions))
+        layout.addWidget(components.rule())
         self.lbl_flow = QLabel("")
         self.lbl_flow.setObjectName("MutedLabel")
         self.lbl_flow.setWordWrap(True)
         layout.addWidget(self.lbl_flow)
         agenda_card = QFrame()
-        agenda_card.setObjectName("SectionCard")
+        agenda_card.setObjectName("HomeNotePanel")
         agenda_layout = QVBoxLayout(agenda_card)
-        agenda_layout.setContentsMargins(8, 8, 8, 8)
+        agenda_layout.setContentsMargins(0, 0, 0, 0)
         agenda_layout.setSpacing(0)
         agenda_layout.addWidget(self.recent_tasks)
         self._agenda_empty = components.empty_state(
@@ -1119,6 +1325,8 @@ class HomeDashboardPage(QWidget):
             compact=True,
             kind="clock",
         )
+        self._agenda_empty._empty_art.hide()
+        self._agenda_empty.layout().setContentsMargins(0, 4, 0, 4)
         self._agenda_empty.hide()
         agenda_layout.addWidget(self._agenda_empty)
         layout.addWidget(agenda_card)
@@ -1147,9 +1355,9 @@ class HomeDashboardPage(QWidget):
                 "This week",
                 "Poured minutes and what got skipped",
                 self.btn_reflect_study,
-                kicker="Reflection",
             )
         )
+        layout.addWidget(components.rule())
         self.lbl_reflect = QLabel("")
         self.lbl_reflect.setObjectName("MutedLabel")
         self.lbl_reflect.setWordWrap(True)
@@ -1170,9 +1378,11 @@ class HomeDashboardPage(QWidget):
         # The week's detail folds into Reflection instead of a second button
         # beside the one action row (docs/design/mei-quiet-table-redesign.md).
         self.btn_home_details = quiet_button(
-            "week & recent activity",
+            "week and recent activity",
             "Show the week chart and where time goes",
         )
+        self.btn_home_details.setObjectName("QuietButton")
+        self.btn_home_details.setMinimumWidth(0)
         self.btn_home_details.setAccessibleName("Show week and recent activity")
         self.btn_home_details.setCheckable(True)
         self.btn_home_details.setChecked(False)
@@ -1194,7 +1404,7 @@ class HomeDashboardPage(QWidget):
             item.setData(Qt.UserRole, {"kind": row.get("kind", "planner-item"), "id": row.get("id", "")})
             self.reflect_items.addItem(item)
         if self.reflect_items.count() == 0:
-            self.reflect_items.addItem(components.hint_list_item("Nothing was skipped this week", "✓"))
+            self.reflect_items.addItem(components.hint_list_item("Nothing was skipped this week"))
             self.reflect_items.clearSelection()
         self._fit_reflect_list()
         has_rows = bool(review.get("neglected"))
@@ -1294,6 +1504,7 @@ class HomeDashboardPage(QWidget):
         QMessageBox.information(self, "Café Focus", "25-minute pour started. Track it with /status or /focus.")
 
     def refresh(self):
+        self._content_pane.refresh_theme()
         self.page_store_notice.refresh()
         locked = getattr(self.shell, "_private_locked", False) is True or (
             security.has_passcode(self.shell.profile_dir) and not (
@@ -1375,12 +1586,13 @@ class HomeDashboardPage(QWidget):
         # legacy quick-task inbox, overdue first.
         agenda = life_service.today_agenda(self.shell.profile_dir)
         for entry in agenda["items"][:10]:
-            prefix = "Planner" if entry.get("source") == "planner" else "Inbox"
-            marker = "⚠ " if entry.get("overdue") else ""
+            parts = [entry.get("title", "")]
             subtitle = entry.get("subtitle", "")
-            row = QListWidgetItem(
-                f"{marker}[{prefix}] {entry.get('title', '')}" + (f" · {subtitle}" if subtitle else "")
-            )
+            if subtitle:
+                parts.append(subtitle)
+            if entry.get("overdue"):
+                parts.append("Overdue")
+            row = QListWidgetItem(" — ".join(part for part in parts if part))
             row.setToolTip(f"{entry.get('title', '')} — double-click to open")
             row.setData(
                 Qt.UserRole,
@@ -1388,7 +1600,7 @@ class HomeDashboardPage(QWidget):
             )
             self.recent_tasks.addItem(row)
         if self.recent_tasks.count() == 0:
-            self.recent_tasks.addItem(components.hint_list_item("Nothing scheduled today", "○"))
+            self.recent_tasks.addItem(components.hint_list_item("Nothing scheduled today"))
             self.recent_tasks.clearSelection()
         self.recent_tasks.setVisible(bool(agenda["items"]))
         self._agenda_empty.setVisible(not agenda["items"])
@@ -1410,7 +1622,7 @@ class HomeDashboardPage(QWidget):
             row.setData(Qt.UserRole, entry.get("url", ""))
             self.recent_closed.addItem(row)
         if self.recent_closed.count() == 0:
-            self.recent_closed.addItem(components.hint_list_item("Nothing closed recently", "○"))
+            self.recent_closed.addItem(components.hint_list_item("Nothing closed recently"))
             self.recent_closed.clearSelection()
 
         self._refresh_flow()

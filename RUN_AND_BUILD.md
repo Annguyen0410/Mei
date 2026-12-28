@@ -245,12 +245,54 @@ executable. The published manifest looks like this:
 }
 ```
 
-> The updater replaces **`Mei.exe` only**. `web_support` ships as its own asset because it
-> lives beside the exe on purpose (it is ~10 MB of site folders, not part of the binary):
-> a user who never uses those offline pages does not need to re-download it, but a release
-> that changes them should say so in its notes.
+> The updater replaces `Mei.exe` and, when the manifest carries the optional
+> `web_support` section, downloads, verifies and swaps the companion sites bundle with a
+> rollback copy. Profiles and all user data live outside both folders and are never
+> touched: a release that changes the sites should still say so in its notes.
 
-### 5.7 After building
+### 5.7 Clean commercial release (fresh user profile, then updates)
+
+Use the single clean builder for anything a new user downloads:
+
+```powershell
+.\.venv\Scripts\python.exe tools\build_release.py
+# faster re-check without launching the GUI:
+.\.venv\Scripts\python.exe tools\build_release.py --skip-smoke
+# verify existing dist/Mei.exe + dist/web_support only:
+.\.venv\Scripts\python.exe tools\build_release.py --verify-only
+```
+
+What it does:
+
+1. checks `Mei.spec` contains only public entries and includes
+   `litebrowser/ui/assets` (`check_dark.png`, `check_light.png`,
+   `chevron_down.png`, `chevron_down_light.png`, `chevron_up.png`,
+   `chevron_up_light.png`);
+2. builds through the same `Mei.spec` used by the GitHub release workflow, so
+   local and CI packaging cannot drift;
+3. mirrors only public `web_support` assets into `dist/web_support` (tests,
+   server folders, logs, `.env`, session/credential JSON and browser profiles
+   are refused);
+4. verifies the PyInstaller archive has the six assets and no
+   `runtime_data`, `profiles`, `SafeVault`, `BrowserData`, `Downloads` or local
+   files;
+5. runs `dist/Mei.exe --smoke-test` against a throwaway `LITEBROWSER_DATA_DIR`
+   and requires the `ok <version>` health marker.
+
+Current developer data is **never packaged**: `runtime_data/`, `profiles/`,
+`SafeVault/`, `BrowserData/`, `Downloads/`, `favicons/`, logs and `.venv*` are
+ignored by Git and excluded from the spec/web_support policy. On a customer
+machine the frozen app stores profiles under
+`%LOCALAPPDATA%\Mei\runtime_data` (outside `Program Files`), so a fresh install
+starts with a brand-new empty profile, and later updates replace only
+`Mei.exe` and the public `web_support` folder while preserving that profile.
+
+Ship either `MeiSetup.exe` (made from `installer.iss` on the release runner) or
+`dist/Mei.exe` plus the public `dist/web_support` folder / companion ZIP. To
+test a clean fresh-user run on your own machine without touching your real
+profile, set `LITEBROWSER_DATA_DIR` to a temporary folder before launching.
+
+### 5.8 After building
 - App data (profile, notes, BrowserData…) is created **outside the exe**:
   - running from source: `runtime_data/profiles/...`
   - running the exe: `%LOCALAPPDATA%\Mei\runtime_data/profiles/...`
@@ -275,6 +317,7 @@ build_exe.bat                ← one-click PyInstaller exe build (prunes old bui
 tools/write_local_update.py  ← write dist\update (serverless self-update channel)
 tools/publish_release.py     ← publish Mei.exe + web_support + update.json as a GitHub Release
 .github/workflows/ci.yml     ← ruff + the whole suite on Windows, both Qt bindings
+tools/build_release.py       ← clean commercial build + archive/web_support verification + frozen smoke
 tools/sync_web_support.py    ← mirror web_support\ → dist\web_support (skips the dead legacy hub copy)
 create_desktop_shortcut.ps1 ← create an icon desktop shortcut
 installer.iss               ← Inno Setup: real installer (MeiSetup.exe)

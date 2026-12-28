@@ -19,7 +19,7 @@ QWidget = QtWidgets.QWidget
 
 from litebrowser.services import (focus_service, life_service, personal_service)
 from litebrowser.ui import components
-from litebrowser.ui.personal_support import (_format_ts)
+from litebrowser.ui.personal_support import _friendly_when
 
 
 def overview_summary_line(
@@ -55,8 +55,8 @@ class OverviewPageMixin:
 
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(22, 18, 22, 18)
-        l.setSpacing(16)
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(14)
         self._overview_masthead = components.masthead(
             _time.strftime("Personal · %A %d %B"),
             "Your day, at a glance",
@@ -142,12 +142,14 @@ class OverviewPageMixin:
         for item in [task for task in life_service.load_tasks(self.base_dir) if not task.get("completed")] [:8]:
             self.overview_focus_list.addItem(f"{item.get('title', '')} · {item.get('bucket', '')}")
         if self.overview_focus_list.count() == 0:
-            self.overview_focus_list.addItem(components.hint_list_item("No active tasks", "○"))
+            self.overview_focus_list.addItem(components.hint_list_item("No active tasks"))
         self.overview_timeline_list.clear()
         for event in life_service.load_events(self.base_dir)[:8]:
-            self.overview_timeline_list.addItem(f"{event.get('title', '')} · {_format_ts(int(event.get('starts_at', 0) or 0))}")
+            self.overview_timeline_list.addItem(
+                f"{event.get('title', '')} · {_friendly_when(int(event.get('starts_at', 0) or 0))}"
+            )
         if self.overview_timeline_list.count() == 0:
-            self.overview_timeline_list.addItem(components.hint_list_item("No calendar events yet", "○"))
+            self.overview_timeline_list.addItem(components.hint_list_item("No calendar events yet"))
 
     def _import_ics(self):
         from litebrowser.services import ics_service

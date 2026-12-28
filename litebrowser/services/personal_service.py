@@ -1,6 +1,7 @@
 import copy
 import os
 import re
+import threading
 import time
 
 from litebrowser.core import prefs
@@ -18,11 +19,13 @@ class NoteConflictError(OSError):
     """A newer note exists on disk; keep the editor draft instead of overwriting."""
 
 _cache = {"notes": None, "base_dir": "", "notes_time": 0, "notes_ttl": 2.0}
+_cache_lock = threading.RLock()
 
 
 def _invalidate_cache():
-    _cache["notes"] = None
-    _cache["notes_time"] = 0
+    with _cache_lock:
+        _cache["notes"] = None
+        _cache["notes_time"] = 0
     # Note files are part of the AI index signature; any note mutation must
     # drop the cached signature so the next index check sees the change.
     from litebrowser.services import ai_service as _ai
@@ -35,8 +38,9 @@ def _invalidate_cache():
 
 def _get_cached_notes(base_dir: str) -> list[dict[str, str]]:
     now = time.time()
-    if _cache["notes"] is not None and _cache["base_dir"] == base_dir and (now - _cache["notes_time"]) < _cache["notes_ttl"]:
-        return _cache["notes"]
+    with _cache_lock:
+        if _cache["notes"] is not None and _cache["base_dir"] == base_dir and (now - _cache["notes_time"]) < _cache["notes_ttl"]:
+            return _cache["notes"]
     items = []
     with profile_locked(base_dir):
         for root, _dirs, files in os.walk(notes_dir(base_dir)):
@@ -55,9 +59,10 @@ def _get_cached_notes(base_dir: str) -> list[dict[str, str]]:
                     _log.warning("skipping unreadable note %s: %s", path, exc)
                     continue
     items.sort(key=lambda item: (-int(item["updated_at"]), item["title"].lower()))
-    _cache["notes"] = items
-    _cache["base_dir"] = base_dir
-    _cache["notes_time"] = now
+    with _cache_lock:
+        _cache["notes"] = items
+        _cache["base_dir"] = base_dir
+        _cache["notes_time"] = now
     return items
 # Windows-forbidden filename characters only; keep Unicode (e.g. Vietnamese) in folder/title slugs.
 _WIN_FORBIDDEN_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')

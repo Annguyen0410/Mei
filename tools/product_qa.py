@@ -174,7 +174,8 @@ def main():
             personal.open_life_item('board', board['id']); view.fit_canvas(); pump()
             shell.grab().save(str(output / "board-wide.png"))
             personal._switch_page('calendar'); pump()
-            fact("Calendar import/export labels are explicit and visible", personal.btn_ics_import.text() == "Import .ics" and personal.btn_ics_export.text() == "Export .ics" and personal.btn_ics_import.isVisible() and personal.btn_ics_export.isVisible())
+            calendar_actions = [action.text() for action in personal._calendar_more.menu().actions()]
+            fact("Calendar import/export labels are explicit in More menu", any("Import .ics" in text for text in calendar_actions) and any("Export .ics" in text for text in calendar_actions) and personal._calendar_more.isVisible())
             shell.grab().save(str(output / "calendar-wide.png"))
             personal._switch_page('plan'); pump()
             fact("Weekly Plan opens calmly with advanced forms collapsed", personal._plan_setup.isHidden() and personal._plan_details.isHidden())

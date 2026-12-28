@@ -1,6 +1,9 @@
 # Pure data + color logic moved to litebrowser.core.theme_data so the data
 # layer can validate theme/accent names without importing Qt. Re-exported
 # here so every existing ``theme.<name>`` reference keeps working unchanged.
+import os as _os
+from functools import lru_cache
+
 from litebrowser.core.theme_data import (  # noqa: F401
     _ACCENT_KEYS,
     ACCENTS,
@@ -8,7 +11,10 @@ from litebrowser.core.theme_data import (  # noqa: F401
     DEFAULT_THEME,
     DEFAULTS,
     PALETTES,
+    THEME_GROUPS,
     THEME_LABELS,
+    THEME_MOODS,
+    THEME_MOOD_LABELS,
     _accent_override,
     _blend_hex,
     _derive_semantics,
@@ -18,6 +24,11 @@ from litebrowser.core.theme_data import (  # noqa: F401
     accent_keys,
     palette_tokens,
     theme_display_name,
+    theme_group,
+    theme_is_flat,
+    theme_mood,
+    theme_tagline,
+    theme_title,
     valid_accent,
 )
 
@@ -98,6 +109,10 @@ QPushButton#PrimaryButton {
     font-weight: 600;
 }
 QPushButton#PrimaryButton:hover { background-color: %(ACCENT_FILL_HOVER)s; border-color: %(ACCENT_FILL_HOVER)s; }
+QPushButton#PrimaryButton:pressed { background-color: %(ACCENT)s; border-color: %(ACCENT)s; padding-top: 7px; padding-bottom: 5px; }
+QPushButton#GhostButton:pressed, QPushButton#QuietButton:pressed, QPushButton#DangerButton:pressed {
+    background-color: %(ACCENT_WASH)s; color: %(TEXT)s;
+}
 QPushButton#PrimaryButton:disabled {
     background-color: %(MAIN_BG_ALT)s; color: %(TEXT_DIM)s; border-color: %(RULE)s;
 }
@@ -110,6 +125,7 @@ QPushButton#GhostButton {
     font-weight: 600;
 }
 QPushButton#GhostButton:hover { background-color: %(ITEM_HOVER)s; border-color: %(RULE_STRONG)s; color: %(TEXT)s; }
+QPushButton#GhostButton:pressed { background-color: %(ACCENT_WASH)s; border-color: %(ACCENT)s; color: %(TEXT)s; padding-top: 7px; padding-bottom: 5px; }
 QPushButton#QuietButton {
     background-color: transparent;
     color: %(TEXT_MUTED)s;
@@ -119,6 +135,7 @@ QPushButton#QuietButton {
     font-weight: 600;
 }
 QPushButton#QuietButton:hover { background-color: %(ITEM_HOVER)s; color: %(TEXT)s; }
+QPushButton#QuietButton:pressed { background-color: %(ACCENT_WASH)s; color: %(ACCENT_HOVER)s; }
 QPushButton#DangerButton {
     background-color: transparent;
     color: %(DANGER)s;
@@ -128,6 +145,7 @@ QPushButton#DangerButton {
     font-weight: 600;
 }
 QPushButton#DangerButton:hover { background-color: %(DANGER_SOFT)s; border-color: %(DANGER)s; color: %(DANGER)s; }
+QPushButton#DangerButton:pressed { background-color: %(DANGER_SOFT)s; border-color: %(DANGER)s; padding-top: 7px; padding-bottom: 5px; }
 QPushButton[compactIcon="true"] { padding: 0; min-width: 0; min-height: 0; font-size: 15px; }
 QToolButton[compactIcon="true"] { padding: 0; min-width: 0; min-height: 0; }
 QCalendarWidget { background-color: %(CARD_BG)s; border: 1px solid %(RULE)s; }
@@ -161,8 +179,13 @@ QMenu#DialogOverflowMenu::separator { height: 1px; margin: 5px 8px; background-c
 """
 
 
+_ASSET_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "assets").replace("\\", "/")
+
+
+@lru_cache(maxsize=128)
 def main_qss(mode: str = "minimal", accent: str | None = None):
     p = _palette(mode, accent)
+    p["ASSET_DIR"] = _ASSET_DIR
     return """
 /* ==========================================================================
    MEI — THE QUIET TABLE
@@ -257,10 +280,70 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
 #PageTitle {
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
-    font-size: 23px;
+    font-size: 26px;
     font-weight: 600;
 }
-#PageSubtitle, #MutedLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
+#PageSubtitle, #MutedLabel { color: %(TEXT_MUTED)s; font-size: 12px; }
+#PageRule { background-color: %(RULE)s; border: none; }
+
+/* ---------- personal hub: one row of tabs, not a second sidebar ---------- */
+#PersonalNav { background-color: transparent; border: none; border-bottom: 1px solid %(RULE)s; }
+#PersonalNavBar { background-color: transparent; }
+#PersonalNavBrand {
+    color: %(TEXT)s;
+    font-family: %(FONT_DISPLAY)s;
+    font-size: 18px;
+    font-weight: 600;
+}
+#PersonalNavHint { color: %(TEXT_MUTED)s; font-size: 10px; }
+#PersonalNavUtils { background: transparent; }
+#PersonalNavUtils QPushButton { padding: 4px 6px; }
+#PersonalTab {
+    min-height: 30px;
+    background-color: transparent;
+    color: %(TEXT_MUTED)s;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 8px 10px 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+#PersonalTab:hover { color: %(TEXT)s; background-color: transparent; border-bottom-color: %(RULE_STRONG)s; }
+#PersonalTab:checked { color: %(ACCENT_HOVER)s; background-color: transparent; border-bottom: 2px solid %(ACCENT)s; }
+#PersonalTab:focus { color: %(TEXT)s; border: none; border-bottom: 2px solid %(ACCENT_QUIET)s; }
+#QuickAddBar, #ToolbarRow, #SitesTopBar, #ReviewToolbar, #BoardHead, #FilesToolbar, #HistoryToolbar, #LibraryToolbar, #LibraryFilterRow, #LedgerPanel { background-color: transparent; border: none; }
+#LedgerList, #TaskList, #SiteList, #AgendaList {
+    background-color: transparent;
+    border: none;
+    outline: none;
+    padding: 0;
+}
+#LedgerList::item, #TaskList::item, #SiteList::item, #AgendaList::item {
+    background-color: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+#LedgerList::item:hover, #TaskList::item:hover, #SiteList::item:hover, #AgendaList::item:hover {
+    background-color: transparent;
+}
+#LedgerList::item:selected, #TaskList::item:selected, #SiteList::item:selected, #AgendaList::item:selected {
+    background-color: transparent;
+}
+#AgendaList::item { padding: 7px 6px; border-radius: %(RADIUS_XS)s; }
+#AgendaList::item:hover { background-color: %(ITEM_HOVER)s; }
+#AgendaList::item:selected { background-color: %(ACCENT_WASH)s; }
+#CalendarCard { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; }
+#TaskAddBar { background: transparent; }
+#SitesPreviewPane { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; }
+#SiteChromeStrip { background-color: transparent; border: none; border-bottom: 1px solid %(RULE)s; }
+#SiteHostPill {
+    background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s;
+    border: 1px solid %(RULE)s; border-radius: %(RADIUS_PILL)s;
+    padding: 2px 10px; font-size: 10px;
+}
+#PreviewPlaceholder { background: transparent; border: none; }
 #SectionTitle { color: %(TEXT)s; font-size: 13px; font-weight: 600; }
 #SectionHeaderRow, #SectionActions { background: transparent; }
 #SectionKicker { color: %(TEXT_MUTED)s; font-size: 11px; }
@@ -270,6 +353,8 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
 #ShellTopBar {
     min-height: 54px;
     background-color: %(SURFACE)s;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 %(ATMOS_TOP_A)s, stop:0.52 %(SURFACE)s, stop:1 %(ATMOS_TOP_B)s);
     border: none;
     border-bottom: 1px solid %(RULE)s;
     padding: 8px 18px;
@@ -319,11 +404,14 @@ QPushButton#TopAccentButton {
     font-weight: 600;
 }
 QPushButton#TopAccentButton:hover { background-color: %(ACCENT_FILL_HOVER)s; border-color: %(ACCENT_FILL_HOVER)s; }
+QPushButton#TopAccentButton:pressed { background-color: %(ACCENT)s; border-color: %(ACCENT)s; padding-top: 7px; padding-bottom: 5px; }
 QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_DIM)s; border-color: %(RULE)s; }
 
 /* ---------- the wayfinding spine (left rail) ---------- */
 #LeftRail, #Sidebar {
     background-color: %(NAV_BG)s;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 %(ATMOS_RAIL_A)s, stop:0.55 %(NAV_BG)s, stop:1 %(ATMOS_RAIL_B)s);
     border: none;
     border-right: 1px solid %(RULE)s;
 }
@@ -410,6 +498,9 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     font-size: 10px;
     font-weight: 600;
 }
+#StatusPill[pulse="true"] { background-color: %(ACCENT_WASH)s; color: %(ACCENT_HOVER)s; }
+#Chip[pulse="true"] { border-color: %(ACCENT)s; background-color: %(ACCENT_WASH)s; }
+#SettingsTab[pulse="true"] { color: %(TEXT)s; }
 #TabCounter, #ZoomLabel { color: %(TEXT_MUTED)s; font-size: 10px; font-weight: 600; }
 #TabDeskTitle { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 12px; font-weight: 600; }
 #SiteStatePill, #Pill { background-color: %(MAIN_BG_ALT)s; color: %(TEXT_MUTED)s; border: 1px solid %(RULE)s; padding: 3px 10px; font-size: 10px; font-weight: 600; }
@@ -445,6 +536,8 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 #StatCard QLabel { font-weight: 600; }
 #HeroCard {
     background-color: %(SURFACE)s;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 %(ATMOS_HERO_A)s, stop:0.55 %(SURFACE)s, stop:1 %(ATMOS_HERO_B)s);
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS_LG)s;
 }
@@ -465,21 +558,21 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border: 1px solid %(RULE)s;
 }
 #StatTile {
-    min-height: 54px;
+    min-height: 0;
     background-color: transparent;
     border: 1px solid transparent;
     border-radius: %(RADIUS_XS)s;
 }
-#StatTile:hover { border-color: %(RULE)s; background-color: %(ITEM_HOVER)s; }
-#StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 26px; font-weight: 600; }
+#StatTile:hover { border-color: transparent; background-color: transparent; }
+#StatValue { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 18px; font-weight: 600; }
 /* A zero is still a fact, but it should not compete with a number that matters. */
-#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 400; font-size: 19px; }
+#StatValue[quiet="true"] { color: %(TEXT_MUTED)s; font-weight: 400; font-size: 16px; }
 #StatLabel { color: %(TEXT_MUTED)s; font-size: 11px; }
-#StatRow { background: transparent; }
+#StatRow { background: transparent; border-top: 1px solid %(RULE)s; border-bottom: 1px solid %(RULE)s; }
 #EmptyState {
-    background-color: %(SURFACE_SUNK)s;
-    border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS)s;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
 }
 /* A compact empty state is a line of prose on the paper, not another card. */
 #EmptyState[compact="true"] {
@@ -503,24 +596,25 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 #EmptyState[compact="true"] QLabel#EmptyHint { font-size: 11px; }
 #EmptyGlyph { color: %(TEXT_DIM)s; font-size: 16px; }
 
-/* The desk: one emphasised panel, open groupings for the rest.
-   The primary block's brass edge is its own #DeskAccent rule (see desk_card in
-   home_page), not a `border-left` here: a base border-left survives a later
-   `border: none` in Qt's stylesheet engine, which painted a brass spine on
-   blocks that asked for no card at all. */
-#DeskPanel {
-    background-color: %(SURFACE)s;
-    border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS)s;
-}
-#DeskPanel[emphasis="quiet"] {
-    background-color: %(SURFACE)s;
-    border: 1px solid %(RULE)s;
-}
-#DeskPanel[emphasis="open"] {
+/* The desk sits directly on the page like every other section: hairline rules
+   group the blocks, and only the next step carries a brass edge. The edge is
+   its own #DeskAccent rule (see _desk_card in home_page), not a border-left,
+   because a base border-left survives a later border: none in Qt's engine. */
+#DeskPanel, #DeskPanel[emphasis="quiet"], #DeskPanel[emphasis="open"] {
+    background-color: transparent;
     border: 0px;
     border-radius: 0;
+}
+#HomeNotePanel, #HomeReflection { background-color: transparent; border: none; }
+#HomeNotePanel QListWidget { background-color: transparent; border: none; padding: 0; }
+#HomeNotePanel QListWidget::item { background-color: transparent; border: none; padding: 2px 0; }
+#HomeNotePanel QListWidget::item:hover { background-color: transparent; }
+#HomeDashboard #Badge, #HomeDashboard #BadgeAccent {
     background-color: transparent;
+    border: none;
+    color: %(TEXT_MUTED)s;
+    padding: 0;
+    font-size: 11px;
 }
 #DeskAccent {
     background-color: %(ACCENT)s;
@@ -693,16 +787,57 @@ QDateEdit:focus, QTimeEdit:focus, QDateTimeEdit:focus {
     border: 1px solid %(ACCENT)s;
 }
 QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled { color: %(TEXT_DIM)s; background-color: %(MAIN_BG_ALT)s; }
-/* Steppers keep their native buttons. Styling a spin subcontrol without an
-   `image` makes Qt skip the arrow glyph entirely, which left an empty slot with
-   a divider in Settings; leaving the buttons alone keeps the arrows visible and
-   only the padding keeps the value clear of them. */
-QSpinBox, QDoubleSpinBox { padding-right: 22px; }
-/* A date field's native calendar button is wider than a spin stepper; 22px put
-   the last digit of "2026-11-28" under it. */
+/* Steppers use the same hairline chevrons as combo boxes: a real image on
+   every subcontrol keeps Qt from dropping the arrow glyph, so the field never
+   shows the stock gray arrow buttons or an empty divider slot. */
+QSpinBox, QDoubleSpinBox { padding-right: 24px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 20px;
+    margin: 3px 4px 0 0;
+    border: none;
+    background-color: transparent;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 20px;
+    margin: 0 4px 3px 0;
+    border: none;
+    background-color: transparent;
+}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
+    image: url(%(ASSET_DIR)s/%(CHEVRON_UP_ASSET)s);
+    width: 9px;
+    height: 9px;
+}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
+    image: url(%(ASSET_DIR)s/%(CHEVRON_DOWN_ASSET)s);
+    width: 9px;
+    height: 9px;
+}
+/* A date field's calendar button is wider than a spin stepper; 30px keeps the
+   last digit of "2026-11-28" clear of the chevron. */
 QDateEdit, QTimeEdit, QDateTimeEdit { padding-right: 30px; }
+QDateEdit::drop-down, QTimeEdit::drop-down, QDateTimeEdit::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 26px;
+    border: none;
+    background-color: transparent;
+}
+QDateEdit::down-arrow, QTimeEdit::down-arrow, QDateTimeEdit::down-arrow {
+    image: url(%(ASSET_DIR)s/%(CHEVRON_DOWN_ASSET)s);
+    width: 10px;
+    height: 10px;
+}
 QComboBox::drop-down { border: none; width: 22px; }
-QComboBox::down-arrow { width: 9px; height: 9px; }
+QComboBox::down-arrow {
+    image: url(%(ASSET_DIR)s/%(CHEVRON_DOWN_ASSET)s);
+    width: 10px;
+    height: 10px;
+}
 QComboBox QAbstractItemView {
     background-color: %(MENU_BG)s;
     color: %(TEXT)s;
@@ -729,7 +864,11 @@ QComboBox QAbstractItemView::item:selected { background-color: %(ACCENT_WASH)s; 
 }
 #SearchEngine:hover, #WorkspaceCombo:hover { background-color: %(ITEM_HOVER)s; border-color: %(RULE)s; color: %(TEXT)s; }
 #SearchEngine::drop-down, #WorkspaceCombo::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 18px; border: none; background: transparent; }
-#SearchEngine::down-arrow, #WorkspaceCombo::down-arrow { width: 9px; height: 9px; }
+#SearchEngine::down-arrow, #WorkspaceCombo::down-arrow {
+    image: url(%(ASSET_DIR)s/%(CHEVRON_DOWN_ASSET)s);
+    width: 10px;
+    height: 10px;
+}
 #TabFilter {
     min-height: 28px;
     margin: 0 2px 6px 2px;
@@ -830,6 +969,8 @@ QHeaderView::section {
     min-height: 42px;
     margin: 4px 4px 2px 4px;
     background-color: %(SURFACE)s;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 %(ATMOS_TOP_A)s, stop:0.55 %(SURFACE)s, stop:1 %(ATMOS_TOP_B)s);
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS)s;
     padding: 3px;
@@ -917,7 +1058,7 @@ QHeaderView::section {
     border: 1px solid %(RULE_STRONG)s;
     border-radius: %(RADIUS)s;
 }
-#AISide { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; }
+#AISide { background-color: transparent; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; }
 #AIContextBar { background-color: transparent; border: none; }
 #AIQuestion { min-height: 32px; font-size: 14px; padding: 8px 13px; }
 #AIContextOptions, #AIActions { background-color: transparent; border: none; }
@@ -929,9 +1070,9 @@ QHeaderView::section {
 #AIStatus[state="busy"] { color: %(ACCENT_HOVER)s; }
 #AIStatus[state="error"] { color: %(DANGER)s; }
 #AIEmptyState, #AIEvidenceEmpty {
-    background-color: %(SURFACE_SUNK)s;
-    border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS)s;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
 }
 #AIEmptyTitle {
     color: %(TEXT)s;
@@ -1031,12 +1172,13 @@ QPushButton#NoteSave:disabled { color: %(TEXT_DIM)s; border-color: %(RULE)s; bac
 #NoteMeta { color: %(TEXT_MUTED)s; font-size: 10px; }
 #NoteListPane { background-color: transparent; }
 #PlanToolbar {
-    background-color: %(SURFACE)s;
-    border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS)s;
-    padding: 8px;
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid %(RULE)s;
+    border-radius: 0;
+    padding: 2px 0 6px 0;
 }
-#PlanToolbar QLineEdit { border-color: transparent; background-color: %(MAIN_BG_ALT)s; }
+#PlanToolbar QLineEdit { border-color: %(RULE)s; background-color: %(INPUT_BG)s; }
 #PlanToolbar QLineEdit:focus { border-color: %(ACCENT)s; background-color: %(INPUT_BG)s; }
 #PlanColumn { background-color: transparent; border: none; }
 #PlanDayHead { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 14px; font-weight: 600; }
@@ -1054,12 +1196,27 @@ QPushButton#NoteSave:disabled { color: %(TEXT_DIM)s; border-color: %(RULE)s; bac
     border: 1px solid %(RULE)s;
     border-radius: %(RADIUS_LG)s;
 }
+#ReviewCard {
+    background-color: %(SURFACE)s;
+    border: 1px solid %(RULE)s;
+    border-radius: %(RADIUS_LG)s;
+}
+#ReviewCard:hover { border-color: %(ACCENT_QUIET)s; }
+#ReviewProgress {
+    border: none;
+    border-radius: 1px;
+    background-color: %(RULE)s;
+    max-height: 3px;
+    min-height: 3px;
+}
+#ReviewProgress::chunk { background-color: %(ACCENT)s; border-radius: 1px; }
+#ReviewAddBar { background-color: transparent; border: none; border-top: 1px solid %(RULE)s; }
 #ReviewFront { color: %(TEXT)s; font-family: %(FONT_DISPLAY)s; font-size: 24px; font-weight: 600; }
 #ReviewMeta { color: %(TEXT_MUTED)s; font-size: 11px; }
 #ReviewActions { background-color: transparent; }
 #CalendarMonth { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; }
 #CalendarSide { background-color: transparent; }
-#BoardToolbar { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; border-radius: %(RADIUS)s; padding: 6px; }
+#BoardToolbar { background-color: transparent; border: none; border-bottom: 1px solid %(RULE)s; border-radius: 0; padding: 0 0 8px 0; }
 /* The board page keeps the quiet table chrome around the paper: one toolbar
    card, a hairline between verbs and ink settings, and no boxes of its own. */
 #BoardToolRule { background-color: %(RULE)s; border: none; }
@@ -1097,7 +1254,12 @@ QCheckBox::indicator, QRadioButton::indicator {
 }
 QRadioButton::indicator { border-radius: 8px; }
 QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: %(ACCENT)s; }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+QCheckBox::indicator:checked {
+    background-color: %(ACCENT)s;
+    border-color: %(ACCENT)s;
+    image: url(%(ASSET_DIR)s/%(CHECK_ASSET)s);
+}
+QRadioButton::indicator:checked {
     background-color: %(ACCENT)s;
     border-color: %(ACCENT)s;
 }
@@ -1149,7 +1311,17 @@ def calendar_qss(mode: str | None = None, accent: str | None = None, base_dir: s
     therefore styles itself. Scope stays ``QCalendarWidget ...`` so it also
     covers the inner navigation bar and weekday header.
     """
-    tokens = palette(mode, accent, base_dir)
+    from litebrowser.core import prefs as _prefs
+
+    base = base_dir or _prefs.DEFAULT_BASE_DIR
+    resolved_mode_id = mode or resolved_mode(base)
+    chosen = _prefs.get_accent(base) if accent is None else accent
+    return _calendar_qss_cached(resolved_mode_id, chosen)
+
+
+@lru_cache(maxsize=128)
+def _calendar_qss_cached(mode: str, accent: str | None):
+    tokens = palette(mode, accent, base_dir="")
     return """
 QCalendarWidget { background-color: %(CARD_BG)s; border: 1px solid %(RULE)s; }
 QCalendarWidget QWidget#qt_calendar_navigationbar {
@@ -1184,6 +1356,7 @@ QCalendarWidget QHeaderView::section {
 """ % tokens
 
 
+@lru_cache(maxsize=128)
 def dialog_qss(mode: str = "minimal", accent: str | None = None):
     """Stylesheet shared by all modal dialogs — the same paper as the shell.
 
@@ -1192,6 +1365,7 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     the same single filled primary as the workspaces behind them.
     """
     p = _palette(mode, accent)
+    p["ASSET_DIR"] = _ASSET_DIR
     return """
     QDialog { background-color: %(MAIN_BG)s; color: %(TEXT)s; font-size: 13px; }
     QDialog QWidget { background-color: transparent; font-family: %(FONT_FAMILY)s; }
@@ -1244,8 +1418,16 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     }
     QRadioButton::indicator { border-radius: 8px; }
     QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: %(ACCENT)s; }
-    QCheckBox::indicator:checked { background: %(ACCENT)s; border-color: %(ACCENT)s; }
+    QCheckBox::indicator:checked {
+        background: %(ACCENT)s; border-color: %(ACCENT)s;
+        image: url(%(ASSET_DIR)s/%(CHECK_ASSET)s);
+    }
     QRadioButton::indicator:checked { border: 4px solid %(ACCENT)s; background: %(INPUT_BG)s; }
+    QComboBox::drop-down { border: none; width: 22px; }
+    QComboBox::down-arrow {
+        image: url(%(ASSET_DIR)s/%(CHEVRON_DOWN_ASSET)s);
+        width: 10px; height: 10px;
+    }
     QComboBox QAbstractItemView {
         background-color: %(MENU_BG)s; color: %(TEXT)s;
         border: 1px solid %(RULE_STRONG)s; border-radius: %(RADIUS_XS)s;
@@ -1297,6 +1479,7 @@ def dynamic_main_widget_css(mode: str, phase: int, accent: str | None = None) ->
     )
 
 
+@lru_cache(maxsize=128)
 def collapse_btn_qss(mode: str = "cafe-night", accent: str | None = None):
     p = _palette(mode, accent)
     return """

@@ -9,7 +9,6 @@ from litebrowser.core.log import get_logger
 _log = get_logger("ai_window")
 
 from PyQt5.QtCore import QBuffer, QIODevice, Qt, QTimer, QVariantAnimation, QEasingCurve, pyqtSignal
-from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -44,6 +43,7 @@ from litebrowser.services import (
     tab_sets,
 )
 from litebrowser.ui import components, theme, win_titlebar
+from litebrowser.ui.icons import app_icon
 
 
 def _single_line_context_label(value, limit: int) -> str:
@@ -280,11 +280,18 @@ class AIWindow(QMainWindow):
     query_finished = pyqtSignal(object, str, str)
     _ollama_models_ready = pyqtSignal(list)
 
-    def __init__(self, base_dir: str, app_dir: str = None, embedded: bool = False):
+    def __init__(
+        self,
+        base_dir: str,
+        app_dir: str = None,
+        embedded: bool = False,
+        inherit_shell_qss: bool = False,
+    ):
         super().__init__()
         self.base_dir = prefs.ensure_profile_layout(base_dir)
         self.app_dir = app_dir or app_paths.project_root()
         self.embedded = embedded
+        self._inherit_shell_qss = bool(embedded and inherit_shell_qss)
         self._prompt_history = []
         self._thread_items = []
         self._last_question = ""
@@ -315,7 +322,9 @@ class AIWindow(QMainWindow):
 
         self._executor.submit(_detect_models)
         self.setWindowTitle(f"AI Workspace - {app_version.APP_NAME}")
-        self.setWindowIcon(QIcon(os.path.join(self.app_dir, "icon.png")))
+        icon = app_icon(self.app_dir)
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.resize(1180, 780)
         self.setMinimumSize(0 if embedded else 880, 0 if embedded else 620)
         if not self.embedded:
@@ -325,14 +334,16 @@ class AIWindow(QMainWindow):
         root.setObjectName("AIWorkspace")
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(6)
+        # Same open page rhythm as the other workspaces: an editorial header,
+        # a hairline, then the composer and the thread on the paper.
+        layout.setContentsMargins(24, 18, 24, 22)
+        layout.setSpacing(12)
 
-        # The nook opens like a page: a mark, a serif line, one deck sentence.
-        self.masthead = components.masthead(
-            "AI · Reading nook",
-            "A companion at the table",
+        # The nook opens like a page: a plain kicker, a serif line, one deck.
+        self.masthead = components.page_header(
+            "Ask AI",
             "Ask across notes, tasks, saved pages and open tabs. Every piece of context is opt-in and visible below.",
+            kicker="AI · Reading nook",
         )
         layout.addWidget(self.masthead)
 
@@ -622,23 +633,24 @@ class AIWindow(QMainWindow):
         left_card.setObjectName("AISide")
         self._history_card = left_card
         left_layout = QVBoxLayout(left_card)
-        left_layout.setContentsMargins(12, 12, 12, 12)
+        left_layout.setContentsMargins(14, 12, 12, 12)
         left_layout.setSpacing(6)
         self._sessions_fold_button = _fold_button()
         self.history_header = components.section_header(
             "Sessions",
-            "Select an earlier answer",
-            kicker="Earlier",
+            "Earlier answers",
             action=self._sessions_fold_button,
         )
         left_layout.addWidget(self.history_header)
         self.history_stack = QStackedWidget()
         self.history_empty = components.empty_state(
             "No questions yet",
-            "Questions you ask collect here, newest first.",
-            kind="shelf",
+            "",
             compact=True,
+            kind="shelf",
         )
+        self.history_empty._empty_art.hide()
+        self.history_empty.layout().setContentsMargins(4, 6, 4, 6)
         self.history_list = QListWidget()
         self.history_list.setObjectName("CafeList")
         self.history_list.setAccessibleName("Earlier AI questions")
@@ -650,11 +662,11 @@ class AIWindow(QMainWindow):
         center_card = QFrame()
         center_card.setObjectName("SectionCard")
         center_layout = QVBoxLayout(center_card)
-        center_layout.setContentsMargins(12, 12, 12, 12)
-        center_layout.setSpacing(6)
+        center_layout.setContentsMargins(14, 12, 14, 14)
+        center_layout.setSpacing(8)
         center_layout.addWidget(
             components.section_header(
-                "The thread", "Answers, with their sources attached", kicker="Conversation"
+                "The thread", "Answers, with their sources attached"
             )
         )
         self.thread_stack = QStackedWidget()
@@ -674,13 +686,12 @@ class AIWindow(QMainWindow):
         self._rail_card = right_card
         self._rail_layout = QVBoxLayout(right_card)
         right_layout = self._rail_layout
-        right_layout.setContentsMargins(12, 12, 12, 12)
+        right_layout.setContentsMargins(12, 12, 14, 12)
         right_layout.setSpacing(6)
         self._sources_fold_button = _fold_button()
         self._context_header = components.section_header(
             "Sources",
-            "What the answer actually read",
-            kicker="Evidence",
+            "What the answer read",
             action=self._sources_fold_button,
         )
         right_layout.addWidget(self._context_header)
@@ -704,7 +715,6 @@ class AIWindow(QMainWindow):
         self.prompt_header = components.section_header(
             "Starter prompts",
             "Double-click to fill the composer",
-            kicker="Try",
             action=self._prompts_fold_button,
         )
         right_layout.addWidget(self.prompt_header)
@@ -737,7 +747,13 @@ class AIWindow(QMainWindow):
         body.setStretchFactor(2, 0)
         body.setSizes([180, 760, 250])
 
-        self.setStyleSheet(theme.main_qss(prefs.resolved_auto_theme(self.base_dir), prefs.get_accent(self.base_dir)))
+        # AppShell-hosted pages inherit the shell stylesheet through Qt's
+        # cascade (it passes inherit_shell_qss=True); setting the same huge
+        # QSS here again re-parsed it and repolished the whole tree once per
+        # window during startup. A standalone embedded page (previews/tests)
+        # still gets its own sheet.
+        if not self._inherit_shell_qss:
+            self.setStyleSheet(theme.main_qss(prefs.resolved_auto_theme(self.base_dir), prefs.get_accent(self.base_dir)))
         self.btn_reindex.clicked.connect(self._reindex)
         self.btn_capture_screenshot.clicked.connect(self._capture_current_tab)
         self.btn_ask.clicked.connect(self._ask)
@@ -791,7 +807,11 @@ class AIWindow(QMainWindow):
 
     def _apply_compact_layout(self):
         width = max(0, self.width())
-        body = self.findChild(QSplitter)
+        # Explicitly the three-pane body splitter: findChild(QSplitter) returned
+        # the first splitter in the window (the two-section hero), so the
+        # column sizing and setCollapsible(2, ...) hit the wrong splitter and
+        # Qt logged "Index 2 out of range" on every resize.
+        body = getattr(self, "_ai_body_split", None)
         # The masthead is the page's one serif voice; below 900px the title and
         # deck are already fully read, so drop the deck rather than let it eat
         # the thread's height.
@@ -818,9 +838,10 @@ class AIWindow(QMainWindow):
             self._fit_timer.start()
             center = max(240, width - left - right - 24)
             body.setSizes([left, center, right])
-            body.setCollapsible(0, True)
-            body.setCollapsible(1, False)
-            body.setCollapsible(2, False)
+            if body.count() >= 3:
+                body.setCollapsible(0, True)
+                body.setCollapsible(1, False)
+                body.setCollapsible(2, False)
         self._reflow_context_options(width)
         self._reflow_action_row(width)
         self._update_context_summary()
@@ -1076,7 +1097,7 @@ class AIWindow(QMainWindow):
         art.setAlignment(Qt.AlignCenter)
         layout.addWidget(art)
         self._thread_art = art
-        title = QLabel("A quiet place to ask")
+        title = QLabel("Ask your first question")
         title.setObjectName("AIEmptyTitle")
         title.setAlignment(Qt.AlignCenter)
         title.setWordWrap(True)
@@ -1138,7 +1159,7 @@ class AIWindow(QMainWindow):
         # The rail is narrow; the long version wrapped to six lines and lost its
         # last line to the panel edge at 900px.
         self._context_empty_hint = QLabel(
-            "Pages and notes the assistant reads appear here. Nothing is sent until you ask."
+            "What the answer reads appears here after you ask."
         )
         self._context_empty_hint.setObjectName("AIEmptyHint")
         self._context_empty_hint.setAlignment(Qt.AlignCenter)

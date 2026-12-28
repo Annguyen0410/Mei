@@ -14,12 +14,13 @@ and `docs/COMMAND_REFERENCE.md` (the slash-command surface).
 browser.py / litebrowser/main.py     Entry: profile + QApplication + 2 AppShell
         │
 litebrowser/qt.py                     Qt façade — the only sanctioned way in
-        │                             (PyQt5 / PyQt6 selected by qt_compat.py)
+        │                             (PyQt6 6.x; `from PyQt5` source imports are
+        │                              rewritten by qt_compat.py)
 litebrowser/ui/                       UI layer
    ├─ app_shell.py                    Master shell: rail + omnibar + insight panel
    ├─ main_window/window.py           SearchWindow (main browser)
    │    └─ window_topbar.py           Toolbar chrome: nav, engine, address bar, pill, collapse
-   ├─ personal_window.py              Personal Hub (Notes/Tasks/Calendar/Boards/Files/Sites)
+   ├─ personal_window.py              Personal Hub (horizontal wrapping tabs: Overview/Weekly Plan/Notes/Tasks/Review/Calendar/Boards/Files/Sites)
    ├─ ai_window.py                    AI Workspace
    ├─ shell/pages.py                  Home / Library / Settings / History
    ├─ components.py                   Shared design system

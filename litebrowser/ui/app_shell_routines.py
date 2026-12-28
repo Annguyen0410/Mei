@@ -38,7 +38,7 @@ class RoutinesMixin:
             return
         status = getattr(result, "status", "failed")
         if status == "created":
-            self.lbl_sync_pill.setText("Backup ✓")
+            self.lbl_sync_pill.setText("Backup saved")
             self.lbl_sync_pill.setToolTip("A scheduled backup was verified and saved.")
             if hasattr(self, "storage_banner"):
                 self.storage_banner.refresh()

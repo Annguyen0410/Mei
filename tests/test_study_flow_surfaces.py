@@ -262,7 +262,7 @@ class TestUnifiedLoopScenario(_Base):
         # 5. Review — the fresh card is due immediately.
         review = study_flow.next_step(self.base)
         self.assertEqual(review["step"], "review")
-        self.assertEqual(review["label"], "🧠 Review 1 due card(s)")
+        self.assertEqual(review["label"], "Review 1 due card")
         graded = flashcard_service.review_card(self.base, card["id"], "good")
         self.assertIsNotNone(graded)
         self.assertEqual(flashcard_service.stats(self.base)["due"], 0)

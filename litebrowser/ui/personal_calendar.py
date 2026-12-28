@@ -4,12 +4,11 @@ Moved verbatim; ``PersonalWindow`` mixes this in, so the public API is unchanged
 """
 import time
 
-from litebrowser.ui.dialogs.common import ghost_button, more_menu, primary_button
+from litebrowser.ui.dialogs.common import more_menu, primary_button
 from litebrowser.qt import QtCore, QtGui, QtWidgets
 
 Qt = QtCore.Qt
 QDate = QtCore.QDate
-Qt = QtCore.Qt
 QColor = QtGui.QColor
 QFont = QtGui.QFont
 QIcon = QtGui.QIcon
@@ -28,8 +27,13 @@ QWidget = QtWidgets.QWidget
 
 from litebrowser.services import (life_service)
 from litebrowser.core import app_version
-from litebrowser.ui import components, theme
-from litebrowser.ui.personal_support import (_format_ts)
+from litebrowser.ui import components
+from litebrowser.ui.personal_support import _friendly_when
+from litebrowser.ui.personal_widgets import MeiMonthCalendar
+
+
+def _plural(count: int, singular: str, plural: str) -> str:
+    return f"{count} {singular if count == 1 else plural}"
 
 
 class CalendarPageMixin:
@@ -38,76 +42,95 @@ class CalendarPageMixin:
     def _build_calendar_page(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(12, 10, 12, 12)
-        l.setSpacing(6)
-        l.addWidget(components.page_header("Calendar", "Events and your day view"))
-        row = QHBoxLayout()
-        # Adding is the action; deleting one event is a row chore, and the two
-        # .ics verbs are a pair of icon buttons instead of two more full boxes.
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(14)
+
+        header_actions = QWidget()
+        actions_row = QHBoxLayout(header_actions)
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(2)
+        self.btn_today = QtWidgets.QPushButton("Today")
+        self.btn_today.setObjectName("QuietButton")
+        self.btn_today.setToolTip("Jump back to today")
         self.btn_add_event = primary_button("Add event")
-        self.btn_today = ghost_button("Today", "Jump back to today")
-        self.btn_ics_import = ghost_button("Import .ics", "Import events from an .ics file")
-        self.btn_ics_export = ghost_button("Export .ics", "Export your calendar as .ics")
-        row.addWidget(self.btn_add_event)
-        row.addWidget(self.btn_today)
-        row.addWidget(self.btn_ics_import)
-        row.addWidget(self.btn_ics_export)
-        row.addWidget(more_menu((("🗑  Delete the selected event", self._remove_event),), tooltip="Calendar chores"))
-        row.addStretch(1)
-        l.addLayout(row)
+        self.btn_add_event.setToolTip("Add an event on the selected day")
+        actions_row.addWidget(self.btn_today)
+        actions_row.addWidget(self.btn_add_event)
+        l.addWidget(
+            components.page_header(
+                "Calendar",
+                "Your days and what is coming.",
+                kicker="Schedule",
+                trailing=header_actions,
+            )
+        )
+
+        # The .ics exchange and delete live in one quiet overflow menu so the
+        # header keeps a single filled verb.
+        self._calendar_more = more_menu(
+            (
+                ("Import .ics…", self._import_ics),
+                ("Export .ics…", self._export_ics),
+                ("Delete the selected event", self._remove_event),
+            ),
+            label="⋯",
+            tooltip="Import or export .ics, delete an event",
+        )
+        self._calendar_more.setObjectName("QuietButton")
+        self._calendar_more.setProperty("compactIcon", True)
+
         body = QHBoxLayout()
-        body.setSpacing(6)
-        left_card = QFrame()
-        left_card.setObjectName("SectionCard")
-        left_layout = QVBoxLayout(left_card)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-        left_layout.setSpacing(6)
-        self.calendar_widget = QCalendarWidget()
-        self.calendar_widget.setGridVisible(False)
-        self.calendar_widget.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        body.setSpacing(28)
+
+        left_col = QVBoxLayout()
+        left_col.setContentsMargins(0, 0, 0, 0)
+        left_col.setSpacing(10)
+        self.calendar_widget = MeiMonthCalendar(base_dir=self.base_dir)
         self.calendar_widget.setSelectedDate(QDate.currentDate())
-        # Native Qt calendar chevrons can retain white icons on light themes.
-        # Text-only navigation follows the same foreground/focus tokens as chrome.
-        for name, glyph, label in (("qt_calendar_prevmonth", "‹", "Previous month"), ("qt_calendar_nextmonth", "›", "Next month")):
-            button = self.calendar_widget.findChild(QtWidgets.QToolButton, name)
-            if button is not None:
-                button.setIcon(QIcon())
-                button.setText(glyph)
-                button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
-                button.setAccessibleName(label)
-                button.setToolTip(label)
-                button.setMinimumSize(34, 34)
-        left_layout.addWidget(self.calendar_widget)
+        left_col.addWidget(self.calendar_widget)
+        hint_row = QHBoxLayout()
+        hint_row.setContentsMargins(2, 0, 0, 0)
+        hint_row.setSpacing(6)
         self.lbl_calendar_hint = QLabel("")
         self.lbl_calendar_hint.setWordWrap(True)
         self.lbl_calendar_hint.setObjectName("MutedLabel")
-        left_layout.addWidget(self.lbl_calendar_hint)
-        body.addWidget(left_card, 1)
+        hint_row.addWidget(self.lbl_calendar_hint, 1)
+        hint_row.addWidget(self._calendar_more, 0, Qt.AlignVCenter)
+        left_col.addLayout(hint_row)
+        left_col.addStretch(1)
+        body.addLayout(left_col, 1)
 
         right_col = QVBoxLayout()
-        right_col.setSpacing(6)
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(4)
         self.lbl_calendar_day = QLabel("")
-        self.lbl_calendar_day.setFont(components._font(15, components.WEIGHT_BOLD))
+        self.lbl_calendar_day.setObjectName("DisplayTitle")
+        day_font = components._font(20, components.WEIGHT_DEMI, components.DISPLAY_FAMILY)
+        self.lbl_calendar_day.setFont(day_font)
         right_col.addWidget(self.lbl_calendar_day)
+        right_col.addSpacing(4)
 
+        right_col.addWidget(components.eyebrow("This day"))
         self.day_events_list = QListWidget()
-        self.day_events_list.setObjectName("CafeList")
-        # Both cards list a handful of rows; without a ceiling they stretched to
-        # half the page and read as two empty sheets rather than two lists.
-        self.day_events_list.setMaximumHeight(140)
-        right_col.addWidget(self._wrap_list_card("Events on selected day", "Click a date to see its events", self.day_events_list), 1)
+        self.day_events_list.setObjectName("AgendaList")
+        self.day_events_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        self.day_events_list.setMaximumHeight(168)
+        right_col.addWidget(self.day_events_list)
+        self._empty_day_label = QLabel("A clear day. Nothing is scheduled yet.")
+        self._empty_day_label.setObjectName("MutedLabel")
+        self._empty_day_label.setWordWrap(True)
+        right_col.addWidget(self._empty_day_label)
+        right_col.addSpacing(12)
 
+        right_col.addWidget(components.eyebrow("Coming up"))
         self.calendar_list = QListWidget()
-        self.calendar_list.setObjectName("CafeList")
-        self.calendar_list.setMaximumHeight(140)
-        right_col.addWidget(self._wrap_list_card("Upcoming", "Across all events", self.calendar_list), 1)
-        right_col.addStretch(1)
+        self.calendar_list.setObjectName("AgendaList")
+        self.calendar_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        right_col.addWidget(self.calendar_list, 1)
         body.addLayout(right_col, 1)
         l.addLayout(body, 1)
         self.btn_add_event.clicked.connect(self._add_event)
         self.btn_today.clicked.connect(self._jump_calendar_today)
-        self.btn_ics_import.clicked.connect(self._import_ics)
-        self.btn_ics_export.clicked.connect(self._export_ics)
         self.calendar_widget.selectionChanged.connect(self._refresh_calendar)
         return w
 
@@ -123,38 +146,24 @@ class CalendarPageMixin:
                 continue
             events_by_day.setdefault(date_key, []).append(item)
 
-        if hasattr(self, "calendar_widget"):
-            for date_key in getattr(self, "_calendar_marked_dates", set()):
-                year, month, day = [int(part) for part in date_key.split("-")]
-                self.calendar_widget.setDateTextFormat(QDate(year, month, day), QTextCharFormat())
-            # Theme-aware event marks: v6.4 hard-coded beige/ink on every theme.
-            p = theme.palette()
-            accent_fmt = QTextCharFormat()
-            accent_fmt.setBackground(QColor(p["ACCENT"]))
-            accent_fmt.setForeground(QColor(p["TEXT_ON_ACCENT"]))
-            accent_fmt.setFontWeight(QFont.DemiBold)
-            for date_key in events_by_day:
-                year, month, day = [int(part) for part in date_key.split("-")]
-                self.calendar_widget.setDateTextFormat(QDate(year, month, day), accent_fmt)
-            self._calendar_marked_dates = set(events_by_day.keys())
+        if hasattr(self.calendar_widget, "set_marked_dates"):
+            self.calendar_widget.set_marked_dates(set(events_by_day.keys()))
+        self._calendar_marked_dates = set(events_by_day.keys())
 
         day_items = events_by_day.get(selected_key, [])
         self.lbl_calendar_day.setText(selected_date.toString("dddd, MMMM d"))
         if day_items:
-            self.lbl_calendar_hint.setText(f"{len(day_items)} event(s) on this day")
+            self.lbl_calendar_hint.setText(f"{_plural(len(day_items), 'event', 'events')} on this day")
         else:
-            self.lbl_calendar_hint.setText("No events on this day yet. Use Add event to place one on the selected date.")
+            self.lbl_calendar_hint.setText("Nothing scheduled. Use Add event to place one on this day.")
+        self._empty_day_label.setVisible(not day_items)
 
         self.day_events_list.clear()
         for item in day_items:
             label = time.strftime("%H:%M", time.localtime(int(item.get("starts_at", 0) or 0)))
-            row = QListWidgetItem(f"{label}  {item.get('title', '')}")
+            row = QListWidgetItem(f"{label}   {item.get('title', '')}")
             row.setData(Qt.UserRole, item.get("id", ""))
             self.day_events_list.addItem(row)
-        if self.day_events_list.count() == 0:
-            placeholder = QListWidgetItem("No events scheduled")
-            placeholder.setFlags(Qt.NoItemFlags)
-            self.day_events_list.addItem(placeholder)
         self.calendar_list.clear()
         upcoming = [
             event
@@ -162,15 +171,14 @@ class CalendarPageMixin:
             if int(event.get("starts_at", 0) or 0) >= int(time.time())
         ][:20]
         for item in upcoming:
-            row = QListWidgetItem(f"{item.get('title', '')} · {_format_ts(int(item.get('starts_at', 0) or 0))}")
+            row = QListWidgetItem(
+                f"{item.get('title', '')} · {_friendly_when(int(item.get('starts_at', 0) or 0))}"
+            )
             row.setData(Qt.UserRole, item.get("id", ""))
             self.calendar_list.addItem(row)
         if not upcoming:
-            self.calendar_list.addItem(components.hint_list_item("No upcoming events", "○"))
-        # Compact while the cards are only a placeholder; hand the height back
-        # to the list as soon as it has real rows to show.
-        self.day_events_list.setMaximumHeight(140 if not day_items else 16777215)
-        self.calendar_list.setMaximumHeight(140 if not upcoming else 16777215)
+            self.calendar_list.addItem(components.hint_list_item("No upcoming events"))
+        self.day_events_list.setMaximumHeight(168 if day_items else 40)
 
     def _add_event(self):
         title, ok = QInputDialog.getText(self, "Add event", "Event title:")

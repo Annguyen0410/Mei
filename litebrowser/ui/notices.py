@@ -266,6 +266,9 @@ class _Toast(QtWidgets.QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._animate_in()
+
+    def _animate_in(self):
         duration = prefs.motion_duration_ms(self._base_dir, "standard")
         if duration <= 0:
             self._progress = 1.0
@@ -308,11 +311,43 @@ class _Toast(QtWidgets.QWidget):
         timer.start(ms)
 
     def _on_expire(self):
+        # Glide out and fade over a short beat before disappearing; the
+        # animation is parented to the toast and deletes it when done.
+        duration = prefs.motion_duration_ms(self._base_dir, "standard")
+        if duration <= 0 or not self.isVisible():
+            try:
+                self.hide()
+                self.deleteLater()
+            except RuntimeError:
+                pass
+            return
+        start_pos = self.pos()
+        anim = QtCore.QVariantAnimation(self)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(max(90, int(duration)))
+        anim.setEasingCurve(QtCore.QEasingCurve.Type.InOutQuad)
+
+        def _tick(value):
+            t = float(value)
+            self._progress = max(0.0, 1.0 - t)
+            try:
+                self.move(start_pos + QtCore.QPoint(0, int(round(6 * t))))
+                self.update()
+            except RuntimeError:
+                pass
+
+        anim.valueChanged.connect(_tick)
+        anim.finished.connect(self._finish_expire)
+        self._animation = anim
+        anim.start()
+
+    def _finish_expire(self):
         try:
             self.hide()
             self.deleteLater()
         except RuntimeError:
-            pass  # the toast is already gone
+            pass
 
     # -- painting -----------------------------------------------------------
 

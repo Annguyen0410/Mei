@@ -139,7 +139,7 @@ class TestWeeklyDigest(_ProfileCase):
     def test_a_window_with_no_pours_says_so(self):
         review = study_flow.weekly_review(self.base, days=7)
         self.assertEqual(review["minutes_total"], 0)
-        self.assertIn("No pours yet this week", study_flow.review_line(review))
+        self.assertIn("nothing poured yet", study_flow.review_line(review))
 
     def test_the_neglected_list_names_what_the_week_skipped(self):
         overdue = personal_plan.create_item(self.base, "Late essay", due_date="2020-01-01")
@@ -161,17 +161,22 @@ class TestWeeklyDigest(_ProfileCase):
         review = study_flow.weekly_review(self.base)
         self.assertEqual(review["neglected"], [])
         self.assertEqual(review["items_studied"], 1)
-        self.assertIn("Nothing is being left behind", study_flow.review_line(review))
+        line = study_flow.review_line(review)
+        self.assertIn("50 of 150 min poured · 1/7 days poured", line)
+        self.assertNotIn("Nothing is being left behind", line)
 
     def test_the_line_carries_the_minutes_and_the_first_regret(self):
         # The text sparkline is gone: Home paints a real progress bar now, so
-        # the line carries the bar's caption and the first regret instead.
+        # the line carries the bar's caption, and the rows below carry the
+        # regret instead of repeating the first one in the caption.
         self._seed_pours({0: 25})
         personal_plan.create_item(self.base, "Late essay", due_date="2020-01-01")
-        line = study_flow.review_line(study_flow.weekly_review(self.base))
+        review = study_flow.weekly_review(self.base)
+        line = study_flow.review_line(review)
         self.assertIn("25 of 150 min poured", line)
         self.assertIn("1/7 days poured", line)
-        self.assertIn("Late essay", line)
+        self.assertIn("Late essay", [row["title"] for row in review["neglected"]])
+        self.assertNotIn("Waiting on you", line)
         self.assertNotIn("▁", line, "the bar is painted, not spelled with underscores")
 
     def test_the_review_is_a_line_per_idea_for_the_card(self):

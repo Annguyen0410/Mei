@@ -173,7 +173,7 @@ class TopBarMixin:
         from litebrowser.ui.icons import close_icon
 
         self.url_clear_action = self.url_bar.addAction(
-            close_icon("#8a7a66"),
+            close_icon(self._toolbar_icon_color()),
             QLineEdit.TrailingPosition,
         )
         self.url_clear_action.setToolTip("Clear the address")
@@ -343,6 +343,27 @@ class TopBarMixin:
             and not getattr(self, "_topbar_collapsed", False)
         )
 
+    def _toolbar_icon_color(self) -> str:
+        """Palette colour for the toolbar's painted glyphs (clear cross)."""
+        lookup = getattr(self, "_palette_lookup", None)
+        if callable(lookup):
+            try:
+                return str(lookup("TEXT_MUTED"))
+            except Exception:
+                pass
+        return "#8a7a66"
+
+    def _refresh_url_clear_icon(self):
+        action = getattr(self, "url_clear_action", None)
+        if action is None:
+            return
+        try:
+            from litebrowser.ui.icons import close_icon
+
+            action.setIcon(close_icon(self._toolbar_icon_color()))
+        except Exception:
+            pass
+
     def refresh_chrome_theme(self):
         """Re-paint the chrome that carries its colours in an inline stylesheet.
 
@@ -351,6 +372,7 @@ class TopBarMixin:
         theme flips at 06:00 and 18:00 — without this, every one of them kept
         yesterday's colours (dark labels on the night desk).
         """
+        self._refresh_url_clear_icon()
         if hasattr(self, "lbl_site_state"):
             self._apply_site_state_pill(self.url_bar.text() if hasattr(self, "url_bar") else "")
         manager = getattr(self, "tab_manager", None)

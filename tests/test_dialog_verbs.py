@@ -196,6 +196,53 @@ class TestDialogVerbRoles(unittest.TestCase):
         self.assertTrue(_menu_has(labels, "Upload a file…"))
         self.assertTrue(_menu_has(labels, "Delete the selected item"))
 
+    def test_vault_new_folder_and_note_refuse_traversal_names(self):
+        """A typed name must stay a child of the vault: '..', separators and
+        drive letters are rejected instead of escaping (rmtree/write outside)."""
+        vault_path = os.path.join(self.base, "vault")
+        os.makedirs(vault_path)
+        canary = os.path.join(self.base, "canary-dir")
+        os.makedirs(canary)
+        canary_file = os.path.join(self.base, "canary.txt")
+        with open(canary_file, "w", encoding="utf-8") as handle:
+            handle.write("keep")
+
+        dialog = self._capture(vault_ui, vault_ui.show_vault_dialog, vault_path, self.parent._dialog_stylesheet)
+        actions = {}
+        for button in dialog.findChildren(QPushButton):
+            menu = button.menu()
+            if menu is not None:
+                for action in menu.actions():
+                    actions[action.text()] = action
+        new_folder_action = next(a for t, a in actions.items() if "New folder" in t)
+        new_note_button = next(
+            b for b in dialog.findChildren(QPushButton) if b.objectName() == "PrimaryButton" and "New note" in b.text()
+        )
+
+        # The builder's exec_ stub is gone now; make sure a clicked action never
+        # reaches a real modal loop.
+        def no_exec(*_a, **_k):
+            return 0
+
+        with mock.patch.object(vault_ui.QDialog, "exec_", no_exec), \
+                mock.patch.object(vault_ui.QMessageBox, "information", return_value=None):
+            for bad_name in ("../escape", "..", "..\\escape", "C:\\evil", "/etc/evil"):
+                with mock.patch.object(vault_ui.QInputDialog, "getText", return_value=(bad_name, True)):
+                    with mock.patch.object(vault_ui.QMessageBox, "warning", return_value=None) as warn:
+                        new_folder_action.trigger()
+                self.assertTrue(warn.called, f"{bad_name!r} should have been rejected")
+                with mock.patch.object(vault_ui.QInputDialog, "getText", return_value=(bad_name, True)):
+                    with mock.patch.object(vault_ui.QMessageBox, "warning", return_value=None) as warn:
+                        new_note_button.click()
+                if bad_name == "..":
+                    # ".." gains a .txt suffix -> "...txt", a valid plain filename.
+                    continue
+                self.assertTrue(warn.called, f"note {bad_name!r} should have been rejected")
+
+        self.assertTrue(os.path.isdir(canary))
+        self.assertTrue(os.path.isfile(canary_file))
+        self.assertNotIn("escape", os.listdir(self.base))
+
 
 if __name__ == "__main__":
     unittest.main()

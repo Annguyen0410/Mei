@@ -235,7 +235,12 @@ def import_from_zip(base_dir: str, path: str) -> dict[str, Any]:
                 text = read_json_text(manifest_names[0])
             except UnicodeDecodeError as exc:
                 raise ValueError(f"workspace.json is not valid UTF-8: {exc}") from exc
-            payload = json.loads(text)
+            except zipfile.BadZipFile as exc:
+                raise ValueError(f"workspace.json could not be read: {exc}") from exc
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"workspace.json is not valid JSON: {exc}") from exc
             batches = payload.get("batches") if isinstance(payload, dict) else None
             if not isinstance(batches, list) or not batches:
                 raise ValueError("workspace.json has no batches array.")
@@ -246,9 +251,12 @@ def import_from_zip(base_dir: str, path: str) -> dict[str, Any]:
         # Fall back to every JSON file in the archive, in name order (so
         # screen-1.json < screen-2.json keeps the monitor ordering).
         for info in sorted(names, key=lambda item: item.filename):
+            # ValueError (size/expansion limit) and OSError/BadZipFile (corrupt
+            # member) abort the import: silently skipping a member that blew the
+            # budget would hide the bomb behind "no importable tab batches".
             try:
                 text = read_json_text(info)
-            except UnicodeDecodeError:
+            except (UnicodeDecodeError, zipfile.BadZipFile):
                 continue
             try:
                 payload = json.loads(text)

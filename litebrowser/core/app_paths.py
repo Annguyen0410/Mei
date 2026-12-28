@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 from litebrowser.core.log import get_logger
@@ -296,6 +297,7 @@ def chain_manifest_path(app_dir: str | None = None) -> str:
 
 
 _chain_manifest_cache: dict[str, tuple[float, dict]] = {}
+_chain_manifest_lock = threading.RLock()
 
 
 def chain_manifest(app_dir: str | None = None) -> dict:
@@ -312,9 +314,10 @@ def chain_manifest(app_dir: str | None = None) -> dict:
         stamp = os.path.getmtime(path)
     except OSError:
         return {}
-    cached = _chain_manifest_cache.get(path)
-    if cached is not None and cached[0] == stamp:
-        return cached[1]
+    with _chain_manifest_lock:
+        cached = _chain_manifest_cache.get(path)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -322,7 +325,8 @@ def chain_manifest(app_dir: str | None = None) -> dict:
         return {}
     if not (isinstance(data, dict) and isinstance(data.get("apps"), list)):
         return {}
-    _chain_manifest_cache[path] = (stamp, data)
+    with _chain_manifest_lock:
+        _chain_manifest_cache[path] = (stamp, data)
     return data
 
 

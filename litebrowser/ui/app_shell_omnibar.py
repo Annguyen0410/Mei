@@ -126,6 +126,13 @@ class OmnibarMixin:
         self._feature_popup.setGeometry(QRect(top_left.x(), top_left.y(), width, height))
         if not self._feature_popup.isVisible():
             self._feature_popup.show()
+            # Drop the finder into place instead of snapping it open.
+            try:
+                from litebrowser.ui import motion
+
+                motion.rise(self._feature_popup, 6, transition="standard", base_dir=getattr(self, "profile_dir", None))
+            except Exception:
+                pass
         self._feature_popup.raise_()
 
     def _hide_feature_popup(self):
@@ -381,9 +388,12 @@ class OmnibarMixin:
         if self._match_cmd(lowered, "/theme"):
             arg = text[len("/theme"):].strip().lower()
             if not arg:
-                themes = ", ".join(sorted(theme.PALETTES.keys()))
-                QMessageBox.information(self, "Themes", f"Available themes:\n{themes}\n\nUsage: /theme matcha-day")
-                return
+                from litebrowser.ui.theme_art import pick_theme
+
+                chosen = pick_theme(self, self.profile_dir)
+                if not chosen:
+                    return
+                arg = chosen
             if arg in theme.PALETTES:
                 prefs.set_shell_theme(self.profile_dir, arg)
                 prefs.save_pref(self.profile_dir, "appearance_mode", "palette")
@@ -391,7 +401,15 @@ class OmnibarMixin:
                 self.refresh_shell()
                 self._flash_status(f"Theme: {theme.theme_display_name(arg)}")
             else:
-                QMessageBox.warning(self, "Themes", f"Unknown theme '{arg}'.\n\nAvailable: {', '.join(sorted(theme.PALETTES.keys()))}")
+                grouped = "\n".join(
+                    f"{title}: {', '.join(mode for mode in sorted(theme.PALETTES) if theme.theme_group(mode) == group_id)}"
+                    for group_id, title, _sub in theme.THEME_GROUPS
+                )
+                QMessageBox.warning(
+                    self,
+                    "Themes",
+                    f"Unknown theme '{arg}'.\n\n{grouped}\n\nUsage: /theme matcha-day — or /theme with no name to browse.",
+                )
             return
         if self._match_cmd(lowered, "/accent"):
             arg = text[len("/accent"):].strip().lower()
@@ -555,7 +573,7 @@ class OmnibarMixin:
             self._insight_cache = None
             self.personal_page._switch_page("plan")
             self.personal_page.refresh_all()
-            self._flash_status(f"▶ Studying “{session.get('label', '')}”")
+            self._flash_status(f"Studying “{session.get('label', '')}”")
             return
         if step == "capture" and action.get("kind") == "note":
             self.personal_page.select_note(action.get("id", ""))

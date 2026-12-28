@@ -1,8 +1,55 @@
 # Mei Tea Room Edition
 
-Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on `PyQt5`/`PyQt6` + `QtWebEngine` (it runs on both through the `litebrowser/qt_compat.py` shim; when PyQt6-WebEngine 6.8 → Chromium 122 is installed it uses that), not just an ordinary browsing window.
+Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt6 + QtWebEngine (the `from PyQt5` imports are shimmed onto PyQt6 by `litebrowser/qt_compat.py`; production engine PyQt6 6.11.0 / Qt 6.11.0 / Chromium 140.0.7339.225), not just an ordinary browsing window.
 
-> **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, and the full PyInstaller command (`--collect-all PyQt6.QtWebEngine*`) to produce the `.exe`.
+> **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
+
+> ## 1.0.5.0 — Faster startup and a clean install for every user
+>
+> This release delivers the full stability and security repair pass, makes fresh
+> profiles start noticeably faster, and turns every download into a clean build
+> that never contains developer data.
+>
+> - **Faster startup and lighter theme work.** Palette and contrast helpers are
+>   cached, `main_qss` / `dialog_qss` / `collapse_btn_qss` / `calendar_qss` are
+>   cached by mode and accent, theme preferences are resolved with one cached
+>   read, AppShell skips identical stylesheet re-applies, and shell-hosted
+>   AI/Personal pages inherit the shell QSS instead of reparsing it. Fresh-profile
+>   offscreen startup measured ~1.9 s ready (was ~2.5–3.5 s); standalone embedded
+>   pages keep their own stylesheet.
+> - **Clean downloads, preserved profiles.** `tools/build_release.py` is the
+>   single release builder used by CI and locally: it validates `Mei.spec`,
+>   includes all six UI assets, stages only public `web_support` files, verifies
+>   the archive has no `runtime_data`, `profiles`, `SafeVault`, `BrowserData`,
+>   `Downloads` or local files, and runs the frozen `--smoke-test` against a
+>   throwaway data root. New users start with an empty profile at
+>   `%LOCALAPPDATA%\Mei\runtime_data`; updates replace `Mei.exe` and the public
+>   `web_support` folder while preserving notes, tasks, cards and vault.
+> - **Weekly Plan selection survives.** Plain row clicks only change selection,
+>   Study and Delete target the selected item, completion refreshes preserve the
+>   selected ID, and focus blocks are selectable without accidental dragging.
+> - **Calendar navigation stays in sync.** Mouse and keyboard month changes keep
+>   the selected date, header, highlight and agenda synchronized, clamp the day
+>   at month ends and recompute the selection centre on resize.
+> - **Reduced Motion settles immediately.** Pop, pulse and other animations leave
+>   no intermediate visual state and create no unnecessary timers when motion is
+>   disabled.
+> - **Profile context follows the active profile.** Theme cards, galleries,
+>   previews, dialogs, calendars and delegates receive the correct `base_dir` and
+>   independent theme, accent and motion settings.
+> - **RSS is hardened.** UTF-8/16/32 feeds are parsed with DTD and entity
+>   resolution disabled at the parser level; malformed or rejected feeds keep the
+>   last good cached items and metadata instead of showing an empty success.
+> - **UI consistency fixes.** Theme contrast tokens stay readable across light
+>   and dark palettes, forced-dark challenge detection inspects host and path
+>   instead of arbitrary query text, Theme Gallery escapes `&`, and the Review
+>   tooltip keeps its dynamic due count through resizes.
+> - **Tests and docs.** 3,666 tests pass (56 skipped, 1,665 subtests). New
+>   regression suites cover packaging assets, Weekly Plan selection, calendar
+>   navigation, Reduced Motion, profile context, RSS safety, theme contrast,
+>   forced-dark detection, Review tooltip, theme caching and clean release
+>   hygiene. README, product website and RUN_AND_BUILD describe the clean
+>   commercial build, profile location and update path.
 
 > ## 1.0.4.0 — Quiet chrome, one font, and a crash-proof startup
 >

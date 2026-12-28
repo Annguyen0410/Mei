@@ -184,13 +184,17 @@ feed Mei Browser (MeiRemote/Android bridge, Mei extension import bridge).
   `loadFinished` reads it in the same world.
 - Impact: any page script can read the submitted password before the app does and can
   exfiltrate it; the value survives same-origin navigation.
-- Fix: the script, read path and save bar were removed. Capture is suspended until an
-  isolated-world bridge exists (ADR-0006). Autofill, vault encryption, manual entries
-  and the master-password flow are unchanged.
-- Test: `TestPasswordCaptureRemoved` (source has no capture script/storage key; autofill
-  keeps the secret out of `window` and `sessionStorage`).
+- Fix (superseded by R6 / ADR-0008): the page-world script, storage read path and save bar
+  were removed in ADR-0006. Capture now uses the nonce-gated isolated-world bridge
+  (`browser/credential_capture.py` + `services/credential_bridge.py`) only after the user
+  confirms; autofill, vault encryption, manual entries and the master-password flow remain
+  intact.
+- Test: `TestPasswordCaptureRemoved` (source has no page-world capture script/storage key;
+  autofill keeps the secret out of `window` and `sessionStorage`), plus the R6 isolated
+  bridge protocol/e2e tests.
 - Note: moving the same script to `ApplicationWorld` would **not** have fixed it —
-  isolated worlds share web storage with the page.
+  isolated worlds share web storage with the page; the bridge instead uses a per-document
+  nonce and a native pull without touching page storage.
 
 ## F-35 — Android bridge transport and identity (Medium, open)
 

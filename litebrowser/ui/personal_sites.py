@@ -25,6 +25,7 @@ QMessageBox = QtWidgets.QMessageBox
 QPushButton = QtWidgets.QPushButton
 QSplitter = QtWidgets.QSplitter
 QStackedWidget = QtWidgets.QStackedWidget
+QSizePolicy = QtWidgets.QSizePolicy
 QVBoxLayout = QtWidgets.QVBoxLayout
 QWidget = QtWidgets.QWidget
 
@@ -42,24 +43,50 @@ class SitesPageMixin:
     """The sites page: pinned web pages with an embedded preview."""
 
     def _build_sites_page(self):
+        from litebrowser.ui.personal_widgets import SiteRowDelegate
+
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(12, 10, 12, 12)
-        l.setSpacing(6)
-        self.sites_header = components.page_header("Sites", "Quick links and site preview")
-        l.addWidget(self.sites_header)
+        l.setContentsMargins(24, 18, 24, 22)
+        l.setSpacing(12)
 
         top_bar = QWidget()
+        top_bar.setObjectName("SitesTopBar")
         row = QHBoxLayout(top_bar)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self.btn_add_site = QPushButton("Add site")
-        self.btn_remove_site = QPushButton("Delete site")
-        self.btn_open_site = QPushButton("Open in Browser")
+        self.btn_add_site.setObjectName("PrimaryButton")
+        self.btn_add_site.setToolTip("Add a site to the quick list")
+        self.btn_remove_site = QPushButton("Delete")
+        self.btn_remove_site.setObjectName("QuietButton")
         # Verbs that need a selection wait for one.
         self.btn_remove_site.setEnabled(False)
+        self.btn_open_site = QPushButton("Open in browser")
+        self.btn_open_site.setObjectName("GhostButton")
+        self.btn_open_site.setToolTip("Open the selected site as a full browser tab")
         self.btn_open_site.setEnabled(False)
         self.btn_site_ai = QPushButton("Ask AI")
+        self.btn_site_ai.setObjectName("QuietButton")
+        self.btn_site_ai.setToolTip("Ask the assistant about the selected site")
+        row.addWidget(self.btn_open_site)
+        row.addWidget(self.btn_site_ai)
+        row.addWidget(self.btn_remove_site)
+        row.addStretch(1)
+        self.sites_header = components.page_header(
+            "Sites",
+            "Your own shortcuts, kept apart from browser bookmarks.",
+            kicker="Quick links",
+            trailing=top_bar,
+        )
+        # Header actions read: the filled verb last (far right).
+        row.addWidget(self.btn_add_site)
+        l.addWidget(self.sites_header)
+        self._sites_top_bar = top_bar
+
+        options_row = QHBoxLayout()
+        options_row.setContentsMargins(0, 0, 0, 0)
+        options_row.setSpacing(16)
         self.btn_bundled_sites = QCheckBox("Include bundled sites")
         self.btn_bundled_sites.setCheckable(True)
         self.btn_bundled_sites.setChecked(prefs.get_show_bundled_sites(self.base_dir))
@@ -70,32 +97,37 @@ class SitesPageMixin:
         self.chk_site_preview = QCheckBox("Live preview")
         self.chk_site_preview.setToolTip("Render the selected site here (off = instant, no background load)")
         self.chk_site_preview.setChecked(False)
-        row.addWidget(self.btn_add_site)
-        row.addWidget(self.btn_remove_site)
-        row.addWidget(self.btn_open_site)
-        row.addWidget(self.btn_site_ai)
-        row.addStretch(1)
-        l.addWidget(top_bar)
-        preview_options = QHBoxLayout()
-        preview_options.addWidget(self.btn_bundled_sites)
-        preview_options.addWidget(self.chk_site_preview)
-        preview_options.addStretch(1)
-        l.addLayout(preview_options)
-        self._sites_top_bar = top_bar
-
         self.lbl_sites_summary = QLabel("Personal sites stay separate from shared browser bookmarks.")
         self.lbl_sites_summary.setObjectName("MutedLabel")
-        l.addWidget(self.lbl_sites_summary)
+        options_row.addWidget(self.btn_bundled_sites)
+        options_row.addWidget(self.chk_site_preview)
+        options_row.addWidget(self.lbl_sites_summary, 1)
+        self._sites_options_row = QWidget()
+        self._sites_options_row.setLayout(options_row)
+        l.addWidget(self._sites_options_row)
+
+        self._sites_empty = components.empty_state(
+            "No personal sites yet",
+            "Add a site, or include the bundled project apps to browse them here.",
+            kind="window",
+        )
+        self._sites_empty.hide()
+        l.addWidget(self._sites_empty, 1)
 
         split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(10)
         left_card = QFrame()
-        left_card.setObjectName("SectionCard")
+        left_card.setObjectName("SitesLeftPane")
         left_layout = QVBoxLayout(left_card)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-        left_layout.setSpacing(5)
-        left_layout.addWidget(QLabel("Saved personal sites"))
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(4)
+        left_layout.addWidget(components.eyebrow("Saved personal sites"))
         self.sites_list = QListWidget()
-        self.sites_list.setObjectName("CafeList")
+        self.sites_list.setObjectName("SiteList")
+        self.sites_list.setItemDelegate(SiteRowDelegate(self.sites_list, base_dir=self.base_dir))
+        self.sites_list.setMouseTracking(True)
+        self.sites_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+        self.sites_list.setMinimumWidth(190)
         self.sites_list.currentItemChanged.connect(self._preview_site_selection)
         self.sites_list.itemDoubleClicked.connect(self._open_site_item)
         left_layout.addWidget(self.sites_list, 1)
@@ -103,39 +135,54 @@ class SitesPageMixin:
         self._sites_left_card = left_card
 
         right_card = QFrame()
-        right_card.setObjectName("SectionCard")
+        right_card.setObjectName("SitesPreviewPane")
         right_layout = QVBoxLayout(right_card)
-        right_layout.setContentsMargins(10, 10, 10, 10)
-        right_layout.setSpacing(5)
-        title_row = QHBoxLayout()
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+        chrome = QFrame()
+        chrome.setObjectName("SiteChromeStrip")
+        chrome_row = QHBoxLayout(chrome)
+        chrome_row.setContentsMargins(12, 7, 8, 7)
+        chrome_row.setSpacing(8)
         self.lbl_site_title = QLabel("Site preview")
         self.lbl_site_title.setObjectName("SectionTitle")
-        title_row.addWidget(self.lbl_site_title)
-        title_row.addStretch(1)
-        self.btn_full_preview = QPushButton("Full preview")
-        self.btn_full_preview.setCheckable(True)
-        self.btn_full_preview.setToolTip("Expand the preview: hide the toolbars and site list")
-        title_row.addWidget(self.btn_full_preview)
-        right_layout.addLayout(title_row)
+        chrome_row.addWidget(self.lbl_site_title)
         self.lbl_site_url = QLabel("Select a site to preview it here.")
         self.lbl_site_url.setObjectName("MutedLabel")
-        self.lbl_site_url.setWordWrap(True)
-        right_layout.addWidget(self.lbl_site_url)
+        self.lbl_site_url.setWordWrap(False)
+        url_policy = getattr(QSizePolicy, "Ignored", None) or getattr(QSizePolicy.Policy, "Ignored", None)
+        self.lbl_site_url.setSizePolicy(url_policy, QSizePolicy.Preferred)
+        chrome_row.addWidget(self.lbl_site_url, 1)
+        self.btn_full_preview = QPushButton("Full preview")
+        self.btn_full_preview.setObjectName("QuietButton")
+        self.btn_full_preview.setCheckable(True)
+        self.btn_full_preview.setToolTip("Expand the preview: hide the toolbars and site list")
+        chrome_row.addWidget(self.btn_full_preview)
+        right_layout.addWidget(chrome)
         self.site_preview_stack = QStackedWidget()
         placeholder = QWidget()
+        placeholder.setObjectName("PreviewPlaceholder")
         placeholder_layout = QVBoxLayout(placeholder)
-        placeholder_layout.setContentsMargins(12, 12, 12, 12)
-        placeholder_layout.setSpacing(6)
+        placeholder_layout.setContentsMargins(24, 24, 24, 24)
+        placeholder_layout.setSpacing(8)
+        placeholder_art = QLabel()
+        placeholder_art.setObjectName("EmptyArt")
+        placeholder_art.setAlignment(Qt.AlignCenter)
+        placeholder_art.setPixmap(components.illustration("window", 76))
+        placeholder_layout.addStretch(1)
+        placeholder_layout.addWidget(placeholder_art, 0, Qt.AlignHCenter)
         self.lbl_site_placeholder_title = QLabel("No site selected")
-        title_font = QFont("Segoe UI", 18)
-        title_font.setWeight(QFont.Weight.DemiBold)
-        self.lbl_site_placeholder_title.setFont(title_font)
+        self.lbl_site_placeholder_title.setFont(
+            components._font(19, components.WEIGHT_DEMI, components.DISPLAY_FAMILY)
+        )
+        self.lbl_site_placeholder_title.setAlignment(Qt.AlignCenter)
+        placeholder_layout.addWidget(self.lbl_site_placeholder_title)
         self.lbl_site_placeholder_detail = QLabel("Choose a saved personal site on the left to preview it, or open it directly in Browser.")
         self.lbl_site_placeholder_detail.setWordWrap(True)
-        self.lbl_site_placeholder_detail.setObjectName("MutedLabel")
-        placeholder_layout.addStretch(1)
-        placeholder_layout.addWidget(self.lbl_site_placeholder_title)
-        placeholder_layout.addWidget(self.lbl_site_placeholder_detail)
+        self.lbl_site_placeholder_detail.setObjectName("EmptyHint")
+        self.lbl_site_placeholder_detail.setAlignment(Qt.AlignCenter)
+        self.lbl_site_placeholder_detail.setFixedWidth(360)
+        placeholder_layout.addWidget(self.lbl_site_placeholder_detail, 0, Qt.AlignHCenter)
         placeholder_layout.addStretch(1)
         self.site_preview_stack.addWidget(placeholder)
         # The WebEngine view is built lazily on first use: constructing it at
@@ -188,25 +235,39 @@ class SitesPageMixin:
         current_url = ""
         if self.sites_list.currentItem():
             current_url = self.sites_list.currentItem().data(Qt.UserRole) or ""
+        from litebrowser.ui.personal_widgets import SITE_ROW_ROLE
+
         self.sites_list.blockSignals(True)
         self.sites_list.clear()
         for site in sites:
-            item = QListWidgetItem(site.get("title") or site.get("url") or "")
-            item.setData(Qt.UserRole, site.get("url") or "")
+            url = (site.get("url") or "").strip()
+            title = site.get("title") or url
+            host = QUrl(url).host() or url
+            item = QListWidgetItem("")
+            item.setData(Qt.UserRole, url)
+            item.setData(SITE_ROW_ROLE, {"title": title, "host": host})
+            role = getattr(Qt, "AccessibleTextRole", getattr(Qt, "AccessibleText", 11))
+            item.setData(role, title)
+            item.setToolTip(f"{title} — {url}" if url else title)
             self.sites_list.addItem(item)
         self.sites_list.blockSignals(False)
         self.lbl_sites_summary.setText(
             f"{len(sites)} personal site{'s' if len(sites) != 1 else ''}"
             + (" · double-click to open in Browser." if sites else "")
         )
+        has_sites = bool(sites)
+        self._sites_empty.setVisible(not has_sites)
+        self._sites_splitter.setVisible(has_sites)
+        self.chk_site_preview.setVisible(has_sites)
+        self.lbl_sites_summary.setVisible(has_sites)
+        self.btn_full_preview.setEnabled(has_sites and self.sites_list.currentItem() is not None)
         if not sites:
-            if prefs.get_show_bundled_sites(self.base_dir):
-                self._set_site_placeholder("No personal sites yet", "Add a site to keep your private study, work, or life spaces separate from normal browser bookmarks.")
-            else:
-                self._set_site_placeholder(
-                    "No personal sites yet",
-                    "No personal sites added yet. Choose Add site, or enable \"Include bundled sites\" to browse the project apps.",
-                )
+            self.btn_remove_site.setEnabled(False)
+            self.btn_open_site.setEnabled(False)
+            self._set_site_placeholder(
+                "No personal sites yet",
+                "Add a site, or include the bundled project apps to browse them here.",
+            )
             return
         for index in range(self.sites_list.count()):
             item = self.sites_list.item(index)
@@ -368,14 +429,21 @@ class SitesPageMixin:
     def _preview_site_selection(self, current, _previous):
         self.btn_remove_site.setEnabled(current is not None)
         self.btn_open_site.setEnabled(current is not None)
+        if hasattr(self, "btn_full_preview"):
+            self.btn_full_preview.setEnabled(current is not None)
         if not current:
             self._set_site_placeholder("No site selected", "Choose a saved personal site to preview it here.")
             self._site_loaded_url = ""
             return
+        from litebrowser.ui.personal_widgets import SITE_ROW_ROLE
+
         url = (current.data(Qt.UserRole) or "").strip()
-        title = current.text().strip() or "Personal site"
+        payload = current.data(SITE_ROW_ROLE) or {}
+        title = (payload.get("title") if isinstance(payload, dict) else "") or current.text().strip() or "Personal site"
         self.lbl_site_title.setText(title)
-        self.lbl_site_url.setText(url or "(empty url)")
+        host = (payload.get("host") if isinstance(payload, dict) else "") or QUrl(url).host() or url
+        self.lbl_site_url.setText(host or "(empty url)")
+        self.lbl_site_url.setToolTip(url or "")
         if not url:
             self._site_loaded_url = ""
             return
@@ -385,7 +453,7 @@ class SitesPageMixin:
             # Show a cheap placeholder until the user opts into a live preview.
             self._show_site_placeholder(
                 "Preview paused",
-                "Tick 'Live preview' to render the site here, or click 'Open in Browser' to open it as a full tab.",
+                "Tick Live preview to load the site here, or open it in Browser as a full tab.",
             )
             return
         site_view = self._ensure_site_view()
@@ -427,6 +495,7 @@ class SitesPageMixin:
         for widget in (
             getattr(self, "_sites_top_bar", None),
             self.lbl_sites_summary,
+            getattr(self, "_sites_options_row", None),
             getattr(self, "sites_header", None),
         ):
             if widget is not None:

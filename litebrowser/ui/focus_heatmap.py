@@ -6,7 +6,7 @@ keyboard shortcuts). They only touch attributes PersonalWindow already owns
 (base_dir, nav_buttons, _flash).
 """
 
-from PyQt5.QtCore import QSize, Qt
+from PyQt5.QtCore import QRectF, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PyQt5.QtWidgets import QToolTip, QWidget
 
@@ -48,6 +48,13 @@ class FocusHeatmap(QWidget):
         self._longest = 0
         self._base_dir = ""
         self._tokens = None
+        # Gentle arrival: cells rise in left-to-right and the "today" ring
+        # breathes once on refresh. Runs for ~0.9 s, then the timer stops so
+        # the widget costs nothing while idle; Reduced motion skips it.
+        self._reveal_t = 1.0
+        self._pulse_t = 1.0
+        self._anim_timer = None
+        self._anim_started = 0.0
         self.setToolTip("Focus minutes per day — keep the chain alive")
         self.setMinimumHeight(self._content_height(_CELL_MIN))
 
@@ -72,6 +79,39 @@ class FocusHeatmap(QWidget):
         sessions = focus_service.focus_journal(self._base_dir, limit=200)
         self._minutes = focus_service.compute_daily_minutes(sessions)
         self._streak, self._longest = focus_service.compute_streaks(self._minutes)
+        self._start_entrance()
+        self.update()
+
+    def _start_entrance(self):
+        import time
+
+        from litebrowser.ui import motion
+
+        self._reveal_t = 1.0
+        self._pulse_t = 1.0
+        if self._anim_timer is not None:
+            self._anim_timer.stop()
+        if not motion.allowed(self._base_dir) or not self.isVisible():
+            return
+        self._reveal_t = 0.0
+        self._pulse_t = 0.0
+        self._anim_started = time.monotonic()
+        if self._anim_timer is None:
+            self._anim_timer = QTimer(self)
+            self._anim_timer.setInterval(16)
+            self._anim_timer.timeout.connect(self._tick_entrance)
+        self._anim_timer.start()
+
+    def _tick_entrance(self):
+        import time
+
+        elapsed = time.monotonic() - getattr(self, "_anim_started", time.monotonic())
+        # Ribbon sweep 0.55 s, ring breath 0.95 s.
+        self._reveal_t = min(1.0, elapsed / 0.55)
+        self._pulse_t = min(1.0, elapsed / 0.95)
+        if self._reveal_t >= 1.0 and self._pulse_t >= 1.0:
+            if self._anim_timer is not None:
+                self._anim_timer.stop()
         self.update()
 
     # -- sizing --------------------------------------------------------
@@ -119,9 +159,10 @@ class FocusHeatmap(QWidget):
         painter.setFont(title_font)
         painter.setPen(QColor(p["TEXT"]))
         if self._streak:
-            streak_line = f"Focus streak: {self._streak} days · longest {self._longest}"
+            day_word = "day" if self._streak == 1 else "days"
+            streak_line = f"{self._streak}-{day_word} focus streak · longest {self._longest}"
         else:
-            streak_line = "Focus streak: 0 days — pour one block to begin."
+            streak_line = "No focus logged yet — one block starts the rhythm."
         painter.drawText(_MARGIN, _TITLE_BASE, streak_line)
 
         # ---- month date-axis: a quiet label at each month start, with the
@@ -156,6 +197,7 @@ class FocusHeatmap(QWidget):
 
         # ---- day cells: one rounded square per calendar day
         max_minutes = max([1] + list(self._minutes.values()))
+        reveal = max(0.0, min(1.0, float(getattr(self, "_reveal_t", 1.0))))
         for col, day_x in cols:
             days_back = _DAYS - 1 - col
             day = today - _dt.timedelta(days=days_back)
@@ -166,17 +208,40 @@ class FocusHeatmap(QWidget):
             else:
                 t = min(1.0, minutes / max_minutes)
                 color = self._intensity_color(p, t)
+            # Staggered rise: each week starts a touch after the last; once
+            # settled (reveal == 1) every cell sits exactly where it always has.
+            week = col // 7
+            local = max(0.0, min(1.0, (reveal - week * 0.08) / 0.6)) if reveal < 1.0 else 1.0
+            if local < 1.0:
+                eased = 1.0 - (1.0 - local) ** 3
+                alpha = int(round(255 * eased))
+                color.setAlpha(alpha)
+                offset_y = (1.0 - eased) * 6.0
+            else:
+                offset_y = 0.0
             painter.setPen(Qt.NoPen)
             painter.setBrush(color)
-            painter.drawRoundedRect(day_x, _STRIP_TOP, cell, cell, _RADIUS, _RADIUS)
+            painter.drawRoundedRect(int(round(day_x)), int(round(_STRIP_TOP + offset_y)), cell, cell, _RADIUS, _RADIUS)
             if col == _DAYS - 1:
                 # "Today": a thin accent outline on the last cell — the ring
-                # is the cell's own size, not a box floating around it.
-                painter.setPen(QPen(QColor(p["ACCENT"]), 1.5))
+                # is the cell's own size, not a box floating around it. On
+                # refresh it breathes outward once and settles on its edge.
+                pulse = max(0.0, min(1.0, float(getattr(self, "_pulse_t", 1.0))))
+                ring_color = QColor(p["ACCENT"])
+                ring_alpha = 255
+                spread = 0.0
+                if pulse < 1.0:
+                    wave = 1.0 - (1.0 - pulse) ** 2
+                    spread = (1.0 - wave) * 2.0
+                    ring_alpha = int(90 + 165 * wave)
+                ring_color.setAlpha(ring_alpha)
+                painter.setPen(QPen(ring_color, 1.5))
                 painter.setBrush(Qt.NoBrush)
-                painter.drawRoundedRect(
-                    int(day_x + 0.75), int(_STRIP_TOP + 0.75), cell - 1, cell - 1, _RADIUS, _RADIUS
+                ring_rect = QRectF(
+                    day_x + 0.75 - spread, _STRIP_TOP + 0.75 - spread,
+                    cell - 1 + spread * 2, cell - 1 + spread * 2
                 )
+                painter.drawRoundedRect(ring_rect, float(_RADIUS), float(_RADIUS))
 
         # ---- bottom row: today's date on the left, the legend on the right
         baseline = _STRIP_TOP + cell + _BOTTOM_BASE_PAD + _BOTTOM_BASE - 4

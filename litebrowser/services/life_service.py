@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ def _entity_path(base_dir: str, name: str) -> str:
 # boards/saved_pages together, and each re-parsed + re-locked its JSON file on
 # every call. The cache returns a fresh copy only when the file changed.
 _load_cache: dict[str, tuple[int, int, list]] = {}
+_load_cache_lock = threading.RLock()
 
 
 def _read_list_cached(path: str, base_dir: str):
@@ -27,13 +29,16 @@ def _read_list_cached(path: str, base_dir: str):
         st = os.stat(path)
         signature = (st.st_mtime_ns, st.st_size)
     except OSError:
-        _load_cache.pop(path, None)
+        with _load_cache_lock:
+            _load_cache.pop(path, None)
         return []
-    cached = _load_cache.get(path)
-    if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
-        return _copy.deepcopy(cached[2])
+    with _load_cache_lock:
+        cached = _load_cache.get(path)
+        if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
+            return _copy.deepcopy(cached[2])
     items = _read_list(path)
-    _load_cache[path] = (signature[0], signature[1], items)
+    with _load_cache_lock:
+        _load_cache[path] = (signature[0], signature[1], items)
     return _copy.deepcopy(items)
 
 

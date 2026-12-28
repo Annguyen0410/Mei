@@ -3,6 +3,8 @@
 Kept module-private (``_``-prefixed) and re-exported through
 ``litebrowser.ui.shell.pages`` so every existing caller keeps working.
 """
+import re
+
 from litebrowser.qt import QtCore, QtWidgets
 
 QFrame = QtWidgets.QFrame
@@ -78,30 +80,85 @@ def _repolish(widget) -> None:
     style.polish(widget)
 
 
+_KIND_LABELS = {
+    "saved-page": "Saved page",
+    "browser-visit": "Visit",
+    "bookmark": "Bookmark",
+    "note": "Note",
+    "vault_note": "Note",
+    "task": "Task",
+    "event": "Event",
+    "calendar": "Event",
+    "board": "Board",
+    "board-node": "Board card",
+    "planner-item": "Plan item",
+    "planner-course": "Course",
+    "planner-block": "Plan block",
+    "flashcard": "Card",
+    "download": "Download",
+    "ai-question": "AI question",
+    "account": "Account",
+    "page": "Page",
+    "browser": "Visit",
+    "tab": "Tab",
+}
+
+
+def _kind_label(kind: str) -> str:
+    key = (kind or "").strip().lower()
+    return _KIND_LABELS.get(key, (kind or "item").replace("-", " ").strip().title() or "Item")
+
+
+def _clean_detail(detail: str) -> str:
+    text = (detail or "").strip()
+    if re.match(r"^https?://", text, flags=re.IGNORECASE):
+        text = re.sub(r"^https?://", "", text, flags=re.IGNORECASE)
+    return text
+
+
 def _panel(title: str, subtitle: str = "", action: QPushButton | None = None) -> tuple[QFrame, QVBoxLayout]:
-    """Create a roomy, card-like section used by the calm secondary screens."""
+    """An open ledger section: a heading on the paper, not another card."""
     card = QFrame()
-    card.setObjectName("SectionCard")
+    card.setObjectName("LedgerPanel")
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 12, 14, 14)
+    layout.setContentsMargins(0, 10, 0, 0)
     layout.setSpacing(8)
     layout.addWidget(components.section_header(title, subtitle, action))
     return card, layout
 
 
 def _activity_item(kind: str, title: str, detail: str = "", meta: str = "") -> QListWidgetItem:
-    """Build a scan-friendly two-line list row while retaining normal list semantics."""
-    kind_label = (kind or "item").replace("-", " ").upper()
+    """Build a scan-friendly ledger row with both plain text and paint roles.
+
+    The item's DisplayRole keeps the old readable string (screen readers and
+    tests), while ``LedgerRowDelegate`` paints the columns: kind mark, title,
+    quiet detail, and right-aligned meta.
+    """
+    from litebrowser.ui.components import (
+        LEDGER_DETAIL_ROLE,
+        LEDGER_KIND_ROLE,
+        LEDGER_META_ROLE,
+        LEDGER_TITLE_ROLE,
+    )
+
+    kind_label = _kind_label(kind)
     raw_heading = (title or "Untitled").strip()
-    raw_secondary = "  ·  ".join(part for part in (meta.strip(), detail.strip()) if part)
+    clean_detail = _clean_detail(detail)
+    if clean_detail.casefold() == raw_heading.casefold():
+        clean_detail = ""
+    raw_secondary = "  ·  ".join(part for part in (meta.strip(), clean_detail.strip()) if part)
     heading = raw_heading if len(raw_heading) <= 108 else raw_heading[:105].rstrip() + "..."
     secondary = raw_secondary if len(raw_secondary) <= 168 else raw_secondary[:165].rstrip() + "..."
-    text = f"{kind_label}  {heading}"
+    text = f"{kind_label.upper()}  {heading}"
     if secondary:
         text += f"\n{secondary}"
     row = QListWidgetItem(text)
+    row.setData(LEDGER_KIND_ROLE, kind_label)
+    row.setData(LEDGER_TITLE_ROLE, raw_heading)
+    row.setData(LEDGER_DETAIL_ROLE, clean_detail)
+    row.setData(LEDGER_META_ROLE, meta.strip())
     row.setToolTip("\n".join(part for part in (raw_heading, raw_secondary) if part))
-    row.setSizeHint(QSize(0, 54 if secondary else 34))
+    row.setSizeHint(QSize(0, 50 if clean_detail else 42))
     return row
 
 

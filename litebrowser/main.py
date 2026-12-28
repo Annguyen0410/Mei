@@ -20,7 +20,7 @@ if _force_software_rendering():
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 from PyQt5.QtCore import QCoreApplication, QTimer, Qt
-from PyQt5.QtGui import QFont, QIcon
+from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import QApplication, QWidget
 
 from litebrowser.core import app_paths, app_version, log, prefs
@@ -285,9 +285,11 @@ def main(app_dir=None):
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Mei.QuietTable")
         except Exception:
             pass
-    from litebrowser.ui.icons import app_icon_path
+    from litebrowser.ui.icons import app_icon
 
-    app.setWindowIcon(QIcon(app_icon_path(app_dir)))
+    _icon = app_icon(app_dir)
+    if not _icon.isNull():
+        app.setWindowIcon(_icon)
     profile_dir = _get_profile_dir(app_dir)
     prefs.set_default_base_dir(profile_dir)
     # Cross-process profile claim: a second Mei on the SAME profile would

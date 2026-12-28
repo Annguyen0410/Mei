@@ -1,4 +1,4 @@
-"""Reproducible storage/backup benchmarks for the data-integrity closure.
+r"""Reproducible storage/backup benchmarks for the data-integrity closure.
 
 Run from the repository root:
 

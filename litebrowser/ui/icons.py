@@ -16,7 +16,7 @@ QColor, QIcon, QPainter, QPen, QPixmap = (
     QtGui.QPixmap,
 )
 
-__all__ = ["search_icon", "close_icon", "app_icon_path"]
+__all__ = ["search_icon", "close_icon", "app_icon_path", "app_icon"]
 
 
 def app_icon_path(app_dir: str | None = None) -> str:
@@ -42,6 +42,16 @@ def app_icon_path(app_dir: str | None = None) -> str:
         if os.path.isfile(path):
             return path
     return ""
+
+
+def app_icon(app_dir: str | None = None) -> QIcon:
+    """The Mei application icon, resolved the same way in every window.
+
+    Returns a null QIcon when no icon.png is available so callers can keep
+    their existing window icon instead of replacing it with a blank one.
+    """
+    path = app_icon_path(app_dir)
+    return QIcon(path) if path else QIcon()
 
 
 def search_icon(color: str = "#9ca3af") -> QIcon:

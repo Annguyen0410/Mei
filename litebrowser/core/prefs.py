@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import shutil
+import threading
 import time
 
 from litebrowser.core import app_paths
@@ -73,7 +74,7 @@ def get_proxy_config(base_dir) -> dict:
 
 def get_page_monitor_direct(base_dir) -> bool:
     """Explicit opt-in for Page Monitor to connect directly under a proxy."""
-    return bool(load_prefs(base_dir).get("page_monitor_direct", False))
+    return bool(_prefs_value(base_dir, "page_monitor_direct", False))
 
 
 @profile_transaction
@@ -96,7 +97,7 @@ def set_proxy_config(base_dir, cfg: dict):
 
 
 def get_auto_connect_vpn(base_dir) -> bool:
-    return bool(load_prefs(base_dir).get("vpn_auto_connect", False))
+    return bool(_prefs_value(base_dir, "vpn_auto_connect", False))
 
 
 @profile_transaction
@@ -109,7 +110,7 @@ def set_auto_connect_vpn(base_dir, value):
 def get_last_vpn_proxy(base_dir) -> dict:
     """The last proxy the user connected with (kept even after disconnect so
     auto-connect can re-enable it on the next launch)."""
-    data = load_prefs(base_dir).get("vpn_last_proxy", {})
+    data = _prefs_value(base_dir, "vpn_last_proxy", {})
     if not isinstance(data, dict):
         return {}
     data = dict(data)
@@ -230,15 +231,52 @@ _prefs_cache: dict[str, tuple[int, int, dict]] = {}
 # per signature: it is regenerated only when the file changes, and every
 # getter still receives its own mutable copy.
 _prefs_copy_cache: dict[str, tuple[int, int, dict]] = {}
+# UI and bridge/sync threads all read prefs; the two caches above are plain
+# dicts and must not be mutated concurrently (a reader mid-iteration against a
+# pop/save can raise or hand back a half-updated tuple).
+_prefs_cache_lock = threading.RLock()
 
 
 def _deep_copy_prefs(base_dir, signature, data):
-    cached = _prefs_copy_cache.get(base_dir)
-    if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
-        return copy.deepcopy(cached[2])
-    copy_result = copy.deepcopy(data)
-    _prefs_copy_cache[base_dir] = (signature[0], signature[1], copy_result)
-    return copy.deepcopy(copy_result)
+    with _prefs_cache_lock:
+        cached = _prefs_copy_cache.get(base_dir)
+        if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
+            return copy.deepcopy(cached[2])
+        copy_result = copy.deepcopy(data)
+        _prefs_copy_cache[base_dir] = (signature[0], signature[1], copy_result)
+        return copy.deepcopy(copy_result)
+
+
+def _prefs_cached(base_dir):
+    """Cached prefs dict for internal read-only use — callers must not mutate."""
+    path = _prefs_path(base_dir)
+    try:
+        st = os.stat(path)
+        signature = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        with _prefs_cache_lock:
+            _prefs_cache.pop(base_dir, None)
+            _prefs_copy_cache.pop(base_dir, None)
+        return {}
+    with _prefs_cache_lock:
+        cached = _prefs_cache.get(base_dir)
+        if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
+            return cached[2]
+    data = read_json(path, {})
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("schema_version", app_paths.APP_SCHEMA_VERSION)
+    with _prefs_cache_lock:
+        _prefs_cache[base_dir] = (signature[0], signature[1], data)
+        return data
+
+
+def _prefs_value(base_dir, key, default=None):
+    """One pref value without deep-copying the whole tree for scalars."""
+    value = _prefs_cached(base_dir).get(key, default)
+    if isinstance(value, (dict, list, set)):
+        return copy.deepcopy(value)
+    return value
 
 
 def load_prefs(base_dir):
@@ -247,38 +285,45 @@ def load_prefs(base_dir):
         st = os.stat(path)
         signature = (st.st_mtime_ns, st.st_size)
     except OSError:
-        _prefs_cache.pop(base_dir, None)
-        _prefs_copy_cache.pop(base_dir, None)
+        with _prefs_cache_lock:
+            _prefs_cache.pop(base_dir, None)
+            _prefs_copy_cache.pop(base_dir, None)
         return {}
-    cached = _prefs_cache.get(base_dir)
-    if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
-        return _deep_copy_prefs(base_dir, signature, cached[2])
+    with _prefs_cache_lock:
+        cached = _prefs_cache.get(base_dir)
+        if cached is not None and cached[0] == signature[0] and cached[1] == signature[1]:
+            return _deep_copy_prefs(base_dir, signature, cached[2])
     data = read_json(path, {})
     if not isinstance(data, dict):
         data = {}
     data.setdefault("schema_version", app_paths.APP_SCHEMA_VERSION)
-    _prefs_cache[base_dir] = (signature[0], signature[1], data)
-    return _deep_copy_prefs(base_dir, signature, data)
+    with _prefs_cache_lock:
+        _prefs_cache[base_dir] = (signature[0], signature[1], data)
+        return _deep_copy_prefs(base_dir, signature, data)
+
+
+def _invalidate_prefs_cache(base_dir):
+    with _prefs_cache_lock:
+        _prefs_cache.pop(base_dir, None)
+        _prefs_copy_cache.pop(base_dir, None)
 
 
 @profile_transaction
 def save_prefs(base_dir, data):
-    _prefs_cache.pop(base_dir, None)
-    _prefs_copy_cache.pop(base_dir, None)
+    _invalidate_prefs_cache(base_dir)
     with profile_locked(base_dir):
         ensure_profile_layout(base_dir)
         payload = dict(data or {})
         payload["schema_version"] = int(payload.get("schema_version", app_paths.APP_SCHEMA_VERSION) or app_paths.APP_SCHEMA_VERSION)
         write_json(_prefs_path(base_dir), payload)
-    _prefs_cache.pop(base_dir, None)
-    _prefs_copy_cache.pop(base_dir, None)
+    _invalidate_prefs_cache(base_dir)
 
 
 def get_https_only(base_dir):
     # Default ON: HTTPS-only is the modern safe baseline. localhost and explicit
     # http:// URLs the user types are still allowed via the interceptor; this
     # only blocks accidental cleartext loads (mixed-content sub-resources, etc.).
-    return bool(load_prefs(base_dir).get("https_only", True))
+    return bool(_prefs_value(base_dir, "https_only", True))
 
 
 @profile_transaction
@@ -321,7 +366,7 @@ def search_engine_query_url(name, query):
 
 
 def get_search_engine(base_dir):
-    name = load_prefs(base_dir).get("search_engine", DEFAULT_SEARCH_ENGINE)
+    name = _prefs_value(base_dir, "search_engine", DEFAULT_SEARCH_ENGINE)
     return name if name in SEARCH_ENGINES else DEFAULT_SEARCH_ENGINE
 
 
@@ -336,7 +381,7 @@ def get_accent(base_dir):
     # The fallback is the product's default accent, not a literal: a profile
     # that never chose one follows the design system (see theme_data).
     default = _theme_mod.DEFAULT_ACCENT
-    name = load_prefs(base_dir).get("accent", default)
+    name = _prefs_value(base_dir, "accent", default)
     return name if _theme_mod.valid_accent(name) else default
 
 
@@ -349,13 +394,13 @@ def set_accent(base_dir, name):
 
 
 def get_shell_theme(base_dir):
-    name = load_prefs(base_dir).get("shell_theme", _theme_mod.DEFAULT_THEME)
+    name = _prefs_value(base_dir, "shell_theme", _theme_mod.DEFAULT_THEME)
     return name if name in _theme_mod.PALETTES else _theme_mod.DEFAULT_THEME
 
 
 def get_pref(base_dir, key, default=None):
     """Generic single pref read for one-off flags (onboarding, experiments)."""
-    return load_prefs(base_dir).get(key, default)
+    return _prefs_value(base_dir, key, default)
 
 
 @profile_transaction
@@ -367,7 +412,7 @@ def save_pref(base_dir, key, value):
 
 def get_auto_theme(base_dir) -> bool:
     """When on, the café flips between day and night palettes with the clock."""
-    return bool(load_prefs(base_dir).get("auto_theme", False))
+    return bool(_prefs_value(base_dir, "auto_theme", False))
 
 
 @profile_transaction
@@ -381,8 +426,14 @@ def resolved_auto_theme(base_dir):
     """Effective theme id honoring auto day/night: day palettes 6-18h, night
     otherwise. Pairs each user theme with its sibling (minimal <-> minimal-night
     etc.); unknown pairs resolve to the plain default."""
-    theme_id = get_shell_theme(base_dir)
-    appearance = get_pref(base_dir, "appearance_mode", "palette")
+    # One cached prefs lookup for the three keys read here. The old version
+    # called three helpers, each doing its own os.stat, on every theme/paint
+    # refresh.
+    data = _prefs_cached(base_dir)
+    theme_id = data.get("shell_theme", _theme_mod.DEFAULT_THEME)
+    if theme_id not in _theme_mod.PALETTES:
+        theme_id = _theme_mod.DEFAULT_THEME
+    appearance = data.get("appearance_mode", "palette")
     if appearance in ("light", "dark", "system"):
         dark = appearance == "dark"
         if appearance == "system":
@@ -393,7 +444,7 @@ def resolved_auto_theme(base_dir):
             except (ImportError, OSError):
                 dark = False
         return _theme_mod.theme_variant(theme_id, dark)
-    if not get_auto_theme(base_dir):
+    if not bool(data.get("auto_theme", False)):
         return theme_id
 
 
@@ -490,7 +541,7 @@ def set_shell_theme(base_dir, name):
 # Per-host zoom factors, e.g. {"mp3.com": 1.2, "exmaple.org": 0.9}. Applied when a
 # page for that host loads; the browser keeps the "default" magnification otherwise.
 def get_site_zoom_map(base_dir):
-    raw = load_prefs(base_dir).get("site_zoom", {})
+    raw = _prefs_value(base_dir, "site_zoom", {})
     return raw if isinstance(raw, dict) else {}
 
 
@@ -519,7 +570,7 @@ def get_site_zoom(base_dir, host):
 
 
 def get_password_manager_enabled(base_dir):
-    return bool(load_prefs(base_dir).get("password_manager_enabled", False))
+    return bool(_prefs_value(base_dir, "password_manager_enabled", False))
 
 
 @profile_transaction
@@ -530,7 +581,7 @@ def set_password_manager_enabled(base_dir, value):
 
 
 def get_autofill_passwords(base_dir):
-    return bool(load_prefs(base_dir).get("autofill_passwords", False))
+    return bool(_prefs_value(base_dir, "autofill_passwords", False))
 
 
 @profile_transaction
@@ -548,7 +599,7 @@ def effective_force_dark_web(base_dir) -> bool:
     auto day/night after 18:00 — darkens pages too, so a dark window no longer
     frames a blinding white page.
     """
-    raw = load_prefs(base_dir).get("force_dark_web")
+    raw = _prefs_value(base_dir, "force_dark_web")
     if raw is not None:
         return bool(raw)
     return _theme_mod.is_night_theme(resolved_auto_theme(base_dir))
@@ -563,7 +614,7 @@ def set_force_dark_web(base_dir, value):
 
 def get_text_highlight_enabled(base_dir):
     """Highlight-selected-text + copy bubble helper (on by default)."""
-    return bool(load_prefs(base_dir).get("text_highlight_enabled", True))
+    return bool(_prefs_value(base_dir, "text_highlight_enabled", True))
 
 
 @profile_transaction
@@ -574,7 +625,7 @@ def set_text_highlight_enabled(base_dir, value):
 
 
 def get_ui_dynamic_background(base_dir):
-    return bool(load_prefs(base_dir).get("ui_dynamic_background", False))
+    return bool(_prefs_value(base_dir, "ui_dynamic_background", False))
 
 
 @profile_transaction
@@ -586,7 +637,7 @@ def set_ui_dynamic_background(base_dir, value):
 
 def get_last_web_panel(base_dir):
     """(title, url) of the most recently used web panel, or ("", "")."""
-    data = load_prefs(base_dir).get("web_panel", {})
+    data = _prefs_value(base_dir, "web_panel", {})
     if isinstance(data, dict):
         return str(data.get("title") or ""), str(data.get("url") or "")
     return "", ""
@@ -600,7 +651,7 @@ def set_last_web_panel(base_dir, title, url):
 
 
 def get_web_panel_visible(base_dir):
-    data = load_prefs(base_dir).get("web_panel", {})
+    data = _prefs_value(base_dir, "web_panel", {})
     return bool(data.get("visible")) if isinstance(data, dict) else False
 
 
@@ -614,7 +665,7 @@ def set_web_panel_visible(base_dir, value):
 
 
 def get_adblock_filter_file(base_dir):
-    return load_prefs(base_dir).get("adblock_filter_file", "")
+    return _prefs_value(base_dir, "adblock_filter_file", "")
 
 
 @profile_transaction
@@ -639,7 +690,7 @@ def set_passcode_record(base_dir, salt_b64, hash_b64, rounds):
 
 
 def get_personal_root(base_dir):
-    return load_prefs(base_dir).get("personal_root", "")
+    return _prefs_value(base_dir, "personal_root", "")
 
 
 @profile_transaction
@@ -650,7 +701,7 @@ def set_personal_root(base_dir, path):
 
 
 def get_personal_sites(base_dir):
-    sites = load_prefs(base_dir).get("personal_sites", [])
+    sites = _prefs_value(base_dir, "personal_sites", [])
     return sites if isinstance(sites, list) else []
 
 
@@ -746,7 +797,7 @@ def get_allow_untrusted_local_files(base_dir) -> bool:
     persisted; new grants are session-scoped (the local-file notice remembers
     "Allow files like this" only until Mei closes), so there is no write side.
     """
-    return bool(load_prefs(base_dir).get("allow_untrusted_local_files", False))
+    return bool(_prefs_value(base_dir, "allow_untrusted_local_files", False))
 
 
 #: What Chromium sends when the user has not chosen a language list.
@@ -760,7 +811,7 @@ def get_accept_language(base_dir) -> str:
     header, so CR/LF (header injection) and anything that is not a language tag
     plus q-value is dropped instead of being sent.
     """
-    raw = load_prefs(base_dir).get("accept_language", "")
+    raw = _prefs_value(base_dir, "accept_language", "")
     cleaned = _clean_accept_language(raw)
     return cleaned or DEFAULT_ACCEPT_LANGUAGE
 
@@ -809,7 +860,7 @@ def get_startup_prefs(base_dir):
 
 
 def get_hibernate_seconds(base_dir):
-    return int(load_prefs(base_dir).get("hibernate_seconds", 300))
+    return int(_prefs_value(base_dir, "hibernate_seconds", 300))
 
 
 @profile_transaction
@@ -825,7 +876,7 @@ def get_defer_background_tabs(base_dir):
     until the user actually selects them. On = the active tab keeps full network
     and CPU priority; off = background tabs warm up a renderer immediately.
     """
-    return bool(load_prefs(base_dir).get("defer_background_tabs", True))
+    return bool(_prefs_value(base_dir, "defer_background_tabs", True))
 
 
 @profile_transaction
@@ -842,7 +893,7 @@ def get_max_live_tabs(base_dir):
     tabs stay instantly ready in the background.
     """
     try:
-        value = int(load_prefs(base_dir).get("max_live_tabs", 6))
+        value = int(_prefs_value(base_dir, "max_live_tabs", 6))
     except (TypeError, ValueError):
         value = 6
     return max(1, min(32, value))
@@ -860,7 +911,7 @@ def set_max_live_tabs(base_dir, value):
 
 def get_new_tab_steam(base_dir):
     """Show the animated steam on the new-tab café cup."""
-    return bool(load_prefs(base_dir).get("new_tab_steam", True))
+    return bool(_prefs_value(base_dir, "new_tab_steam", True))
 
 
 @profile_transaction
@@ -872,7 +923,7 @@ def set_new_tab_steam(base_dir, value):
 
 def get_new_tab_greeting(base_dir):
     """Show the time-of-day café greeting on the new-tab hero."""
-    return bool(load_prefs(base_dir).get("new_tab_greeting", True))
+    return bool(_prefs_value(base_dir, "new_tab_greeting", True))
 
 
 @profile_transaction
@@ -884,7 +935,7 @@ def set_new_tab_greeting(base_dir, value):
 
 def get_show_morning_brief(base_dir):
     """Show the Morning Brief card on the Home dashboard."""
-    return bool(load_prefs(base_dir).get("show_morning_brief", True))
+    return bool(_prefs_value(base_dir, "show_morning_brief", True))
 
 
 @profile_transaction
@@ -902,7 +953,7 @@ def get_study_reminder_minutes(base_dir):
     applies the quiet hours and never talks over a running pour.
     """
     try:
-        value = int(load_prefs(base_dir).get("study_reminder_minutes", 120))
+        value = int(_prefs_value(base_dir, "study_reminder_minutes", 120))
     except (TypeError, ValueError):
         value = 120
     return max(0, min(480, value))
@@ -919,7 +970,7 @@ def set_study_reminder_minutes(base_dir, value):
 
 
 def get_sync_endpoint(base_dir):
-    return str(load_prefs(base_dir).get("sync_endpoint", "") or "").strip()
+    return str(_prefs_value(base_dir, "sync_endpoint", "") or "").strip()
 
 
 @profile_transaction
@@ -941,7 +992,7 @@ def get_sync_token(base_dir):
     secured = secret_store.get_secret(base_dir, "sync_token")
     if secured is not None:
         return secured.strip()
-    legacy = str(load_prefs(base_dir).get("sync_token", "") or "").strip()
+    legacy = str(_prefs_value(base_dir, "sync_token", "") or "").strip()
     if legacy:
         return secret_store.adopt(
             base_dir,
@@ -964,7 +1015,7 @@ def set_sync_token(base_dir, value):
 
 
 def get_sync_enabled(base_dir):
-    return bool(load_prefs(base_dir).get("sync_enabled", False))
+    return bool(_prefs_value(base_dir, "sync_enabled", False))
 
 
 @profile_transaction
@@ -976,7 +1027,7 @@ def set_sync_enabled(base_dir, value):
 
 def get_browser_data_saver(base_dir):
     """Whether new page loads should avoid heavyweight image transfers."""
-    return bool(load_prefs(base_dir).get("browser_data_saver", False))
+    return bool(_prefs_value(base_dir, "browser_data_saver", False))
 
 
 @profile_transaction
@@ -989,7 +1040,7 @@ def set_browser_data_saver(base_dir, enabled):
 def get_disable_webgl(base_dir):
     """Lite rendering: turn off WebGL so heavy shader/3D sites stop dragging
     software/weak GPUs. Most sites (incl. LinkLumina) fall back gracefully."""
-    return bool(load_prefs(base_dir).get("disable_webgl", False))
+    return bool(_prefs_value(base_dir, "disable_webgl", False))
 
 
 @profile_transaction
@@ -1003,7 +1054,7 @@ def get_block_third_party_cookies(base_dir):
     # Default ON: matches what major browsers (Brave/Firefox/Safari) ship today.
     # Compatibility hosts (Google sign-in, Microsoft, etc.) are still allowed
     # via the interceptor's allowlist so OAuth and embedded login flows work.
-    return bool(load_prefs(base_dir).get("block_third_party_cookies", True))
+    return bool(_prefs_value(base_dir, "block_third_party_cookies", True))
 
 
 @profile_transaction
@@ -1022,7 +1073,7 @@ def get_strict_referrer(base_dir):
     strict one and the control was removed from Privacy & Security instead of
     pretending to switch it.
     """
-    return bool(load_prefs(base_dir).get("strict_referrer", True))
+    return bool(_prefs_value(base_dir, "strict_referrer", True))
 
 
 def get_strip_client_hints(base_dir):
@@ -1032,7 +1083,7 @@ def get_strip_client_hints(base_dir):
     keep the extras. A registrable-domain exemption (google.com, microsoft.com,
     ...) used to exempt ordinary pages from the stripping this setting promises.
     """
-    return bool(load_prefs(base_dir).get("strip_client_hints", True))
+    return bool(_prefs_value(base_dir, "strip_client_hints", True))
 
 
 @profile_transaction
@@ -1056,7 +1107,7 @@ def get_chrome_compat_shim(base_dir):
     compatibility (harmless and scoped); no profile can re-enable the script
     because no code path installs it any more.
     """
-    return bool(load_prefs(base_dir).get("chrome_compat_shim", False))
+    return bool(_prefs_value(base_dir, "chrome_compat_shim", False))
 
 
 @profile_transaction
@@ -1070,7 +1121,7 @@ def set_chrome_compat_shim(base_dir, value):
 
 
 def get_adblock_subscriptions(base_dir):
-    data = load_prefs(base_dir).get("adblock_subscriptions", [])
+    data = _prefs_value(base_dir, "adblock_subscriptions", [])
     return data if isinstance(data, list) else []
 
 
@@ -1134,6 +1185,31 @@ def session_state_save(base_dir, state, *, window_slot=None):
         payload["tabs"] = payload.get("tabs", []) if isinstance(payload.get("tabs", []), list) else []
         payload["recently_closed"] = payload.get("recently_closed", []) if isinstance(payload.get("recently_closed", []), list) else []
         write_json(session_path(base_dir), payload)
+
+
+def session_recently_closed_update(base_dir, transition):
+    """Apply ``transition(list) -> new list`` to ``recently_closed`` only.
+
+    The reopen/remember helpers used to load the whole session, change
+    recently_closed and save the whole (possibly stale) state back — which
+    dropped the other window's tabs whenever both windows share a profile.
+    Mutating only the field, inside the lock, makes that impossible.
+    """
+    with profile_locked(base_dir):
+        payload = session_state_load(base_dir)
+        current = payload.get("recently_closed", [])
+        if not isinstance(current, list):
+            current = []
+        updated = transition(list(current))
+        if not isinstance(updated, list):
+            # A transition returning None means "nothing matched" — leave the
+            # field exactly as it was instead of clearing it.
+            return None
+        payload["recently_closed"] = updated
+        payload["version"] = 2
+        payload["tabs"] = payload.get("tabs", []) if isinstance(payload.get("tabs", []), list) else []
+        write_json(session_path(base_dir), payload)
+        return payload["recently_closed"]
 
 
 def load_history_entries(base_dir):
@@ -1370,7 +1446,7 @@ MOBILE_BRIDGE_LAN_HOST = "0.0.0.0"
 
 
 def get_mobile_bridge_enabled(base_dir):
-    return bool(load_prefs(base_dir).get("mobile_bridge_enabled", False))
+    return bool(_prefs_value(base_dir, "mobile_bridge_enabled", False))
 
 
 @profile_transaction
@@ -1381,7 +1457,7 @@ def set_mobile_bridge_enabled(base_dir, value):
 
 
 def get_mobile_bridge_host(base_dir):
-    h = (load_prefs(base_dir).get("mobile_bridge_host") or MOBILE_BRIDGE_DEFAULT_HOST).strip()
+    h = (_prefs_value(base_dir, "mobile_bridge_host") or MOBILE_BRIDGE_DEFAULT_HOST).strip()
     return h if h else MOBILE_BRIDGE_DEFAULT_HOST
 
 
@@ -1394,7 +1470,7 @@ def set_mobile_bridge_host(base_dir, host):
 
 def get_mobile_bridge_port(base_dir):
     try:
-        p = int(load_prefs(base_dir).get("mobile_bridge_port", MOBILE_BRIDGE_DEFAULT_PORT))
+        p = int(_prefs_value(base_dir, "mobile_bridge_port", MOBILE_BRIDGE_DEFAULT_PORT))
     except (TypeError, ValueError):
         p = MOBILE_BRIDGE_DEFAULT_PORT
     return max(1, min(65535, p))
@@ -1415,7 +1491,7 @@ def get_mobile_bridge_token(base_dir):
     secured = secret_store.get_secret(base_dir, "mobile_bridge_token")
     if secured is not None:
         return secured.strip()
-    legacy = (load_prefs(base_dir).get("mobile_bridge_token") or "").strip()
+    legacy = (_prefs_value(base_dir, "mobile_bridge_token") or "").strip()
     if legacy:
         return secret_store.adopt(
             base_dir,
@@ -1460,7 +1536,7 @@ def set_mobile_bridge_lan(base_dir, lan_enabled):
 
 
 def get_show_neural_notes_graph(base_dir):
-    return bool(load_prefs(base_dir).get("show_neural_notes_graph", False))
+    return bool(_prefs_value(base_dir, "show_neural_notes_graph", False))
 
 
 @profile_transaction
@@ -1472,7 +1548,7 @@ def set_show_neural_notes_graph(base_dir, value):
 
 def get_note_order(base_dir):
     """Manual ordering of note ids (the user's drag-and-drop arrangement)."""
-    order = load_prefs(base_dir).get("note_order", [])
+    order = _prefs_value(base_dir, "note_order", [])
     return [str(x) for x in order] if isinstance(order, list) else []
 
 
@@ -1484,7 +1560,7 @@ def set_note_order(base_dir, order):
 
 
 def get_google_oauth_client_id(base_dir):
-    return (load_prefs(base_dir).get("google_oauth_client_id") or "").strip()
+    return (_prefs_value(base_dir, "google_oauth_client_id") or "").strip()
 
 
 @profile_transaction
@@ -1495,7 +1571,7 @@ def set_google_oauth_client_id(base_dir, client_id):
 
 
 def get_google_account(base_dir):
-    value = load_prefs(base_dir).get("google_account")
+    value = _prefs_value(base_dir, "google_account")
     return value if isinstance(value, dict) else {}
 
 
@@ -1523,7 +1599,7 @@ def get_google_token_cache(base_dir):
         except (ValueError, TypeError):
             parsed = None
         return parsed if isinstance(parsed, dict) else {}
-    legacy = load_prefs(base_dir).get("google_token_cache")
+    legacy = _prefs_value(base_dir, "google_token_cache")
     if isinstance(legacy, dict) and legacy:
         protected = secret_store.adopt(
             base_dir,

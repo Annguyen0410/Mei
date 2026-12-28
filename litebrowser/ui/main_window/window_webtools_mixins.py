@@ -310,13 +310,15 @@ class WebToolsMixin:
         """Keep web pages in step with the shell's light/dark mode.
 
         Only acts while the user has not made an explicit choice, and never
-        persists — see _apply_dark_web.
+        persists — see _apply_dark_web. When forced-dark is active it also
+        re-applies after a palette change so open tabs pick up the new
+        night-colour tokens (the checked state alone does not change).
         """
         act = getattr(self, "act_dark_mode", None)
         if act is None:
             return
         enabled = prefs.effective_force_dark_web(self.base_dir)
-        if act.isChecked() == enabled:
+        if act.isChecked() == enabled and not enabled:
             return
         self._apply_dark_web(enabled, persist=False)
 

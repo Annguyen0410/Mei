@@ -108,7 +108,8 @@ def _preserve_corrupt_copy(path: str) -> str:
 
 def damaged_paths() -> dict[str, str]:
     """Read-only view of stores whose bytes are preserved but not overwritable."""
-    return dict(_DAMAGED_PATHS)
+    with _WRITE_LOCK:
+        return dict(_DAMAGED_PATHS)
 
 
 def safe_child_path(root: str, relative: str) -> str:
@@ -137,8 +138,10 @@ def read_json(path: str, default: Any):
         try:
             with open(path, "r", encoding="utf-8-sig") as f:
                 value = json.load(f)
-            _DAMAGED_PATHS.pop(_path_key(path), None)
-            _DAMAGE_FAILURES.discard(_path_key(path))
+            key = _path_key(path)
+            with _WRITE_LOCK:
+                _DAMAGED_PATHS.pop(key, None)
+                _DAMAGE_FAILURES.discard(key)
             return value
         except (OSError, ValueError, UnicodeError) as exc:
             artifact = ""
@@ -147,10 +150,11 @@ def read_json(path: str, default: Any):
             except OSError as copy_exc:
                 _log.warning("could not preserve damaged store %s: %s", path, copy_exc)
             key = _path_key(path)
-            if key not in _DAMAGED_PATHS:
-                _DAMAGED_PATHS[key] = artifact
-            if not artifact:
-                _DAMAGE_FAILURES.add(key)
+            with _WRITE_LOCK:
+                if key not in _DAMAGED_PATHS:
+                    _DAMAGED_PATHS[key] = artifact
+                if not artifact:
+                    _DAMAGE_FAILURES.add(key)
             _log.warning(
                 "read_json failed for %s: %s; preserved at %s",
                 path,
@@ -158,8 +162,10 @@ def read_json(path: str, default: Any):
                 artifact or "(copy unavailable)",
             )
     else:
-        _DAMAGED_PATHS.pop(_path_key(path), None)
-        _DAMAGE_FAILURES.discard(_path_key(path))
+        key = _path_key(path)
+        with _WRITE_LOCK:
+            _DAMAGED_PATHS.pop(key, None)
+            _DAMAGE_FAILURES.discard(key)
     return default
 
 

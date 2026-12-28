@@ -42,7 +42,7 @@
         "applicationCategory": "BrowserApplication",
         "applicationSubCategory": "Study workspace",
         "operatingSystem": "Windows 10, Windows 11",
-        "softwareVersion": "1.0.3.0",
+        "softwareVersion": "1.0.5.0",
         "license": "https://github.com/Annguyen0410/Mei/blob/main/LICENSE",
         "isAccessibleForFree": true,
         "downloadUrl": "https://github.com/Annguyen0410/Mei/releases/latest",
@@ -115,7 +115,7 @@
             <div class="cta-row">
               <a class="btn btn--primary" href="#download">
                 Download for Windows
-                <span class="btn__meta">v1.0.3.0</span>
+                <span class="btn__meta">v1.0.5.0</span>
               </a>
               <a class="btn btn--ghost" href="#browser">See it work</a>
             </div>
@@ -232,7 +232,7 @@
             <dl class="facts">
               <div class="facts__row">
                 <dt>Engine</dt>
-                <dd>Chromium 140.0.7339.225 on Qt 6.11.0, packaged with PyInstaller 6.19.0. Pinned, and checked in CI.</dd>
+                <dd>Chromium 140.0.7339.225 on Qt 6.11.0, packaged with PyInstaller 6.22.3. Pinned, and checked in CI.</dd>
               </div>
               <div class="facts__row">
                 <dt>Tabs</dt>
@@ -265,7 +265,7 @@
               />
             </div>
             <figcaption>
-              The Overview page in Mei 1.0.3.0, rendered from the app itself on a fresh profile.
+              The Overview page in Mei, rendered from the app itself on a fresh profile.
             </figcaption>
           </figure>
         </div>
@@ -581,10 +581,11 @@
         <div class="wrap download">
           <div class="download__copy">
             <p class="eyebrow">Download</p>
-            <h2 class="h2" id="download-title">Mei 1.0.3.0 for Windows</h2>
+            <h2 class="h2" id="download-title">Mei 1.0.5.0 for Windows</h2>
             <p class="lede">
-              Windows 10 and 11, 64-bit. The installer and the portable executable are published on
-              GitHub Releases under an MIT licence; nothing else is downloaded at install time.
+              Windows 10 and 11, 64-bit. Every release is a clean build with no developer profile
+              or local data. The installer and the portable executable are published on GitHub
+              Releases under an MIT licence; nothing else is downloaded at install time.
             </p>
             <div class="cta-row">
               <a class="btn btn--primary" href="https://github.com/Annguyen0410/Mei/releases/latest">
@@ -603,7 +604,7 @@
             <ul class="assets">
               <li><code>MeiSetup.exe</code><span>Installer (Inno Setup), recommended for a first install.</span></li>
               <li><code>Mei.exe</code><span>Portable build, ~200 MB, PyInstaller-packaged with the pinned engine.</span></li>
-              <li><code>Mei-1.0.3.0-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
+              <li><code>Mei-1.0.5.0-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
               <li><code>update.json</code><span>The channel file the app reads to offer an in-place update.</span></li>
               <li><code>RELEASE_BODY.md</code><span>Release notes for this tag, also in <code>docs/CHANGELOG.md</code>.</span></li>
             </ul>
@@ -612,8 +613,8 @@
             <ol class="install-steps">
               <li>Download <code>MeiSetup.exe</code> from the release page and run it.</li>
               <li>If you use the portable build, unpack <code>web_support</code> beside <code>Mei.exe</code> and keep the folder where it is.</li>
-              <li>Start Mei. The profile is created under <code>runtime_data/profiles</code> next to the executable, not in place of it.</li>
-              <li>Back the profile folder up before moving to another machine. Replacing the app never replaces the profile.</li>
+              <li>Start Mei. A fresh install creates a new profile at <code>%LOCALAPPDATA%\Mei\runtime_data</code>, outside the installation folder.</li>
+              <li>Updates replace <code>Mei.exe</code> and the public <code>web_support</code> folder while preserving that profile. Back the profile folder up before moving to another machine.</li>
             </ol>
           </div>
         </div>
@@ -674,10 +675,11 @@
           <details>
             <summary>What happens to saved passwords?</summary>
             <p>
-              Automatic save-on-login is suspended while the credential bridge is rebuilt
-              (ADR-0006); the vault and manual entries still work. Filling a saved login is an
-              explicit action — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> — and the fill refuses
-              any form that would submit by GET, so a password cannot end up in the address bar.
+              Mei can capture a successful non-private login through an isolated script world and
+              writes it to the encrypted vault only after you confirm; private windows never capture.
+              Filling a saved login is an explicit action — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> —
+              and refuses any form that would submit by GET, so a password cannot end up in the address bar.
+              The vault opens with your master password.
             </p>
           </details>
           <details>
@@ -711,7 +713,7 @@
       <div class="wrap site-footer__inner">
         <div class="site-footer__brand">
           <img src="icon.png" alt="" width="28" height="28" />
-          <p>Mei — a desktop browser and study workspace. MIT licensed, built by An Nguyen.</p>
+          <p>Mei — a desktop browser and study workspace. MIT licensed, built by <a href="https://github.com/Annguyen0410">Annguyen0410</a>.</p>
         </div>
         <nav aria-label="Footer">
           <a href="#browser">Browser</a>

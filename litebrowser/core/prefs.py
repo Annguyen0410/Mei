@@ -377,12 +377,12 @@ def set_search_engine(base_dir, name):
     save_prefs(base_dir, data)
 
 
-def get_accent(base_dir):
+def get_accent(base_dir) -> str:
     # The fallback is the product's default accent, not a literal: a profile
     # that never chose one follows the design system (see theme_data).
     default = _theme_mod.DEFAULT_ACCENT
     name = _prefs_value(base_dir, "accent", default)
-    return name if _theme_mod.valid_accent(name) else default
+    return name if isinstance(name, str) and _theme_mod.valid_accent(name) else default
 
 
 @profile_transaction
@@ -689,8 +689,9 @@ def set_passcode_record(base_dir, salt_b64, hash_b64, rounds):
     save_prefs(base_dir, data)
 
 
-def get_personal_root(base_dir):
-    return _prefs_value(base_dir, "personal_root", "")
+def get_personal_root(base_dir) -> str:
+    root = _prefs_value(base_dir, "personal_root", "")
+    return root if isinstance(root, str) else ""
 
 
 @profile_transaction

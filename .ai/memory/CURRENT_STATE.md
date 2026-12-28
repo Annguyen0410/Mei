@@ -35,6 +35,9 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   with a throwaway `LITEBROWSER_DATA_DIR`. Offscreen fresh-profile startup ready time
   measured ~1.9 s (was ~2.5–3.5 s; cProfile total ~5.0 s vs ~6.5 s). Version 1.0.5.0
   packages this pass for the clean release and website update.
+- Release 1.0.5.0 published from tag `v1.0.5.0` (clean `Mei.exe`, `MeiSetup.exe`,
+  public `web_support` ZIP and signed `update.json`, key `mei-release-2026b`);
+  README, `docs/CHANGELOG.md` and the `gh-pages` product site were updated to 1.0.5.0.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

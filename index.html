@@ -42,7 +42,7 @@
         "applicationCategory": "BrowserApplication",
         "applicationSubCategory": "Study workspace",
         "operatingSystem": "Windows 10, Windows 11",
-        "softwareVersion": "1.0.5.1",
+        "softwareVersion": "1.1.0.0",
         "license": "https://github.com/Annguyen0410/Mei/blob/main/LICENSE",
         "isAccessibleForFree": true,
         "downloadUrl": "https://github.com/Annguyen0410/Mei/releases/latest",
@@ -115,7 +115,7 @@
             <div class="cta-row">
               <a class="btn btn--primary" href="#download">
                 Download for Windows
-                <span class="btn__meta">v1.0.5.1</span>
+                <span class="btn__meta">v1.1.0.0</span>
               </a>
               <a class="btn btn--ghost" href="#browser">See it work</a>
             </div>
@@ -243,6 +243,10 @@
                 <dd>Reader mode that strips the page, plus a workspace that keeps the source beside the note you wrote about it.</dd>
               </div>
               <div class="facts__row">
+                <dt>Highlights &amp; offline</dt>
+                <dd>Select text to highlight, annotate, make a card or save to a desk. Offline HTML snapshots, reading progress and full-text snapshot search live in the same profile.</dd>
+              </div>
+              <div class="facts__row">
                 <dt>Protections</dt>
                 <dd>Ad and tracker filtering, HTTPS-only policy, Client Hints and cookie controls, per-origin permissions.</dd>
               </div>
@@ -336,7 +340,7 @@
             <ul class="tick-list">
               <li><strong>Notes</strong> save as you type, with categories, wiki-style links and a word count that is honest about length.</li>
               <li><strong>Planner rows</strong> pour into a study session: minutes are credited once, and the focus block records where they came from.</li>
-              <li><strong>Review</strong> grades a card, moves its interval, and reports the deck's due count on the nav badge.</li>
+              <li><strong>Review</strong> grades a card, moves its interval, and reports the deck's due count on the nav badge. Optional FSRS scheduling sits beside an Insights view with a 30-day forecast, heatmap, memory rate and leech flags.</li>
               <li><strong>Rest — your records stay yours:</strong> everything is JSON on disk, written atomically, with a versioned migration step per store.</li>
             </ul>
           </div>
@@ -404,6 +408,14 @@
           <div class="ai-card">
             <h3>Context controls</h3>
             <p>Browser context and research context are separate switches. Private windows are excluded from both, and the prompt shows what was attached before it is sent.</p>
+          </div>
+          <div class="ai-card">
+            <h3>Browser agent with consent</h3>
+            <p>Open, click, fill, scroll, extract and save through an approved plan. Opt-in per profile, domain allow/blocklists, private tabs refused, credential fields blocked, redacted action log, Stop and Undo.</p>
+          </div>
+          <div class="ai-card">
+            <h3>Study Builder preview</h3>
+            <p>Turn a page, selection or note into flashcards, a quiz, an outline and a plan. Every item is ticked in a preview queue before anything is written, with its source recorded.</p>
           </div>
           <div class="ai-card">
             <h3>Agents and slash commands</h3>
@@ -581,7 +593,7 @@
         <div class="wrap download">
           <div class="download__copy">
             <p class="eyebrow">Download</p>
-            <h2 class="h2" id="download-title">Mei 1.0.5.1 for Windows</h2>
+            <h2 class="h2" id="download-title">Mei 1.1.0.0 for Windows</h2>
             <p class="lede">
               Windows 10 and 11, 64-bit. Every release is a clean build with no developer profile
               or local data. The installer and the portable executable are published on GitHub
@@ -604,7 +616,7 @@
             <ul class="assets">
               <li><code>MeiSetup.exe</code><span>Installer (Inno Setup), recommended for a first install.</span></li>
               <li><code>Mei.exe</code><span>Portable build, ~200 MB, PyInstaller-packaged with the pinned engine.</span></li>
-              <li><code>Mei-1.0.5.1-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
+              <li><code>Mei-1.1.0.0-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
               <li><code>update.json</code><span>The channel file the app reads to offer an in-place update.</span></li>
               <li><code>RELEASE_BODY.md</code><span>Release notes for this tag, also in <code>docs/CHANGELOG.md</code>.</span></li>
             </ul>

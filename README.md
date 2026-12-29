@@ -120,7 +120,16 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.2.0.0
+### What is new in 1.2.0.1
+
+- **Startup crash fixed:** a duplicate `_track_reading_progress` method across two
+  main-window mixins made the 4-second reading-progress timer call the
+  `on_load_finished` variant without its required `browser` argument. The resulting
+  `TypeError` aborted PyQt6 a few seconds after the first page loaded. The duplicate
+  method is removed and both timer and page-load tracking now use the unified,
+  private-tab-safe implementation with an optional browser argument.
+
+The 1.2.0.0 features remain:
 
 - **Mei Copilot in the browser:** the docked page-aware sidebar is now a full action
   panel — **Key points**, **Study set**, **Agent**, **Digest tabs**, **Offline** and
@@ -144,7 +153,7 @@ Back the profile up before moving to another machine — see
 - **Regression tests:** `tests/test_reading_memory.py` and
   `tests/test_browser_digest.py` cover the new services, privacy rules, storage
   bounds, dialogs, and Copilot actions. See
-  [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for full 1.2.0.0 notes.
+  [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for full 1.2.0.1 notes.
 
 ### What was new in 1.1.0.0
 

@@ -4,6 +4,24 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.2.0.1 — Fix startup crash after a page loads
+>
+> - **Reading-progress timer crash fixed.** `NavLifecycleMixin` and `WebToolsMixin`
+>   both defined `_track_reading_progress`; Python's MRO resolved the 4-second
+>   `QTimer.timeout` callback to the `on_load_finished` variant that requires a
+>   `browser` argument. Each timer tick raised `TypeError` inside the Qt slot, which
+>   PyQt6 turns into an immediate process abort (`0xc0000409` in `Qt6Core`) shortly
+>   after the first page loaded. The duplicate mixin method was removed and
+>   `WebToolsMixin._track_reading_progress(browser=None)` now serves both the timer
+>   (no arguments, current tab) and `on_load_finished` (explicit browser), keeping the
+>   private-tab guard and saved-page check. Copilot memory-capture callbacks and
+>   status refresh are also guarded against unexpected exceptions so background UI
+>   work cannot abort the app.
+> - **Regression test:** `tests/test_offline_snapshots.py` combines the real
+>   `NavLifecycleMixin` + `WebToolsMixin` MRO and invokes the timer callback without
+>   arguments and the explicit-browser path. Full suite: **3,804 passed, 54 skipped,
+>   1,676 subtests passed**; Ruff F-rules and version consistency passed.
+
 > ## 1.2.0.0 — Local Reading Memory, Mei Copilot sidebar and offline multi-tab digests
 >
 > This release makes Mei's built-in browser side panel a complete, offline-capable

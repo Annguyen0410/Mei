@@ -69,6 +69,14 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `tests/test_browser_digest.py`. Validation: **3803 passed, 54 skipped, 1676
   subtests passed** (version-consistency rerun after the 1.2.0.0 bump: 101 passed,
   1 skipped); Ruff F-rules passed.
+- Patch release 1.2.0.1 fixes a startup crash: the duplicate
+  `_track_reading_progress` method across `NavLifecycleMixin` and `WebToolsMixin`
+  shadowed the timer callback and raised `TypeError` inside the Qt slot, aborting
+  PyQt6 after the first page loaded. The duplicate was removed and the unified
+  `WebToolsMixin._track_reading_progress(browser=None)` handles both the timer and
+  `on_load_finished` with the private-tab guard; Copilot memory-capture callbacks
+  are guarded too. Regression test added in `tests/test_offline_snapshots.py`.
+  Validation: **3804 passed, 54 skipped, 1676 subtests passed**; Ruff F-rules passed.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

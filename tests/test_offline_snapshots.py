@@ -14,6 +14,7 @@ from PyQt5.QtCore import QUrl
 from litebrowser.core import prefs
 from litebrowser.services import life_service, offline_snapshot_service
 from litebrowser.ui.dialogs.quick_capture import QuickCaptureDialog
+from litebrowser.ui.main_window.window_nav_mixins import NavLifecycleMixin
 from litebrowser.ui.main_window.window_webtools_mixins import WebToolsMixin
 
 _app = QApplication.instance() or QApplication([])
@@ -211,6 +212,33 @@ class TestBrowserOfflineAndProgress(_ProfileCase):
         self.assertTrue(window._reading_progress_timer.isActive())
         window._reading_progress_timer.stop()
         window._reading_progress_timer.deleteLater()
+
+
+class TestReadingProgressMixinWiring(_ProfileCase):
+    def test_timer_callback_resolves_without_type_error_under_real_mro(self):
+        life_service.add_saved_page(self.base, "Read later", "https://example.test/article")
+        browser = _FakeBrowser("https://example.test/article", lambda script: 62)
+
+        class _CombinedMixinWindow(NavLifecycleMixin, WebToolsMixin):
+            def __init__(self, base, target):
+                self.base_dir = base
+                self._browser = target
+                self._closing = False
+
+            def current_browser(self):
+                return self._browser
+
+        window = _CombinedMixinWindow(self.base, browser)
+        window._ensure_reading_progress_timer()
+        try:
+            # QTimer.timeout emits no arguments; on_load_finished passes the browser.
+            window._track_reading_progress()
+            self.assertEqual(life_service.load_saved_pages(self.base)[0]["read_percent"], 62)
+            window._track_reading_progress(browser)
+            self.assertNotIn("_track_reading_progress", NavLifecycleMixin.__dict__)
+        finally:
+            window._reading_progress_timer.stop()
+            window._reading_progress_timer.deleteLater()
 
 
 class TestQuickCapturePreselection(_ProfileCase):

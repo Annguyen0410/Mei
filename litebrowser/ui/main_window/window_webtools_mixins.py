@@ -670,10 +670,10 @@ class WebToolsMixin:
         elif not timer.isActive():
             timer.start()
 
-    def _track_reading_progress(self):
+    def _track_reading_progress(self, browser=None):
         if getattr(self, "_closing", False):
             return
-        browser = self.current_browser()
+        browser = browser if browser is not None else self.current_browser()
         if browser is None or self._browser_is_private(browser):
             return
         try:

@@ -215,6 +215,12 @@ class AiContextMixin:
                 _log.debug("could not refresh the shell after a Copilot action: %s", exc)
 
     def _refresh_copilot_status(self):
+        try:
+            self._refresh_copilot_status_impl()
+        except Exception as exc:  # noqa: BLE001 - status label must never abort the GUI
+            _log.debug("could not refresh Copilot status: %s", exc)
+
+    def _refresh_copilot_status_impl(self):
         label = getattr(self, "lbl_copilot_memory", None)
         if label is None:
             return
@@ -496,9 +502,14 @@ class AiContextMixin:
             if not isinstance(raw, str) or not raw.strip():
                 self._refresh_copilot_status()
                 return
-            record = reading_memory_service.remember_page(
-                self.base_dir, url, title, raw, private=private
-            )
+            try:
+                record = reading_memory_service.remember_page(
+                    self.base_dir, url, title, raw, private=private
+                )
+            except Exception as exc:  # noqa: BLE001 - storage failure must not abort the GUI
+                _log.debug("could not remember the current page: %s", exc)
+                self._refresh_copilot_status()
+                return
             if record is not None:
                 self._refresh_copilot_status()
                 shell = self._host_shell()

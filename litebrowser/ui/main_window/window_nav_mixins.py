@@ -21,7 +21,7 @@ QApplication = QtWidgets.QApplication
 QLabel = QtWidgets.QLabel
 QMessageBox = QtWidgets.QMessageBox
 
-from litebrowser.services import (history_service, life_service)
+from litebrowser.services import (history_service)
 from litebrowser.core import app_paths, prefs
 from litebrowser.ui import dialogs
 from litebrowser.ui.personal_support import (_log)
@@ -236,28 +236,6 @@ class NavLifecycleMixin:
         preview.move(8, self.content_widget.height() - preview.height() - 4)
         preview.show()
         preview.raise_()
-
-    def _track_reading_progress(self, browser):
-        """Record scroll % for pages saved to the reading list (auto, silent)."""
-        url = browser.url().toString()
-        if not url or not url.startswith("http"):
-            return
-        known = any(p.get("url") == url for p in life_service.load_saved_pages(self.base_dir))
-        if not known:
-            return
-
-        def _store(pct):
-            try:
-                life_service.set_reading_progress(self.base_dir, url, pct)
-            except Exception as exc:
-                _log.warning("could not store the reading progress: %s", exc)
-
-        browser.page().runJavaScript(
-            "(function(){var d=document.documentElement;"
-            "var max=d.scrollHeight-d.clientHeight;if(max<=0)return 0;"
-            "return Math.round((d.scrollTop||0)/max*100);})();",
-            _store,
-        )
 
     def on_load_progress(self, progress, browser=None):
         """Drive the thin load bar from the *current* tab only."""
@@ -510,7 +488,10 @@ class NavLifecycleMixin:
             browser.page().runJavaScript(js)
         self._apply_page_highlights(browser)
         self._ensure_reading_progress_timer()
-        self._schedule_memory_capture(browser)
+        try:
+            self._schedule_memory_capture(browser)
+        except Exception as exc:
+            _log.debug("could not schedule reading-memory capture: %s", exc)
         # Loading a page never releases a vault secret on its own (F-40): the
         # load path only records that a saved login may apply here, and the fill
         # itself waits for Ctrl+Shift+L (``fill_saved_login``). Injecting on

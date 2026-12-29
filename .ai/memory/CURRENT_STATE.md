@@ -94,6 +94,19 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `3abf591ea2f912bcaa51c0b5ce8c3d36ba2f449cde2faf50f2d8b904cd186a18`, 1926
   archive entries), staged 87 public `web_support` files (4.10 MB), and passed
   the frozen smoke marker `ok 1.3.0.0`.
+- Patch release 1.3.0.1 fixes clipped rows in the command palette and inline
+  omnibar feature finder. The parent shell's `main_qss` cascaded into the
+  palette and combined with generic `QListWidget::item` padding; the custom row
+  widget content rect collapsed to ~3px. `#FeaturePopupList::item` now has zero
+  padding/margin and no normal border in both `main_qss` and `dialog_qss`; the
+  shared row widget owns `(10, 6, 10, 6)` padding and a 29px minimum row.
+  Regression test added in `tests/test_lean_workspace_motion.py`. Validation:
+  **3812 passed, 54 skipped, 1676 subtests passed**; Ruff F-rules, version,
+  architecture, Qt facade, capability and help gates passed.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.0.1 (198.8 MB, sha256
+  `b7d0ab4a98478cecb208257a2766bdc1085f6505d24091bf81e42103f6112888`, 1926
+  archive entries), staged 87 public `web_support` files, frozen smoke
+  `ok 1.3.0.1`; Desktop `Mei.exe` + `web_support` updated and smoke-tested.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

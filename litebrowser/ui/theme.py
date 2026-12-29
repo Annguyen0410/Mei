@@ -953,9 +953,19 @@ QListView#CafeList, QListView#TabList { background-color: transparent; }
     padding: 6px;
     outline: none;
 }
-#FeaturePopupList::item { background-color: transparent; border-radius: 6px; color: %(TEXT)s; padding: 7px 9px; }
+/* Rows are item widgets with their own padding; keep the item frame at zero
+   padding/margin so Qt does not shrink the widget's content rect (which
+   clipped every label into a 3px strip when the shell stylesheet cascaded). */
+#FeaturePopupList::item {
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    color: %(TEXT)s;
+    margin: 0px;
+    padding: 0px;
+}
 #FeaturePopupList::item:hover { background-color: %(ITEM_HOVER)s; }
-#FeaturePopupList::item:selected { background-color: %(ACCENT_WASH)s; border: 1px solid transparent; border-left: 2px solid %(ACCENT)s; }
+#FeaturePopupList::item:selected { background-color: %(ACCENT_WASH)s; border: none; border-left: 2px solid %(ACCENT)s; }
 
 /* ---------- tables ---------- */
 QTableView, QTreeView {
@@ -1422,6 +1432,27 @@ def dialog_qss(mode: str = "minimal", accent: str | None = None):
     QListWidget::item:hover, QTreeWidget::item:hover { background-color: %(ITEM_HOVER)s; }
     QListWidget::item:selected, QTreeWidget::item:selected {
         background-color: %(ACCENT_WASH)s; color: %(TEXT)s; border-left: 2px solid %(ACCENT)s;
+    }
+    #FeaturePopupList {
+        background-color: %(MENU_BG)s;
+        border: 1px solid %(RULE_STRONG)s;
+        border-radius: %(RADIUS)s;
+        padding: 6px;
+        outline: none;
+    }
+    #FeaturePopupList::item {
+        background-color: transparent;
+        border: none;
+        border-radius: 6px;
+        color: %(TEXT)s;
+        margin: 0px;
+        padding: 0px;
+    }
+    #FeaturePopupList::item:hover { background-color: %(ITEM_HOVER)s; }
+    #FeaturePopupList::item:selected {
+        background-color: %(ACCENT_WASH)s;
+        border: none;
+        border-left: 2px solid %(ACCENT)s;
     }
     QCheckBox, QRadioButton { color: %(TEXT)s; spacing: 8px; background: transparent; }
     QCheckBox::indicator, QRadioButton::indicator {

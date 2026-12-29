@@ -15,12 +15,13 @@ import litebrowser  # noqa: F401 - activates the Qt shim before widget imports
 from litebrowser.qt import QtCore, QtWidgets
 
 from litebrowser.core import prefs
-from litebrowser.ui import motion
+from litebrowser.ui import motion, theme
 from litebrowser.ui.app_shell import AppShell
 from litebrowser.ui.app_shell_omnibar import OmnibarMixin
 from litebrowser.ui.dialogs.command_palette import CommandPaletteDialog
 from litebrowser.ui.dialogs.shell_palette import (
     _build_entries,
+    add_feature_row,
     quick_action_entries,
     search_entries,
 )
@@ -98,6 +99,50 @@ def test_command_palette_filters_and_runs_selected_entry(tmp_path):
     assert dialog.selected_entry() is None
     assert dialog.run_selected() is False
     dialog.deleteLater()
+
+
+def test_palette_and_inline_rows_are_not_clipped_by_shell_qss(tmp_path):
+    """Regression 1.3.0.1: the shell's QSS item padding cascaded into the
+    palette dialog and shrank each custom row widget to a ~3px strip."""
+    base = _profile(tmp_path)
+    parent = QtWidgets.QWidget()
+    parent._dialog_stylesheet = lambda: theme.dialog_qss("minimal", "brass")
+    parent.setStyleSheet(theme.main_qss("minimal", "brass"))
+
+    dialog = CommandPaletteDialog(
+        parent, base_dir=base, entries=[], on_execute=lambda _entry: None
+    )
+    dialog.show()
+    _app.processEvents()
+    list_widget = dialog.list_widget
+    for index in range(min(3, list_widget.count())):
+        item = list_widget.item(index)
+        row = list_widget.itemWidget(item)
+        assert row is not None
+        assert row.height() >= 27, (index, row.height())
+        assert row.height() <= list_widget.visualItemRect(item).height()
+        for label in row.findChildren(QtWidgets.QLabel):
+            assert label.height() >= label.fontMetrics().height(), (
+                label.text(),
+                label.height(),
+                label.fontMetrics().height(),
+            )
+    dialog.close()
+
+    popup = QtWidgets.QListWidget(parent)
+    popup.setObjectName("FeaturePopupList")
+    for entry in _build_entries(SimpleNamespace(app_dir=os.getcwd()))[:3]:
+        add_feature_row(popup, entry, base)
+    popup.resize(600, 240)
+    popup.show()
+    _app.processEvents()
+    for index in range(3):
+        item = popup.item(index)
+        row = popup.itemWidget(item)
+        assert row is not None and row.height() >= 27
+        for label in row.findChildren(QtWidgets.QLabel):
+            assert label.height() >= label.fontMetrics().height()
+    popup.close()
 
 
 def test_palette_action_dispatch_routes_quick_actions():

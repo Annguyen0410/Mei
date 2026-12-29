@@ -120,7 +120,18 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.0.0
+### What is new in 1.3.0.1
+
+- **Command palette / feature finder row clipping fixed:** the shell stylesheet
+  cascaded into the palette and its item padding squeezed every custom row widget
+  to ~3 px, cutting labels into strips. `#FeaturePopupList::item` now has zero
+  padding/margin in both shell and dialog stylesheets while the shared row widget
+  owns its padding and minimum height (29 px rows). Regression test added in
+  `tests/test_lean_workspace_motion.py`.
+
+The 1.3.0.0 features remain:
+
+### What was new in 1.3.0.0
 
 - **Lean Workspace + Motion System:** one calm shell with fewer competing boxes.
   The browser Copilot keeps Key points, Study set and Agent visible and tucks

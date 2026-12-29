@@ -4,6 +4,26 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.0.1 — Fix clipped command palette / feature finder rows
+>
+> - **Clipped rows fixed.** The shell's main stylesheet cascaded into the
+>   command palette dialog and combined with the dialog stylesheet's generic
+>   `QListWidget::item` padding (`7px 9px` / `7px 8px`). The padded item reduced
+>   the content rect of every custom row widget to about **3 px**, clipping the
+>   title, glyph and category labels into thin strips in both the
+>   `Ctrl+Shift+P` palette and the inline omnibar feature finder.
+> - **Correction:** `#FeaturePopupList::item` now explicitly sets zero
+>   padding/margin and no normal border in both `main_qss` and `dialog_qss`; the
+>   shared row widget carries its own comfortable padding (`10, 6, 10, 6`) with
+>   explicit minimum heights and a 29 px row. The QSS rules are now identical in
+>   both stylesheets so shell cascade and standalone dialogs render the same.
+> - **Regression test:** `tests/test_lean_workspace_motion.py` mounts the
+>   palette inside a parent carrying `main_qss` and verifies every row widget is
+>   at least 27 px tall and every label is at least as tall as its font metrics;
+>   the inline `FeaturePopupList` is checked with the same assertion.
+>   Full suite: **3,812 passed, 54 skipped, 1,676 subtests passed**; Ruff F-rules
+>   passed.
+>
 > ## 1.3.0.0 — Lean Workspace + Motion System
 >
 > This release trims the shell down to one calm surface and makes keyboard-first

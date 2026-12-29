@@ -303,19 +303,23 @@ def feature_row_widget(entry: dict, base: str) -> QWidget:
 
     row = QWidget()
     row_layout = QHBoxLayout(row)
-    row_layout.setContentsMargins(8, 3, 8, 3)
+    row_layout.setContentsMargins(10, 6, 10, 6)
     row_layout.setSpacing(8)
     glyph = QLabel(entry.get("glyph", "◆"))
     glyph.setStyleSheet("font-size:15px;")
+    glyph.setMinimumHeight(16)
     row_layout.addWidget(glyph)
     title = QLabel(entry["title"])
     title.setStyleSheet("font-size:13px; font-weight:600;")
+    title.setMinimumHeight(17)
     row_layout.addWidget(title)
     row_layout.addStretch(1)
     category = QLabel(entry.get("category", ""))
     muted = theme.palette_tokens(prefs.resolved_auto_theme(base), prefs.get_accent(base))["TEXT_MUTED"]
     category.setStyleSheet("color:%s; font-size:11px;" % muted)
+    category.setMinimumHeight(15)
     row_layout.addWidget(category)
+    row.setMinimumHeight(29)
     return row
 
 

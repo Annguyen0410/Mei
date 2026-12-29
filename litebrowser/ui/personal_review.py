@@ -100,9 +100,15 @@ class ReviewPageMixin:
         self.btn_deck_file.setObjectName("QuietButton")
         self.btn_deck_file.setProperty("compactIcon", True)
         self.btn_deck_file.setFixedSize(34, 34)
+        self.btn_review_insights = QPushButton("Insights")
+        self.btn_review_insights.setObjectName("QuietButton")
+        self.btn_review_insights.setToolTip("Due forecast, memory rate, activity heatmap, leech flags, and optional FSRS")
+        self.btn_review_insights.setAccessibleName("Review insights")
+        self.btn_review_insights.clicked.connect(self._open_review_insights)
         tool_row.addWidget(self.btn_review_prev)
         tool_row.addWidget(self.btn_review_next)
         tool_row.addWidget(self.btn_card_delete)
+        tool_row.addWidget(self.btn_review_insights)
         tool_row.addWidget(self.btn_deck_file)
         l.addWidget(tool_wrap)
 
@@ -438,6 +444,18 @@ class ReviewPageMixin:
         self.ed_card_front.clear()
         self.ed_card_back.clear()
         self._reload_deck()
+
+    def _on_review_insights_changed(self):
+        self._reload_deck()
+        self._update_review_stats()
+        self._refresh_review_nav_badge()
+
+    def _open_review_insights(self):
+        from litebrowser.ui.dialogs.review_insights_dialog import ReviewInsightsDialog
+
+        dialog = ReviewInsightsDialog(self.base_dir, self, on_changed=self._on_review_insights_changed)
+        dialog.exec_()
+        self._on_review_insights_changed()
 
     def _import_deck(self):
         """An .apkg from Anki → cards here, with its interval and ease intact."""

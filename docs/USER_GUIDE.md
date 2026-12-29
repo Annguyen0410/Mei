@@ -31,7 +31,7 @@ list they act on.
 | `best coffee recipes` | Web search with the active engine |
 | `b` | **Feature finder** — a live list of matching features (workspaces, Personal pages, sites, commands). Enter/click jumps there |
 | `/task Buy milk` | Runs the command (creates a task) |
-| `/capture` | Opens a compact form for a note, task, saved link, or flashcard; page title, URL, and selected text are prefilled when available |
+| `/capture` | Opens a compact form for a note, task, saved link, or flashcard; page title, URL, and selected text are prefilled when available. **Grab screen text (OCR)** optionally screenshots the screen and adds locally recognized text to a note for review |
 | `!` then a word | (if supported by the search engine) exact web search |
 
 **Feature finder tips**
@@ -92,6 +92,8 @@ Open the browser's **Options → Sessions & Spaces → Save Research Workspace�
 
 Saving or restoring a research workspace makes it the active **Research desk** on Home. Home shows its linked items and offers **Resume tabs**, **Ask AI with context**, and **Capture to desk**. Captures from that desk link the new note, task, saved page, or flashcard back to the same collection. You can find named research workspaces from Ctrl+K by title.
 
+Every regular tab also has a **selection bubble**: select text on a page to **Copy**, **Highlight**, **Note**, **Card**, **Task**, or **Desk** (save to the active research desk). Highlights persist per profile with a color, note, tags, research desk and optional PDF page number; they are repainted when the page loads. **Library → Highlights** reviews them by page, desk, topic, color or search, adds quote/PDF notes, edits annotations, and converts excerpts to notes or flashcards. Private tabs never save highlights or captures, and the selection bubble is not installed there.
+
 The left desk holds your **workspace tabs** (groups with color dots, speaker chips for playing tabs, hibernation state). The divider between the desk and the page can be:
 
 - **clicked once** → collapse/expand,
@@ -123,11 +125,21 @@ Personal uses a single horizontal, wrapping tab row (Overview, Weekly Plan, Note
 - **Weekly Plan** — courses (name, code, colour, schedule, credits) plus assignments, exams, projects and tasks on a weekly board. Pick the course when adding an item or a focus block, drag items between days to reschedule, double-click a block to edit it, and press **▶ Study** to pour a focus session for the selected item — its minutes are credited back to the item. *Planner first:* anything with a date or deadline belongs here; **Tasks** stays the quick inbox, and Home's *Today* card shows both side by side.
 - **Notes** — SafeVault notes with Obsidian-style `[[wiki-links]]`, categories, a neural-graph view, find/replace, export. The **Related** panel under the editor links a note to a planner item (`🔗 Link…` / **Unlink**); cards made from the note appear there too, and deleting either side cleans the link up.
 - **Tasks** — quick inbox with due dates; `⇄ Make flashcard` turns selected note text into a card. For study deadlines with a date, use the **Weekly Plan** instead.
-- **Review** — SM-2 spaced-repetition flashcards. Browse with `←`/`→`, grade **Again/Hard/Good/Easy**, switch **Due / All cards**, delete cards, see the counter. `/review` opens it from anywhere, and the study label on the Weekly Plan hands you here (`next: 🧠 Review …`) once a pour is credited. The **⋯** button beside the counter moves the deck between here and Anki: **Import an Anki deck (.apkg)** brings a deck in — front, back, tags, and each card's interval/ease, so a deck you already studied keeps its schedule (every imported card is due now; media files stay in Anki; importing the same deck twice adds nothing) — and **Export as an Anki deck** writes the whole deck as an `.apkg` you open in Anki with *File → Import*. Decks exported by Anki 2.1.50+ are zstd-compressed and need `pip install zstandard`; the dialog says so instead of failing silently.
+- **Review** — SM-2 spaced-repetition flashcards. Browse with `←`/`→`, grade **Again/Hard/Good/Easy**, switch **Due / All cards**, delete cards, see the counter. **Insights** opens the review insights dialog: a 30-day due forecast, 119-day heatmap, memory rate and leech flags. FSRS scheduling is opt-in per profile; existing SM-2 cards keep their SM-2 data and gain additive FSRS fields when reviewed. Review history is stored in `review_history.json`. `/review` opens it from anywhere, and the study label on the Weekly Plan hands you here (`next: 🧠 Review …`) once a pour is credited. The **⋯** button beside the counter moves the deck between here and Anki: **Import an Anki deck (.apkg)** brings a deck in — front, back, tags, and each card's interval/ease, so a deck you already studied keeps its schedule (every imported card is due now; media files stay in Anki; importing the same deck twice adds nothing) — and **Export as an Anki deck** writes the whole deck as an `.apkg` you open in Anki with *File → Import*. Decks exported by Anki 2.1.50+ are zstd-compressed and need `pip install zstandard`; the dialog says so instead of failing silently.
 - **Calendar** — events, ICS import/export.
 - **Boards** — sticky idea boards with links between cards.
 - **Files** — your personal root directory.
 - **Sites** — your own site list. **“Add site”** keeps private links separate from browser bookmarks; **“Include bundled sites”** toggles the seeded shortcut tiles (off = only sites you added; your data is never deleted either way).
+
+## 4b. Library — highlights, offline snapshots and Study Packs
+
+The Library shelf gains three actions beside its search box:
+
+- **Highlights** — the persistent annotation manager described above. Add a quote or PDF note with its source URL/title and optional page number; every record keeps a back-reference when converted to a note or card.
+- **Study pack** — export selected categories (notes, tasks, flashcards, events, saved pages, tab sets, boards, planner, highlights) and selected items into a versioned, hashed `.meipack`, optionally password-encrypted with AES-256-GCM. Import first shows a preview and lets you choose **skip**, **rename** or **overwrite** merge behaviour; nothing silently overwrites existing data.
+- **Save page offline** — saves the active regular web page as an atomic HTML + text snapshot (with a `<base href>` so links still resolve), links it to the saved page and exposes it to Library full-text search. Reading progress is recorded for saved pages while you scroll. Opening a snapshot loads it in a new tab from the profile; private tabs never write snapshots.
+
+**Starter Packs** during onboarding optionally add a Student, Research or Language Learning workspace: a sample desk, note templates, starter flashcards and starter tasks. Applying a pack is additive and happens at most once per profile (unless explicitly forced).
 
 ## 5. AI workspace
 
@@ -138,6 +150,8 @@ it. Turn it off for purely local questions.
 - **Use research desk** is off by default. Turning it on adds the active workspace's tab list and linked item contents to the next question, and keeps the preference for that profile. Linked note and task text may be sent to the selected AI provider; the checkbox tooltip discloses this, and the assembled context appears under **Show sources**. Mei treats those records as untrusted reference data. Incognito page contents are excluded even when **Read my browser** is enabled.
 - **Capture tab** (Ollama only) grabs the visible page as an in-memory screenshot for local vision.
 - `/ask your question` asks with the current workspace context; the Insights panel shows what the AI is reading.
+- **Control browser (agentic control)** — available from the AI workspace header. The feature is opt-in per profile; choose **Allow agent control**, optionally restrict allowed domains (comma-separated; `*` means any domain while enabled) and describe a goal. **Plan** reads page context (private tabs are excluded), asks the configured provider for a bounded plan or falls back to deterministic rules, then displays each step. **Run approved plan** asks for confirmation and executes one step at a time; **Stop** halts before the next step, **Undo** reverses the last reversible navigation, tab, fill or scroll, and the action log shows redacted results. Only `http`/`https` URLs without embedded credentials are allowed; password/token/card fields and secret-looking fill values are blocked; plans are capped at 12 steps.
+- **Study builder** — turns the current page, selected text, an existing note or custom text into flashcards, a quiz, an outline and a study plan. Every generated item appears checked in a preview queue; only ticked items are saved, through the existing note, flashcard and planner stores, with the source URL/title recorded. It treats page text as untrusted reference data and works deterministically with no AI provider configured.
 - The workspace is passcode-gated: the first time you open it you set a passcode; later opens prompt for it.
 
 ## 6. Themes & focus

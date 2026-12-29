@@ -4,7 +4,8 @@ from urllib.parse import urlsplit
 from litebrowser.qt import QtCore, QtWidgets
 from litebrowser.core import prefs
 from litebrowser.ui import theme
-from litebrowser.ui.dialogs.common import dialog_footer, primary_button
+from litebrowser.ui.dialogs.common import dialog_footer, ghost_button, primary_button
+from litebrowser.ui.screen_ocr import capture_screen_ocr
 
 
 class QuickCaptureDialog(QtWidgets.QDialog):
@@ -77,8 +78,10 @@ class QuickCaptureDialog(QtWidgets.QDialog):
         self.stack.addWidget(note)
 
         task = self._form_page()
-        task_title = self._line("Task", title)
+        task_title = self._line("Task", selected[:120] if self.context.get("initial_kind") == "task" and selected else title)
         task_notes = self._text("Notes (optional)")
+        if self.context.get("initial_kind") == "task" and selected:
+            task_notes.setPlainText(f"From: {title or url}\n{url}".strip())
         self._add_field(task, "Task", task_title)
         self._add_field(task, "Notes", task_notes)
         self._forms["task"] = {"title": task_title, "notes": task_notes}
@@ -102,14 +105,29 @@ class QuickCaptureDialog(QtWidgets.QDialog):
         self._forms["flashcard"] = {"front": front, "back": back}
         self.stack.addWidget(flashcard)
 
+        self.lbl_ocr_status = QtWidgets.QLabel("")
+        self.lbl_ocr_status.setObjectName("MutedLabel")
+        self.lbl_ocr_status.setWordWrap(True)
+        layout.addWidget(self.lbl_ocr_status)
         self.lbl_error = QtWidgets.QLabel("")
         self.lbl_error.setObjectName("DangerLabel")
         self.lbl_error.setWordWrap(True)
         layout.addWidget(self.lbl_error)
+        self.btn_ocr = ghost_button(
+            "Grab screen text (OCR)",
+            "Hide this dialog, screenshot the screen, and add locally recognized text to a note",
+        )
+        self.btn_ocr.clicked.connect(self._capture_ocr)
         self.btn_save = primary_button("Save capture", "Save this item to the selected local workspace")
         self.btn_save.clicked.connect(self._save)
-        dialog_footer(layout, primary=self.btn_save, close=self.reject)
+        dialog_footer(layout, primary=self.btn_save, secondary=(self.btn_ocr,), close=self.reject)
         self.cmb_kind.currentIndexChanged.connect(self.stack.setCurrentIndex)
+        initial_kind = str(self.context.get("initial_kind") or "").strip().lower()
+        if initial_kind in ("note", "task", "link", "flashcard"):
+            initial_index = self.cmb_kind.findData(initial_kind)
+            if initial_index >= 0:
+                self.cmb_kind.setCurrentIndex(initial_index)
+                self.stack.setCurrentIndex(initial_index)
 
     @staticmethod
     def _form_page():
@@ -135,6 +153,36 @@ class QuickCaptureDialog(QtWidgets.QDialog):
     @staticmethod
     def _add_field(page, label: str, field):
         page.layout().addRow(label, field)
+
+    def _capture_ocr(self):
+        """Optionally screenshot the screen and add local OCR text to a note."""
+        self.lbl_error.setText("")
+        self.lbl_ocr_status.setText("Reading the screen with local OCR...")
+        self.btn_ocr.setEnabled(False)
+        QtWidgets.QApplication.processEvents()
+        try:
+            text, error = capture_screen_ocr(self)
+        finally:
+            self.btn_ocr.setEnabled(True)
+        if error:
+            self.lbl_ocr_status.setText("")
+            self.lbl_error.setText(f"Screen OCR failed: {error}")
+            return
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            self.lbl_ocr_status.setText("")
+            self.lbl_error.setText("No readable text was found on the screen.")
+            return
+        note_index = self.cmb_kind.findData("note")
+        if note_index >= 0:
+            self.cmb_kind.setCurrentIndex(note_index)
+            self.stack.setCurrentIndex(note_index)
+        fields = self._forms["note"]
+        existing = fields["content"].toPlainText().strip()
+        fields["content"].setPlainText(f"{existing}\n\n{cleaned}".strip() if existing else cleaned)
+        if not fields["title"].text().strip():
+            fields["title"].setText("Screen capture")
+        self.lbl_ocr_status.setText(f"Added {len(cleaned)} characters from the screen. Review before saving.")
 
     def _save(self):
         kind = self.cmb_kind.currentData()

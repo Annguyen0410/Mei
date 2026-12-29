@@ -1,5 +1,14 @@
 # Feature integration map
 
+> **1.1 additions (ADR-0011):** selection bubble (`browser/browser_page.py`
+> `mei-capture://` → `AppShell` web-tools mixin) → `highlight_service` /
+> Quick Capture; Library → Highlights dialog, Study Pack `.meipack` dialog and
+> offline snapshot save/search; AI workspace → `browser_agent_controller` +
+> browser agent dialog (opt-in policy, approval, log, Stop/Undo) and
+> `study_builder` dialog (preview queue); Review → Insights dialog + optional FSRS
+> (`review_advanced`); onboarding → Starter Packs; Quick Capture → optional local
+> Windows OCR (`ocr_service` + `ui/screen_ocr.py`).
+
 Each entry lists what a change to that feature can affect. Use it to decide which tests
 and documents a change needs.
 

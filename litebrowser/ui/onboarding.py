@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from litebrowser.core import app_version, prefs
 from litebrowser.qt import QtCore, QtGui, QtWidgets
-from litebrowser.services import anki_service, study_ritual
+from litebrowser.services import anki_service, starter_packs, study_ritual
 from litebrowser.ui import theme, theme_art
 from litebrowser.ui.dialogs.common import (
     _stylesheet,
@@ -591,6 +591,34 @@ def show_onboarding(shell) -> None:
         )
 
     btn_anki.clicked.connect(_import_anki)
+    imp_layout.addWidget(QtWidgets.QLabel("Or start quickly with a Starter Pack (optional):"))
+    pack_row = QtWidgets.QHBoxLayout()
+    pack_row.setSpacing(8)
+    for pack in starter_packs.list_starter_packs():
+        pack_button = ghost_button(pack["name"], pack.get("description", ""))
+        pack_button.setProperty("starterPackId", pack["id"])
+
+        def _apply_pack(_checked=False, pack_id=pack["id"]):
+            try:
+                result = starter_packs.apply_starter_pack(shell.profile_dir, pack_id)
+            except (OSError, ValueError, RuntimeError) as exc:
+                QtWidgets.QMessageBox.warning(dlg, "Starter pack", f"Could not add this pack:\n{exc}")
+                return
+            if result.get("already_applied"):
+                QtWidgets.QMessageBox.information(dlg, "Starter pack", f"The {result.get('name', pack_id)} pack is already in this profile.")
+                return
+            QtWidgets.QMessageBox.information(
+                dlg,
+                "Starter pack added",
+                f"{result.get('name', pack_id)} pack is ready: {result.get('notes', 0)} notes, "
+                f"{result.get('cards', 0)} flashcards, {result.get('tasks', 0)} tasks, and a sample desk.",
+            )
+            shell.refresh_shell()
+
+        pack_button.clicked.connect(_apply_pack)
+        pack_row.addWidget(pack_button)
+    pack_row.addStretch(1)
+    imp_layout.addLayout(pack_row)
     imp_layout.addStretch(1)
     body_layout.addWidget(import_page)
 

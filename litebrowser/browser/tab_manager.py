@@ -638,6 +638,12 @@ class TabManager:
         browser.page().linkHovered.connect(
             lambda url, b=browser: self.window.on_link_hovered(url, b)
         )
+        capture_handler = getattr(self.window, "_on_page_capture_action", None)
+        if callable(capture_handler) and hasattr(browser.page(), "captureActionRequested"):
+            try:
+                browser.page().captureActionRequested.connect(capture_handler)
+            except Exception as exc:
+                _log.debug("host cannot receive selection capture actions: %s", exc)
         # Signal-based audible tracking (replaces the v6.5 5s poll): the rail
         # mini-player appears the moment a tab starts playing.
         if hasattr(browser.page(), "recentlyAudibleChanged"):

@@ -357,39 +357,91 @@ def build_text_highlight_js(enabled: bool = True) -> str:
             }
 
             var bubble = null;
+            function currentSelectionText() {
+                try {
+                    var sel = window.getSelection();
+                    if (sel) return sel.toString();
+                } catch (e) {}
+                return '';
+            }
+            function sendCapture(action, text) {
+                try {
+                    if (!text) return;
+                    var trimmed = text.slice(0, 4000);
+                    var base = 'mei-capture://' + action +
+                        '?text=' + encodeURIComponent(trimmed) +
+                        '&title=' + encodeURIComponent(document.title || '') +
+                        '&url=' + encodeURIComponent(location.href || '');
+                    var link = document.createElement('a');
+                    link.href = base;
+                    link.style.display = 'none';
+                    document.documentElement.appendChild(link);
+                    link.click();
+                    link.remove();
+                } catch (e) {}
+            }
             function getBubble() {
                 if (bubble) return bubble;
                 bubble = document.createElement('div');
                 bubble.id = 'lite-copy-bubble';
-                bubble.setAttribute('role', 'button');
-                bubble.textContent = '\uD83D\uDCCB Copy';
+                bubble.setAttribute('role', 'toolbar');
+                bubble.setAttribute('aria-label', 'Selection actions');
                 bubble.style.cssText = [
                     'position:fixed', 'z-index:2147483647',
-                    'background:#f5b942', 'color:#2b1c0a',
-                    'border:1px solid #d99a2b', 'border-radius:7px',
-                    'padding:5px 12px', 'cursor:pointer',
-                    'font:600 13px/1.4 "Segoe UI", Arial, sans-serif',
+                    'background:#2b1c0a', 'color:#fdf8ec',
+                    'border:1px solid #d99a2b', 'border-radius:8px',
+                    'padding:3px', 'cursor:default',
+                    'font:600 12px/1.4 "Segoe UI", Arial, sans-serif',
                     'box-shadow:0 3px 10px rgba(0,0,0,.4)',
-                    'display:none', 'user-select:none', '-webkit-user-select:none'
+                    'display:none', 'gap:2px', 'align-items:center',
+                    'user-select:none', '-webkit-user-select:none'
                 ].join(';');
+                var specs = [
+                    ['copy', '\uD83D\uDCCB Copy'],
+                    ['highlight', 'Highlight'],
+                    ['note', 'Note'],
+                    ['card', 'Card'],
+                    ['task', 'Task'],
+                    ['desk', 'Desk']
+                ];
+                for (var si = 0; si < specs.length; si++) {
+                    (function(action, label) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.setAttribute('data-mei-action', action);
+                        btn.textContent = label;
+                        btn.style.cssText = [
+                            'border:0', 'background:transparent', 'color:#fdf8ec',
+                            'border-radius:5px', 'padding:4px 8px', 'cursor:pointer',
+                            'font:600 12px/1.4 "Segoe UI", Arial, sans-serif'
+                        ].join(';');
+                        if (action === 'copy') btn.style.background = '#f5b942', btn.style.color = '#2b1c0a';
+                        btn.addEventListener('mousedown', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                        });
+                        btn.addEventListener('click', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            var text = currentSelectionText();
+                            if (!text) { hideBubble(); return; }
+                            if (action === 'copy') {
+                                copyText(text);
+                                flashCopied();
+                                hideBubble();
+                                try { window.getSelection().removeAllRanges(); } catch (e) {}
+                            } else {
+                                sendCapture(action, text);
+                                hideBubble();
+                                try { window.getSelection().removeAllRanges(); } catch (e) {}
+                            }
+                        });
+                        bubble.appendChild(btn);
+                    })(specs[si][0], specs[si][1]);
+                }
                 bubble.addEventListener('mousedown', function(ev) {
                     ev.preventDefault();
                     ev.stopPropagation();
-                });
-                bubble.addEventListener('click', function(ev) {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    var text = '';
-                    try {
-                        var sel = window.getSelection();
-                        if (sel) text = sel.toString();
-                    } catch (e) {}
-                    if (text) {
-                        copyText(text);
-                        flashCopied();
-                    }
-                    hideBubble();
-                    try { window.getSelection().removeAllRanges(); } catch (e) {}
                 });
                 document.body.appendChild(bubble);
                 return bubble;
@@ -420,10 +472,12 @@ def build_text_highlight_js(enabled: bool = True) -> str:
             function flashCopied() {
                 try {
                     if (!bubble) return;
-                    var old = bubble.textContent;
-                    bubble.textContent = '\u2713 Copied';
+                    var btn = bubble.querySelector('button[data-mei-action="copy"]');
+                    if (!btn) return;
+                    var old = btn.textContent;
+                    btn.textContent = '\u2713 Copied';
                     setTimeout(function() {
-                        if (bubble) bubble.textContent = old;
+                        if (btn) btn.textContent = old;
                     }, 900);
                 } catch (e) {}
             }
@@ -446,13 +500,14 @@ def build_text_highlight_js(enabled: bool = True) -> str:
                         return;
                     }
                     var b = getBubble();
-                    var left = rect.left + rect.width / 2 - 40;
-                    var top = rect.top - 36;
+                    b.style.display = 'flex';
+                    var width = b.offsetWidth || 280;
+                    var left = rect.left + rect.width / 2 - width / 2;
+                    var top = rect.top - 40;
                     if (top < 4) top = rect.bottom + 8;
-                    left = Math.max(4, Math.min(left, window.innerWidth - 100));
+                    left = Math.max(4, Math.min(left, window.innerWidth - width - 4));
                     b.style.left = Math.round(left) + 'px';
                     b.style.top = Math.round(top) + 'px';
-                    b.style.display = 'block';
                 } catch (e) {
                     hideBubble();
                 }
@@ -463,7 +518,7 @@ def build_text_highlight_js(enabled: bool = True) -> str:
                 if (ev.key === 'Shift') setTimeout(showBubble, 10);
             });
             document.addEventListener('mousedown', function(ev) {
-                try { if (bubble && ev.target !== bubble) hideBubble(); } catch (e) {}
+                try { if (bubble && !bubble.contains(ev.target)) hideBubble(); } catch (e) {}
             }, true);
             document.addEventListener('scroll', hideBubble, true);
             document.addEventListener('keydown', function(ev) {
@@ -514,11 +569,21 @@ def ensure_text_highlight_script(profile, enabled: bool, base_dir=None) -> None:
             except Exception as exc:
                 _log.warning("could not remove the text-highlight script: %s", exc)
         return
+    desired_source = build_text_highlight_js(True)
     if existing is not None and not (hasattr(existing, "isNull") and existing.isNull()):
-        return
+        try:
+            if existing.sourceCode() == desired_source:
+                return
+        except Exception:
+            pass
+        try:
+            scripts.remove(existing)
+        except Exception as exc:
+            _log.warning("could not refresh the text-highlight script: %s", exc)
+            return
     script = QWebEngineScript()
     script.setName(_TEXT_HIGHLIGHT_SCRIPT_NAME)
-    script.setSourceCode(build_text_highlight_js(True))
+    script.setSourceCode(desired_source)
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
     script.setRunsOnSubFrames(False)
@@ -559,6 +624,8 @@ def ensure_chrome_compat_script(profile, base_dir=None) -> None:
 class BrowserPage(QWebEnginePage):
     #: Emitted when a ``file://`` document outside the trusted roots was refused.
     localContentBlocked = pyqtSignal(str)
+    #: Emitted when the selection bubble asks the host to capture selected text.
+    captureActionRequested = pyqtSignal(str)
 
     def __init__(self, profile, parent, base_dir=None, host=None):
         super().__init__(profile, parent)
@@ -700,6 +767,15 @@ class BrowserPage(QWebEnginePage):
         self._local_roots_cache = (extra, roots)
         return roots
 
+    def _dispatch_capture_action(self, url, is_main_frame):
+        """Emit one selection-bubble action from the main frame only."""
+        try:
+            target = url.toString() if hasattr(url, "toString") else str(url)
+            if is_main_frame:
+                self.captureActionRequested.emit(target)
+        except Exception as exc:  # noqa: BLE001 - a bad URL is simply ignored
+            _log.debug("could not dispatch selection capture action: %s", exc)
+
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         """Refuse untrusted ``file://`` documents before they can load.
 
@@ -720,6 +796,9 @@ class BrowserPage(QWebEnginePage):
             scheme = str(url.scheme() if hasattr(url, "scheme") else "").lower()
         except Exception:  # noqa: BLE001 - an unreadable URL is not a file: document
             scheme = ""
+        if scheme == "mei-capture":
+            self._dispatch_capture_action(url, is_main_frame)
+            return False
         if scheme != "file":
             return super().acceptNavigationRequest(url, nav_type, is_main_frame)
 

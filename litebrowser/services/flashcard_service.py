@@ -142,38 +142,59 @@ def due_cards(base_dir: str, now: int | None = None) -> list[dict]:
 
 
 @profile_transaction
-def review_card(base_dir: str, card_id: str, grade: str) -> dict | None:
-    """Apply one SM-2 review; grade in {again, hard, good, easy}."""
+def review_card(base_dir: str, card_id: str, grade: str, *, now: int | None = None) -> dict | None:
+    """Apply one review; grade in {again, hard, good, easy}.
+
+    Uses the original SM-2 scheduler by default.  When the profile opted into
+    ``review_scheduler = "fsrs"`` (see ``review_advanced``) the card is updated
+    with the FSRS-style scheduler instead; existing card fields are preserved
+    and the review is appended to the profile's optional review history log.
+    """
     grade = (grade or "").strip().lower()
     if grade not in ("again", "hard", "good", "easy"):
         return None
+    from litebrowser.services import review_advanced
+
+    scheduler = review_advanced.scheduler_mode(base_dir)
     cards = load_cards(base_dir)
     for card in cards:
         if card.get("id") != card_id:
             continue
-        ease = float(card.get("ease", 2.5) or 2.5)
-        interval = float(card.get("interval", 0) or 0)
-        now = int(time.time())
-        if grade == "again":
-            ease = max(_EASE_MIN, ease - 0.20)
-            interval = 0
-            card["lapses"] = int(card.get("lapses", 0) or 0) + 1
-            due = now + 10 * 60  # 10 minutes: a same-session retry feel
+        interval_before = float(card.get("interval", 0) or 0)
+        timestamp = int(now if now is not None else time.time())
+        if scheduler == review_advanced.SCHEDULER_FSRS:
+            card = review_advanced.apply_fsrs_review(card, grade, timestamp)
         else:
-            factor = {"hard": 1.2, "good": ease, "easy": ease * 1.3}[grade]
-            if grade == "hard":
-                ease = max(_EASE_MIN, ease - 0.15)
-            elif grade == "easy":
-                ease = min(_EASE_MAX, ease + 0.05)
-            interval = 1 if interval < 1 else interval * factor
-            due = now + int(interval * 86400)
-        card.update({"ease": round(ease, 3), "interval": round(interval, 2), "due": due})
-        card["reviews"] = int(card.get("reviews", 0) or 0) + 1
+            ease = float(card.get("ease", 2.5) or 2.5)
+            interval = float(card.get("interval", 0) or 0)
+            if grade == "again":
+                ease = max(_EASE_MIN, ease - 0.20)
+                interval = 0
+                card["lapses"] = int(card.get("lapses", 0) or 0) + 1
+                due = timestamp + 10 * 60  # 10 minutes: a same-session retry feel
+            else:
+                factor = {"hard": 1.2, "good": ease, "easy": ease * 1.3}[grade]
+                if grade == "hard":
+                    ease = max(_EASE_MIN, ease - 0.15)
+                elif grade == "easy":
+                    ease = min(_EASE_MAX, ease + 0.05)
+                interval = 1 if interval < 1 else interval * factor
+                due = timestamp + int(interval * 86400)
+            card.update({"ease": round(ease, 3), "interval": round(interval, 2), "due": due})
+            card["reviews"] = int(card.get("reviews", 0) or 0) + 1
         save_cards(base_dir, cards)
         history_service.log_event(
             base_dir, "flashcard-review", card.get("front", "")[:80], grade,
             {"card_id": card_id, "interval": card["interval"]},
         )
+        review_advanced.append_review_event(base_dir, {
+            "card_id": card_id,
+            "grade": grade,
+            "reviewed_at": timestamp,
+            "scheduler": scheduler,
+            "interval_before": interval_before,
+            "interval_after": card.get("interval", 0),
+        })
         return card
     return None
 

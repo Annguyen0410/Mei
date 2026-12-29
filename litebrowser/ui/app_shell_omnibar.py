@@ -499,6 +499,12 @@ class OmnibarMixin:
 
     def open_library_item(self, data: dict):
         kind = data.get("kind", "")
+        if kind == "snapshot":
+            self.open_offline_snapshot(data.get("id", ""))
+            return
+        if kind == "highlight":
+            self.open_highlights_dialog()
+            return
         if kind == "research_workspace":
             if not self.switch_workspace("browser"):
                 return

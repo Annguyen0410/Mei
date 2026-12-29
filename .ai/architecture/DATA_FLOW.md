@@ -24,6 +24,17 @@ bounded and every reader treats a malformed file as "skip this row", not "crash"
 | Extension imports | `extension_imports.json` | `services/extension_bridge.py` | tab import UI |
 | Favicons | `favicons/*.png` | engine (`iconChanged` → file) | tab rows, new tab |
 | Logs | `logs/` | `core/log.py` | diagnostics |
+| Web highlights / annotations | `highlights.json` (v1) | `services/highlight_service.py` | Highlights dialog, page-load repaint, Library search |
+| Browser-agent policy / action log | `agent_policy.json`, `agent_log.json` | `services/browser_agent_service.py` | Browser agent dialog/controller (fill values redacted) |
+| Offline snapshots | `snapshots/<id>.html` + `.txt`, `snapshots.json` | `services/offline_snapshot_service.py` | Library search, saved-page offline open |
+| Review history | `review_history.json` | `services/review_advanced.py` | Review Insights (forecast/heatmap/memory rate/leeches) |
+| Starter pack markers | `prefs.json` (`starter_packs_applied`) | `services/starter_packs.py` via `core/prefs.py` | onboarding (idempotency) |
+
+New in 1.1: reading progress for saved pages is written back to the existing
+`saved_pages` store via `life_service.set_reading_progress`; Study Builder writes
+only through the existing note/flashcard/planner services; Study Packs are export
+files only, not a second live store. Private profiles skip highlights, captures,
+snapshots and reading progress.
 
 Secrets are **excluded** from backups, sync, and AI indexing (see `storage_catalog.py`).
 

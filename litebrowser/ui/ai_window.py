@@ -449,8 +449,18 @@ class AIWindow(QMainWindow):
         self.btn_reindex = QPushButton("Rebuild index")
         self.btn_reindex.setObjectName("QuietButton")
         self.btn_reindex.setToolTip("Rebuild the local workspace index used by RAG")
+        self.btn_study_builder = QPushButton("Study builder")
+        self.btn_study_builder.setObjectName("QuietButton")
+        self.btn_study_builder.setToolTip("Turn the current page, selection, or a note into study material for approval")
+        self.btn_study_builder.clicked.connect(self._open_study_builder)
+        self.btn_browser_agent = QPushButton("Browser agent")
+        self.btn_browser_agent.setObjectName("QuietButton")
+        self.btn_browser_agent.setToolTip("Plan and approve actions that control the browser safely")
+        self.btn_browser_agent.clicked.connect(self._open_browser_agent)
         tools_row.addWidget(self.btn_capture_screenshot)
         tools_row.addWidget(self.btn_reindex)
+        tools_row.addWidget(self.btn_study_builder)
+        tools_row.addWidget(self.btn_browser_agent)
         tools_row.addStretch(1)
         setup_panel_layout.addLayout(tools_row)
         # The fold that used to be this instant show/hide is wired below, once
@@ -472,6 +482,21 @@ class AIWindow(QMainWindow):
         self.btn_ask.setAccessibleName("Ask assistant")
         prompt_row.addWidget(self.btn_ask)
         ask_body_layout.addLayout(prompt_row)
+
+        agent_row = QHBoxLayout()
+        agent_row.setSpacing(6)
+        self.btn_agent_quick = QPushButton("Control browser")
+        self.btn_agent_quick.setObjectName("QuietButton")
+        self.btn_agent_quick.setToolTip("Agentic browser control: plan, approve, run, stop, undo")
+        self.btn_agent_quick.clicked.connect(self._open_browser_agent)
+        self.btn_study_quick = QPushButton("Study builder")
+        self.btn_study_quick.setObjectName("QuietButton")
+        self.btn_study_quick.setToolTip("Turn this page, selection, or a note into study material for approval")
+        self.btn_study_quick.clicked.connect(self._open_study_builder)
+        agent_row.addWidget(self.btn_agent_quick)
+        agent_row.addWidget(self.btn_study_quick)
+        agent_row.addStretch(1)
+        ask_body_layout.addLayout(agent_row)
 
         # Consent is a first-class block, not a set of checkboxes that vanish
         # at narrow widths while still affecting what leaves the device.
@@ -1269,6 +1294,80 @@ class AIWindow(QMainWindow):
     def _use_prompt(self, prompt):
         self.ed_question.setText(prompt)
         self.ed_question.setFocus()
+
+    # -- agentic browser tools ---------------------------------------------
+    def _notify_host_refresh(self):
+        current = self.parentWidget()
+        while current is not None:
+            fn = getattr(current, "refresh_shell", None)
+            if callable(fn):
+                try:
+                    fn()
+                    return
+                except Exception:
+                    return
+            current = current.parentWidget()
+
+    def _show_study_builder(self, source: dict):
+        from litebrowser.ui.dialogs.study_builder_dialog import StudyBuilderDialog
+
+        dialog = StudyBuilderDialog(self.base_dir, source, self, on_applied=self._on_study_builder_applied)
+        dialog.exec_()
+
+    def _on_study_builder_applied(self, _result):
+        self._notify_host_refresh()
+
+    def _open_study_builder(self):
+        browser = self._host_browser()
+        if browser is None:
+            self._show_study_builder({})
+            return
+        try:
+            title = browser.title() or ""
+            url = browser.url().toString() or ""
+            selected = browser.selectedText() or ""
+        except Exception:
+            title, url, selected = "", "", ""
+        script = (
+            "(function(){try{return JSON.stringify({text:((document.body&&document.body.innerText)||'').slice(0,20000),"
+            "selection:(window.getSelection?window.getSelection().toString():'')});}"
+            "catch(e){return JSON.stringify({});}})()"
+        )
+
+        def ready(raw):
+            data = {}
+            if isinstance(raw, dict):
+                data = raw
+            elif isinstance(raw, str):
+                try:
+                    import json as _json
+
+                    data = _json.loads(raw)
+                except (ValueError, TypeError):
+                    data = {}
+            source = {
+                "page_title": title or str(data.get("text") or "")[:80],
+                "page_url": url,
+                "page_text": str(data.get("text") or ""),
+                "selection": selected or str(data.get("selection") or ""),
+            }
+            if not self._closing:
+                self._show_study_builder(source)
+
+        try:
+            browser.page().runJavaScript(script, ready)
+        except Exception:
+            self._show_study_builder({"page_title": title, "page_url": url, "selection": selected})
+
+    def _open_browser_agent(self):
+        from litebrowser.ui.browser_agent_controller import BrowserAgentController
+        from litebrowser.ui.dialogs.browser_agent_dialog import BrowserAgentDialog
+
+        owner = self._host_browser_page() or self.parentWidget()
+        controller = BrowserAgentController(self.base_dir, owner, parent=self)
+        dialog = BrowserAgentDialog(self.base_dir, controller, self)
+        dialog.exec_()
+        self._notify_host_refresh()
 
     def _load_settings(self):
         data = prefs.load_ai_settings(self.base_dir)

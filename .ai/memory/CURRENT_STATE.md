@@ -50,6 +50,17 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `Mei.exe` + `web_support` were updated to 1.0.5.1 and smoke-tested; the old
   temporary update packages/updater folders were swept by
   `cleanup_old_artifacts()` (11 items, 200.8 MB freed).
+- Feature release 1.1.0.0 on 2026-12-29 adds persistent highlights, agentic
+  browser control, AI Study Builder, `.meipack` Study Packs, optional FSRS review
+  insights, offline snapshots + reading progress, Starter Packs, and local Quick
+  Capture OCR (ADR-0011). New stores: `highlights.json`, `agent_policy.json`,
+  `agent_log.json`, `snapshots.json` + `snapshots/`, `review_history.json`.
+  Regression coverage lives in `tests/test_highlights.py`,
+  `tests/test_browser_agent.py`, `tests/test_study_builder.py`,
+  `tests/test_study_pack.py`, `tests/test_review_advanced.py`,
+  `tests/test_offline_snapshots.py`, `tests/test_starter_packs.py` and
+  `tests/test_ocr.py`. Validation: **3775 passed, 54 skipped, 1665 subtests
+  passed**; Ruff F-rules passed.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

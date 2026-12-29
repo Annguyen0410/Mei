@@ -1,5 +1,15 @@
 # Security boundaries
 
+> **1.1 agent control boundary (ADR-0011):** `browser_agent_service` validates
+> http(s)-only URLs (no embedded credentials), per-profile opt-in policy and
+> allow/blocklists, blocks password/token/card selectors and secret-looking fill
+> values, caps plans at 12 steps; `ui/browser_agent_controller` refuses private
+> tabs, logs redacted params to `agent_log.json`, and stops before the next step
+> on request. Highlights/captures/offline snapshots/reading progress all skip
+> private profiles; `mei-capture://` is intercepted before navigation in the main
+> frame only. Local OCR calls Windows PowerShell + OS OCR with a bounded timeout
+> and deletes the temporary screenshot; no network request is made.
+
 ## Trust table
 
 | Component / input | Trust | Rule |

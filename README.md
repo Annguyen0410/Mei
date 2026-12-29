@@ -85,6 +85,23 @@ token and proxy password are protected with Windows DPAPI and are deliberately
 left out of backups, sync and diagnostics.
 
 </td></tr>
+<tr><td valign="top">
+
+**Annotate while you read**
+
+Select text to copy, highlight, note, make a card or task, or save to the active
+research desk. Highlights keep colors, tags and PDF page numbers in the profile,
+and private windows save nothing.
+
+</td><td valign="top">
+
+**Agent with consent**
+
+Ask the AI workspace to plan a browser task; review the bounded plan, then approve
+it. Domain policy, opt-in control, action logs, Stop and Undo keep the agentic
+browser layer reversible and transparent.
+
+</td></tr>
 </table>
 
 ## Download
@@ -103,7 +120,24 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.0.5.1
+### What is new in 1.1.0.0
+
+- **Agentic browser control:** AI workspace → **Control browser** plans navigate,
+  tab, click, fill, scroll, extract, save and wait actions, requires approval,
+  honors per-profile domain policy, blocks credential fields and private tabs,
+  logs actions with redacted values, and supports Stop and Undo.
+- **Highlights, Study Builder and Study Packs:** persistent selection-bubble
+  highlights/notes/desk saves, an approval-queue Study Builder for cards, quiz,
+  outline and plan, and selective versioned `.meipack` export/import with optional
+  AES-256-GCM encryption and merge choices.
+- **Offline reading and review insights:** atomic offline page snapshots, reading
+  progress, snapshot full-text search, optional FSRS with forecast/heatmap/leech
+  insights, Student/Research/Language Starter Packs in onboarding, and local
+  Windows OCR from the global `Ctrl+Alt+M` Quick Capture dialog.
+- See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for the full 1.1.0.0 notes and the
+  1.0.5.1 release below.
+
+### What was new in 1.0.5.1
 
 - **Automatic, loop-free updates:** startup checks download, verify and install
   new builds automatically instead of prompting every launch. The swap script

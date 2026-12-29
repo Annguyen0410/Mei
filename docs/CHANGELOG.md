@@ -4,6 +4,71 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.1.0.0 — Agentic browser control, highlights, Study Builder, Study Packs and offline reading
+>
+> This release adds the study-and-research layer that closes the gap between reading a
+> page and reviewing it: persistent highlights, an approval-first AI agent that can
+> operate the browser, AI Study Builder drafts, selective encrypted Study Packs,
+> offline snapshots with reading progress, optional FSRS review insights, Starter
+> Packs, and local OCR from the global Quick Capture overlay.
+>
+> - **Selection bubble and persistent highlights.** Selecting text on a page now
+>   shows **Copy / Highlight / Note / Card / Task / Desk**. Highlights and notes are
+>   stored per profile in `highlights.json` with color, tags, research desk, and an
+>   optional PDF page number, and are repainted when the page loads. Library →
+>   **Highlights** reviews them by page, desk, topic, color or free text, adds
+>   quote/PDF notes, edits annotations, and converts excerpts to notes or flashcards.
+>   Private tabs never save highlights or captures. The selection script refreshes
+>   automatically for existing profiles.
+> - **Agentic browser control with human approval.** AI workspace → **Control
+>   browser** plans a bounded sequence of browser actions (navigate, new/switch/close
+>   tab, click, fill, scroll, extract text, save page/note, wait, back/forward/reload)
+>   from a goal, shows the plan for review, and runs only after explicit approval.
+>   Agent control is opt-in per profile, supports an allowlist/blocklist (`*` by
+>   default only while enabled), refuses non-http(s) URLs and credential-bearing URLs,
+>   blocks password/token/card fields and secret-looking values, refuses private
+>   tabs, caps plans at 12 steps, records a redacted action log (`agent_log.json`),
+>   and provides **Stop** and **Undo** for navigation, tab, fill and scroll actions.
+>   AI-planned steps fall back to deterministic rules when no provider is configured.
+> - **AI Study Builder with preview and approval.** From the AI workspace or a page
+>   selection, generate flashcards, a quiz, an outline and a study plan with recorded
+>   sources. Every item is checkable in a preview queue; only ticked items are written
+>   through the existing flashcard, note and planner services. Page content is treated
+>   as untrusted input, private tabs are not used as a source, and the deterministic
+>   generator works with AI off.
+> - **Study Packs (`.meipack`).** Library → **Study pack** exports selected categories
+>   and individual items into a versioned, hashed pack with optional AES-256-GCM
+>   encryption, previews the contents, and imports with skip/rename/overwrite merge
+>   choices — never a silent overwrite. Supported categories include notes, tasks,
+>   flashcards, events, saved pages, tab sets, boards, planner items and highlights.
+> - **Review insights with optional FSRS.** The Review page gains an **Insights**
+>   button with a 30-day due forecast, 119-day heatmap, memory rate and leech flags.
+>   SM-2 remains the default; FSRS can be enabled per profile and migrates cards
+>   additively without rewriting SM-2 fields. Review history lives in
+>   `review_history.json`.
+> - **Offline snapshots, reading progress and snapshot search.** Library → **Save
+>   page offline** stores an atomic HTML+text snapshot with a base URL in
+>   `snapshots/` and `snapshots.json`, links it to the saved page, and reopens it in a
+>   tab. Saved pages track reading progress every few seconds once scrolled, and
+>   Library full-text search finds snapshot text. Private tabs write nothing.
+> - **Starter Packs in onboarding.** Student, Research and Language Learning packs add
+>   a sample desk, note templates, starter flashcards and starter tasks on demand
+>   during onboarding; applying a pack is additive and idempotent.
+> - **Global Quick Capture with optional local OCR.** `Ctrl+Alt+M` opens the full
+>   Quick Capture form; **Grab screen text (OCR)** screenshots the screen, hides the
+>   dialog during capture, runs Windows' built-in local OCR through PowerShell,
+>   deletes the temporary image, and inserts recognized text into a note for review.
+>   No network request or extra Python dependency is used, and unavailable OCR is
+>   reported clearly.
+> - **Regression tests:** `tests/test_highlights.py`, `tests/test_browser_agent.py`,
+>   `tests/test_study_builder.py`, `tests/test_study_pack.py`,
+>   `tests/test_review_advanced.py`, `tests/test_offline_snapshots.py`,
+>   `tests/test_starter_packs.py` and `tests/test_ocr.py` cover the new features,
+>   policy boundaries, private-browsing exclusions, redaction, stop/undo and UI
+>   flows. Full suite: **3,775 passed, 54 skipped, 1,665 subtests passed**;
+>   Ruff F-rules, architecture/orphan checks, Qt facade checks and version
+>   consistency passed.
+
 > ## 1.0.5.1 — Automatic, loop-free updates
 >
 > This patch fixes the update loop where Mei offered the same version on every

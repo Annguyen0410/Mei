@@ -442,3 +442,277 @@ class WebToolsMixin:
         if shell and hasattr(shell, "refresh_shell"):
             shell.refresh_shell()
         QMessageBox.information(self, "Library", "Current page saved to Library.")
+
+    # -- persistent highlights, selection bubble, offline snapshots, reading --
+    def _browser_is_private(self, browser=None):
+        target = browser or self.current_browser()
+        if target is None:
+            return False
+        try:
+            profile = target.page().profile()
+            return bool(profile is not None and profile.isOffTheRecord())
+        except Exception:
+            return False
+
+    def _apply_page_highlights(self, browser=None):
+        from litebrowser.services import highlight_service
+
+        target = browser or self.current_browser()
+        if target is None or self._browser_is_private(target):
+            return
+        try:
+            url = target.url().toString()
+        except Exception:
+            return
+        if not url.startswith(("http://", "https://", "file://")):
+            return
+        try:
+            items = highlight_service.highlights_for_url(self.base_dir, url)
+        except Exception as exc:
+            _log.debug("could not read saved highlights: %s", exc)
+            items = []
+        try:
+            target.page().runJavaScript(highlight_service.build_page_highlights_js(items))
+        except Exception as exc:
+            _log.debug("could not paint saved highlights: %s", exc)
+
+    def _on_page_capture_action(self, target):
+        """Handle Copy/Highlight/Note/Card/Task from the in-page selection bubble."""
+        from litebrowser.services import highlight_service, tab_sets
+
+        parsed = highlight_service.parse_capture_action(target)
+        if not parsed or not parsed.get("text"):
+            return
+        sender = None
+        sender_getter = getattr(self, "sender", None)
+        if callable(sender_getter):
+            try:
+                sender = sender_getter()
+            except Exception:
+                sender = None
+        private = False
+        try:
+            if sender is not None and hasattr(sender, "profile"):
+                profile = sender.profile()
+                private = bool(profile is not None and profile.isOffTheRecord())
+        except Exception:
+            private = False
+        browser = self.current_browser()
+        if not private:
+            private = self._browser_is_private(browser)
+        if private:
+            self._flash_status("Private tab — highlights and captures are not saved")
+            return
+        url = parsed.get("url") or ""
+        title = parsed.get("title") or ""
+        if browser is not None:
+            try:
+                if not url:
+                    url = browser.url().toString()
+                if not title:
+                    title = browser.title() or url
+            except Exception:
+                pass
+        action = parsed.get("action", "")
+        text = parsed.get("text", "")
+        if action in ("highlight", "desk"):
+            research = tab_sets.get_active_research_workspace(self.base_dir) or {}
+            active_desk = str(research.get("title") or "").strip()
+            desk_name = active_desk or ("Desk" if action == "desk" else "")
+            try:
+                highlight_service.add_highlight(
+                    self.base_dir,
+                    url,
+                    title or url or "Highlight",
+                    text,
+                    desk=desk_name,
+                    tags=["desk"] if action == "desk" else None,
+                )
+            except (OSError, ValueError, RuntimeError) as exc:
+                self._flash_status(f"Could not save highlight: {exc}")
+                return
+            self._flash_status(f"Saved to {desk_name}" if action == "desk" else "Highlight saved")
+            self._apply_page_highlights(browser)
+            shell = self._host_shell()
+            if shell is not None and hasattr(shell, "refresh_shell"):
+                try:
+                    shell.refresh_shell()
+                except Exception:
+                    pass
+            return
+        kind = {"note": "note", "card": "flashcard", "task": "task"}.get(action)
+        if not kind:
+            return
+        research = tab_sets.get_active_research_workspace(self.base_dir) or {}
+        context = {
+            "title": title,
+            "url": url,
+            "selected_text": text,
+            "initial_kind": kind,
+            "research_workspace_title": str(research.get("title") or ""),
+        }
+        shell = self._host_shell()
+        if shell is not None and hasattr(shell, "_open_quick_capture_context"):
+            shell._open_quick_capture_context(context)
+            return
+        # Standalone window without a shell: still keep the capture useful.
+        try:
+            if kind == "note":
+                from litebrowser.services import personal_service
+
+                personal_service.create_note(
+                    self.base_dir,
+                    (title or "Highlight")[:80],
+                    f"> {text}\n\nSource: {title or url}\n{url}".strip(),
+                    category="Highlights",
+                )
+                self._flash_status("Highlight saved as a note")
+            elif kind == "task":
+                life_service.add_task(self.base_dir, text[:120], notes=(title or url))
+                self._flash_status("Task created")
+            else:
+                from litebrowser.services import flashcard_service
+
+                card = flashcard_service.new_card(text[:500], f"Recalled from: {title or url}")
+                card["source_url"] = url
+                card["source_title"] = title
+                flashcard_service.add_cards(self.base_dir, [card])
+                self._flash_status("Flashcard created")
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._flash_status(f"Could not save capture: {exc}")
+
+    def save_current_page_offline(self):
+        """Save a self-contained HTML snapshot of the active page to the profile."""
+        from litebrowser.services import offline_snapshot_service
+
+        browser = self.current_browser()
+        if browser is None:
+            self._flash_status("No page to save offline")
+            return False
+        if self._browser_is_private(browser):
+            self._flash_status("Private tab — offline snapshots are not saved")
+            return False
+        try:
+            url = browser.url().toString()
+            title = browser.title() or url
+        except Exception:
+            self._flash_status("No page to save offline")
+            return False
+        if not url.startswith(("http://", "https://")):
+            self._flash_status("Only web pages can be saved offline")
+            return False
+        self._flash_status("Saving offline snapshot...")
+        script = (
+            "(function(){try{return JSON.stringify({html:document.documentElement.outerHTML,"
+            "text:((document.body&&document.body.innerText)||'').slice(0,500000)});}"
+            "catch(e){return JSON.stringify({});}})()"
+        )
+
+        def done(raw):
+            try:
+                if isinstance(raw, dict):
+                    data = raw
+                elif isinstance(raw, str):
+                    data = json.loads(raw)
+                else:
+                    data = {}
+                html = str(data.get("html") or "")
+                if not html.strip():
+                    raise ValueError("The page returned no HTML")
+                record = offline_snapshot_service.attach_snapshot(
+                    self.base_dir, url, title, html, str(data.get("text") or "")
+                )
+                self._flash_status("Offline snapshot saved")
+                shell = self._host_shell()
+                if shell is not None and hasattr(shell, "refresh_shell"):
+                    try:
+                        shell.refresh_shell()
+                    except Exception:
+                        pass
+                return record
+            except Exception as exc:  # noqa: BLE001 - report through the toast
+                _log.warning("offline snapshot failed: %s", exc)
+                self._flash_status(f"Offline snapshot failed: {exc}")
+                return None
+
+        try:
+            browser.page().runJavaScript(script, done)
+        except Exception as exc:
+            self._flash_status(f"Offline snapshot failed: {exc}")
+            return False
+        return True
+
+    def open_offline_snapshot(self, snapshot_id):
+        """Open a saved offline snapshot in a new browser tab."""
+        from litebrowser.services import offline_snapshot_service
+
+        record = offline_snapshot_service.get_snapshot(self.base_dir, snapshot_id)
+        html = offline_snapshot_service.read_snapshot_html(self.base_dir, snapshot_id)
+        if not record or not html:
+            self._flash_status("Offline snapshot is missing")
+            return False
+        self.add_new_tab(qurl="about:blank", label=record.get("title") or "Offline snapshot", is_active=True)
+        browser = self.current_browser()
+        if browser is None:
+            return False
+        browser.setHtml(html, QUrl(record.get("url") or ""))
+        self._flash_status("Opened offline snapshot")
+        return True
+
+    def _ensure_reading_progress_timer(self):
+        timer = getattr(self, "_reading_progress_timer", None)
+        if timer is None:
+            timer = QtCore.QTimer(self if isinstance(self, QtCore.QObject) else None)
+            timer.setInterval(4000)
+            timer.timeout.connect(self._track_reading_progress)
+            self._reading_progress_timer = timer
+            timer.start()
+        elif not timer.isActive():
+            timer.start()
+
+    def _track_reading_progress(self):
+        if getattr(self, "_closing", False):
+            return
+        browser = self.current_browser()
+        if browser is None or self._browser_is_private(browser):
+            return
+        try:
+            url = browser.url().toString()
+        except Exception:
+            return
+        if not url.startswith(("http://", "https://")):
+            return
+        try:
+            pages = life_service.load_saved_pages(self.base_dir)
+        except Exception:
+            return
+        saved = next((page for page in pages if page.get("url") == url), None)
+        if saved is None:
+            return
+        try:
+            old = int(saved.get("read_percent", 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            old = 0
+        script = (
+            "(function(){try{var d=document.documentElement;"
+            "var h=Math.max(document.body?document.body.scrollHeight:0,d.scrollHeight||0,1);"
+            "var top=window.scrollY||d.scrollTop||0;var view=window.innerHeight||d.clientHeight||1;"
+            "return Math.max(0,Math.min(100,Math.round(((top+view)*100)/h)));}catch(e){return null;}})()"
+        )
+
+        def done(value):
+            try:
+                percent = max(0, min(100, int(round(float(value)))))
+            except (TypeError, ValueError, OverflowError):
+                return
+            if abs(percent - old) < 2 and not (percent >= 99 and old < 99):
+                return
+            try:
+                life_service.set_reading_progress(self.base_dir, url, percent)
+            except Exception as exc:
+                _log.debug("could not store reading progress: %s", exc)
+
+        try:
+            browser.page().runJavaScript(script, done)
+        except Exception as exc:
+            _log.debug("could not read reading progress: %s", exc)

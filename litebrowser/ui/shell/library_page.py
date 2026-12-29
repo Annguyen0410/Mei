@@ -102,6 +102,26 @@ class LibraryPage(QWidget):
         search_row.addWidget(self.btn_refresh)
         toolbar_layout.addLayout(search_row)
 
+        actions_row = QHBoxLayout()
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(6)
+        self.btn_highlights = QPushButton("Highlights")
+        self.btn_highlights.setObjectName("QuietButton")
+        self.btn_highlights.setToolTip("Review persistent web highlights, annotations, and PDF/quote notes")
+        self.btn_highlights.clicked.connect(self._open_highlights)
+        self.btn_study_pack = QPushButton("Study pack")
+        self.btn_study_pack.setObjectName("QuietButton")
+        self.btn_study_pack.setToolTip("Export or import a selective .meipack study pack")
+        self.btn_study_pack.clicked.connect(self._open_study_pack)
+        self.btn_offline_page = QPushButton("Save page offline")
+        self.btn_offline_page.setObjectName("QuietButton")
+        self.btn_offline_page.setToolTip("Save an offline HTML snapshot of the active browser page")
+        self.btn_offline_page.clicked.connect(self._save_page_offline)
+        for _button in (self.btn_highlights, self.btn_study_pack, self.btn_offline_page):
+            actions_row.addWidget(_button)
+        actions_row.addStretch(1)
+        toolbar_layout.addLayout(actions_row)
+
         filter_label = QLabel("Show")
         filter_label.setObjectName("MutedLabel")
         self.library_filter_label = filter_label
@@ -182,6 +202,32 @@ class LibraryPage(QWidget):
         self.btn_refresh.clicked.connect(self.refresh)
         self.list_widget.itemDoubleClicked.connect(self._open_item)
 
+    def _open_highlights(self):
+        fn = getattr(self.shell, "open_highlights_dialog", None)
+        if callable(fn):
+            fn()
+        else:
+            from litebrowser.ui.dialogs.highlights_dialog import HighlightsDialog
+
+            HighlightsDialog(self.shell.profile_dir, self, on_changed=self.refresh).exec_()
+
+    def _open_study_pack(self):
+        fn = getattr(self.shell, "open_study_pack_dialog", None)
+        if callable(fn):
+            fn()
+        else:
+            from litebrowser.ui.dialogs.study_pack_dialog import StudyPackDialog
+
+            StudyPackDialog(self.shell.profile_dir, self, on_imported=self.refresh).exec_()
+
+    def _save_page_offline(self):
+        browser_page = getattr(self.shell, "browser_page", None)
+        save = getattr(browser_page, "save_current_page_offline", None)
+        if callable(save):
+            save()
+        elif hasattr(self.shell, "show_toast"):
+            self.shell.show_toast("Open a web page in the Browser workspace first.")
+
     def _set_library_filter(self, value: str):
         self._library_filter = value
         for key, button in self.library_filter_buttons.items():
@@ -196,8 +242,8 @@ class LibraryPage(QWidget):
             return True
         kind = (item.get("kind") or "").lower()
         mapping = {
-            "pages": {"saved-page", "browser-visit", "bookmark"},
-            "notes": {"note", "vault_note"},
+            "pages": {"saved-page", "browser-visit", "bookmark", "snapshot"},
+            "notes": {"note", "vault_note", "highlight"},
             "tasks": {"task"},
             "events": {"event", "calendar"},
             "boards": {"board", "board-node"},
@@ -214,6 +260,26 @@ class LibraryPage(QWidget):
         items = []
         if q:
             items.extend(life_service.search_everything(self.shell.profile_dir, q))
+            from litebrowser.services import highlight_service, offline_snapshot_service
+
+            for highlight in highlight_service.list_highlights(self.shell.profile_dir, query=q)[:15]:
+                items.append(
+                    {
+                        "kind": "highlight",
+                        "title": highlight.get("title") or highlight.get("url") or "Highlight",
+                        "id": highlight.get("id", ""),
+                        "subtitle": (highlight.get("note") or highlight.get("text") or "")[:240],
+                    }
+                )
+            for snapshot in offline_snapshot_service.search_snapshots(self.shell.profile_dir, q, limit=10):
+                items.append(
+                    {
+                        "kind": "snapshot",
+                        "title": snapshot.get("title") or snapshot.get("url") or "Offline snapshot",
+                        "id": snapshot.get("id", ""),
+                        "subtitle": snapshot.get("snippet") or snapshot.get("url", ""),
+                    }
+                )
             for _score, doc in retriever.search(self.shell.profile_dir, q, top_k=10):
                 mapped_kind = doc.source
                 mapped_id = doc.url

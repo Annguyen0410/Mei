@@ -914,22 +914,11 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self._hotkey_msg_id = None
 
     def _open_quick_note_overlay(self):
-        """Global quick capture: focus Mei, jump to a fresh note box."""
+        """Global Quick Capture overlay (Ctrl+Alt+M) — note, task, link, or card."""
         self.showNormal()
         self.raise_()
         self.activateWindow()
-        if not self.switch_workspace("personal"):
-            return
-        page = self.personal_page
-        if not page._flush_note_edits():
-            return
-        note = personal_service.create_note(self.profile_dir, time.strftime("Quick capture %Y-%m-%d %H-%M"), "", "Inbox")
-        page._refresh_notes()
-        page.select_note(note["id"])
-        if hasattr(page, "_switch_page"):
-            page._switch_page("notes")
-        if hasattr(page, "note_editor"):
-            page.note_editor.setFocus()
+        self.open_quick_capture()
 
     def show_toast(self, message: str):
         """Small bottom-of-window confirmation (paper pill, sage dot, 3s).
@@ -1262,16 +1251,32 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
     def open_quick_capture(self):
         """Open the review-first capture flow and save through existing stores."""
-        from litebrowser.services import flashcard_service, tab_sets
         from litebrowser.ui.dialogs.quick_capture import QuickCaptureDialog
 
         dialog = QuickCaptureDialog(self.profile_dir, self._quick_capture_context(), self)
         if dialog.exec() != QDialog.Accepted:
             return
-        payload = dialog.capture_payload
-        if not payload:
+        if dialog.capture_payload:
+            self._save_quick_capture_payload(dialog.capture_payload)
+
+    def _open_quick_capture_context(self, context: dict):
+        """Open the capture dialog with a context supplied by a page bubble."""
+        from litebrowser.ui.dialogs.quick_capture import QuickCaptureDialog
+
+        dialog = QuickCaptureDialog(self.profile_dir, context if isinstance(context, dict) else {}, self)
+        if dialog.exec() != QDialog.Accepted:
             return
-        kind = payload["kind"]
+        if dialog.capture_payload:
+            self._save_quick_capture_payload(dialog.capture_payload)
+
+    def _save_quick_capture_payload(self, payload: dict):
+        from litebrowser.services import flashcard_service, tab_sets
+
+        if not isinstance(payload, dict):
+            return
+        kind = payload.get("kind")
+        if kind not in ("note", "task", "link", "flashcard"):
+            return
         research = tab_sets.get_active_research_workspace(self.profile_dir)
         reference_type = {"note": "note", "task": "task", "link": "saved_page", "flashcard": "flashcard"}.get(kind)
         reference_id = ""
@@ -1281,14 +1286,14 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
                     self.profile_dir,
                     payload["title"],
                     payload["content"] or f"# {payload['title']}\n\n",
-                    category=payload["category"],
+                    category=payload.get("category") or "General",
                 )
                 reference_id = str(item.get("id") or "")
                 self.refresh_shell()
                 if self.switch_workspace("personal"):
                     self.personal_page.select_note(item["id"])
             elif kind == "task":
-                item = life_service.add_task(self.profile_dir, payload["title"], notes=payload["notes"] or None)
+                item = life_service.add_task(self.profile_dir, payload["title"], notes=payload.get("notes") or None)
                 reference_id = str(item.get("id") or "")
                 self.refresh_shell()
                 if self.switch_workspace("personal"):
@@ -1324,6 +1329,41 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
                 self.refresh_shell()
         self._insight_cache = None
         self._flash_status(f"Saved {kind}")
+
+    def open_highlights_dialog(self):
+        """Open the persistent highlights & annotations review window."""
+        from litebrowser.ui.dialogs.highlights_dialog import HighlightsDialog
+
+        dialog = HighlightsDialog(
+            self.profile_dir,
+            self,
+            on_open_url=self._open_url_in_browser,
+            on_changed=self.refresh_shell,
+        )
+        dialog.exec_()
+
+    def open_study_pack_dialog(self):
+        """Open selective .meipack export / preview / merge import."""
+        from litebrowser.ui.dialogs.study_pack_dialog import StudyPackDialog
+
+        dialog = StudyPackDialog(self.profile_dir, self, on_imported=self.refresh_shell)
+        dialog.exec_()
+
+    def _open_url_in_browser(self, url: str):
+        if not url:
+            return
+        if not self.switch_workspace("browser"):
+            return
+        self.browser_page.url_bar.setText(str(url))
+        self.browser_page.navigate()
+
+    def open_offline_snapshot(self, snapshot_id: str) -> bool:
+        """Open a saved offline HTML snapshot in the browser workspace."""
+        if not snapshot_id:
+            return False
+        if not self.switch_workspace("browser"):
+            return False
+        return bool(self.browser_page.open_offline_snapshot(snapshot_id))
 
     def _theme_status_text(self) -> str:
         """Theme + accent in one indicator — they belong together and the pair

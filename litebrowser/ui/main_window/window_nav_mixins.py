@@ -508,6 +508,8 @@ class NavLifecycleMixin:
             )
         for js in js_queue:
             browser.page().runJavaScript(js)
+        self._apply_page_highlights(browser)
+        self._ensure_reading_progress_timer()
         # Loading a page never releases a vault secret on its own (F-40): the
         # load path only records that a saved login may apply here, and the fill
         # itself waits for Ctrl+Shift+L (``fill_saved_login``). Injecting on

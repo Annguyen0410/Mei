@@ -88,7 +88,7 @@ command prefills the box so you can finish the argument.
 | `F1` | Open the Help & Guide hub (features, shortcuts, every command) |
 | `Ctrl+K` | Focus the omnibar (select existing text) |
 | `Ctrl+1 … Ctrl+7` | Switch workspace: Home, Browser, History, AI, Personal, Library, Settings |
-| `Ctrl+Alt+M` | Quick-note overlay from anywhere in Windows |
+| `Ctrl+Alt+M` | Quick Capture from anywhere in Windows (note, task, link, card, or optional local screen OCR) |
 
 ### Browser
 

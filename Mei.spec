@@ -6,7 +6,7 @@ from PyInstaller.utils.hooks import collect_all
 # staged by tools/build_release.py / build_exe.bat (sync_web_support.py filters
 # out private stores and logs); it is embedded in Mei.exe and mirrored to the
 # user's data root on first launch, so no folder is needed beside the exe.
-datas = [('icon.png', '.'), ('icon.ico', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('litebrowser\\ui\\assets', 'litebrowser\\ui\\assets'), ('dist\\web_support', 'web_support')]
+datas = [('icon.png', '.'), ('icon.ico', '.'), ('icon-dark.png', '.'), ('icon-dark.ico', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('litebrowser\\ui\\assets', 'litebrowser\\ui\\assets'), ('dist\\web_support', 'web_support')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('cryptography')

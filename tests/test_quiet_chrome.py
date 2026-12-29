@@ -41,7 +41,7 @@ def _quiet_profile(tmp, motion="reduce"):
 
 
 class TestBrandNeverCoveredAt960(unittest.TestCase):
-    """Screenshot test: at 960px wide (rail collapsed) the "M" brand mark is
+    """Screenshot test: at 960px wide (rail collapsed) the cup brand mark is
     fully drawn and nothing floats over it. The empty feature popup used to
     show itself at (0, 0) and sit on the brand until the first outside click."""
 
@@ -85,10 +85,16 @@ class TestBrandNeverCoveredAt960(unittest.TestCase):
         def assert_brand_clear():
             top_left, size = brand_rect()
             image = shell.grab().toImage()
+            background = image.pixelColor(top_left.x(), top_left.y())
             ink = 0
             for x in range(top_left.x(), top_left.x() + size.width()):
                 for y in range(top_left.y(), top_left.y() + size.height()):
-                    if image.pixelColor(x, y).value() < 140:
+                    color = image.pixelColor(x, y)
+                    if max(
+                        abs(color.red() - background.red()),
+                        abs(color.green() - background.green()),
+                        abs(color.blue() - background.blue()),
+                    ) > 35:
                         ink += 1
             assert ink >= 25, "brand mark is covered or not drawn (ink=%d)" % ink
 

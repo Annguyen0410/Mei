@@ -15,7 +15,10 @@ from litebrowser.ui.icons import app_icon
 class MeiTray(QSystemTrayIcon):
     def __init__(self, shell):
         self.shell = shell
-        icon = app_icon(getattr(shell, "app_dir", None))
+        icon = app_icon(
+            getattr(shell, "app_dir", None),
+            dark=bool(getattr(shell, "_brand_dark", False)),
+        )
         if icon.isNull():
             fallback = getattr(shell, "windowIcon", None)
             if callable(fallback):

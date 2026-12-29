@@ -2,11 +2,12 @@
 
 The layout pass removed the rail's duplicate brand and uppercase section
 headings, gave the shell and workspaces a calmer rhythm, and flattened the
-double sidebar/box chrome. The icon pass replaced the pale sand tile (which
-disappeared on a light Windows taskbar at 16-32px) with a high-contrast
-espresso logo tile: a cream "M" monogram and a small gold bean, and registers
-the AppUserModelID before QApplication so the taskbar entry is identified from
-the first frame.
+double sidebar/box chrome. The icon pass uses the illustrated quiet-table cup
+mark (sage porcelain, terracotta coffee, pale steam and coral strokes) on a
+light cream tile and a dark espresso tile; the shell, new-tab header and taskbar
+switch between the light and dark cut-outs with the resolved theme, and the
+AppUserModelID is registered before QApplication so the taskbar entry is
+identified from the first frame.
 """
 import os
 import struct
@@ -53,23 +54,52 @@ def _ico_sizes(path):
 
 
 def test_app_icon_has_taskbar_sizes_and_high_contrast_artwork():
-    icon = icons.app_icon(ROOT)
-    assert not icon.isNull()
-    available = {(size.width(), size.height()) for size in icon.availableSizes()}
-    for size in ((16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48)):
-        assert size in available, (size, available)
+    for dark, filename in ((False, "icon.png"), (True, "icon-dark.png")):
+        icon = icons.app_icon(ROOT, dark=dark)
+        assert not icon.isNull(), filename
+        available = {(size.width(), size.height()) for size in icon.availableSizes()}
+        for size in ((16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48)):
+            assert size in available, (filename, size, available)
 
-    image = QtGui.QImage(os.path.join(ROOT, "icon.png"))
-    assert not image.isNull()
-    assert image.hasAlphaChannel()
-    assert image.pixelColor(0, 0).alpha() == 0, "outside the rounded tile must stay transparent"
+        image = QtGui.QImage(os.path.join(ROOT, filename))
+        assert not image.isNull(), filename
+        assert image.hasAlphaChannel()
+        assert image.pixelColor(0, 0).alpha() == 0, (
+            "outside the rounded tile must stay transparent: " + filename
+        )
 
-    # Sample the deep espresso tile ground against the cream M monogram stroke:
-    # the mark must stay clearly legible on both light and dark taskbars.
-    ground = image.pixelColor(100, 300)
-    mark = image.pixelColor(300, 380)
-    assert ground.alpha() > 200 and mark.alpha() > 200
-    assert abs(_luminance(ground) - _luminance(mark)) > 0.35
+        # Sample the tile ground against the cup/steam artwork: the mark must
+        # stay clearly legible on both light and dark taskbars.
+        ground = image.pixelColor(100, 300)
+        mark = image.pixelColor(320, 300)
+        assert ground.alpha() > 200 and mark.alpha() > 200
+        assert abs(_luminance(ground) - _luminance(mark)) > 0.35, filename
+
+
+def test_theme_logo_assets_and_dark_icon_selection():
+    for name in ("brand_light.png", "brand_dark.png"):
+        path = os.path.join(ROOT, "litebrowser", "ui", "assets", name)
+        assert os.path.isfile(path), name
+        image = QtGui.QImage(path)
+        assert not image.isNull() and image.hasAlphaChannel(), name
+        assert image.pixelColor(0, 0).alpha() == 0, f"{name} must be a transparent cut-out"
+
+    assert icons.app_icon_path(ROOT, dark=True).endswith("icon-dark.png")
+    assert icons.app_ico_path(ROOT, dark=True).endswith("icon-dark.ico")
+    assert not icons.brand_pixmap(ROOT, dark=False, size=34).isNull()
+    assert not icons.brand_pixmap(ROOT, dark=True, size=34).isNull()
+    assert not icons.themed_app_icon(ROOT).isNull()
+
+
+def test_taskbar_icon_republish_uses_the_dark_icon_when_theme_is_dark():
+    ico = os.path.join(ROOT, "icon-dark.ico")
+    widget = mock.Mock()
+    widget.winId.return_value = 43210
+    with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+        icons, "_send_native_taskbar_icon", return_value=True
+    ) as send_native:
+        assert icons.refresh_taskbar_icon(widget, ROOT, dark=True) is True
+    send_native.assert_called_once_with(43210, ico)
 
 
 def test_icon_ico_ships_every_windows_taskbar_size():
@@ -113,6 +143,38 @@ def test_app_shell_republishes_taskbar_icon_once_after_refresh():
         AppShell._refresh_taskbar_icon(fake)
         AppShell._refresh_taskbar_icon(fake)
     refresh.assert_called_once_with(fake, ROOT)
+
+    dark_fake = types.SimpleNamespace(app_dir=ROOT, _brand_dark=True)
+    with mock.patch.object(icons, "refresh_taskbar_icon", return_value=True) as refresh:
+        AppShell._refresh_taskbar_icon(dark_fake)
+    refresh.assert_called_once_with(dark_fake, ROOT, dark=True)
+
+
+def test_apply_brand_logo_swaps_mark_icon_and_taskbar_on_theme_flip():
+    from litebrowser.ui.app_shell import AppShell
+
+    fake = types.SimpleNamespace(
+        app_dir=ROOT,
+        _taskbar_icon_refreshed=True,
+        brand_glyph=mock.Mock(),
+        tray=None,
+    )
+    fake.setWindowIcon = mock.Mock()
+    pixmap = QtGui.QPixmap(34, 34)
+    icon = QtGui.QIcon(pixmap)
+    with mock.patch.object(icons, "brand_pixmap", return_value=pixmap) as brand, \
+            mock.patch.object(icons, "app_icon", return_value=icon) as app_i, \
+            mock.patch.object(icons, "refresh_taskbar_icon", return_value=True) as refresh, \
+            mock.patch("litebrowser.ui.app_shell.QApplication") as qapp:
+        qapp.instance.return_value = None
+        AppShell._apply_brand_logo(fake, False)
+        refresh.assert_not_called()
+        AppShell._apply_brand_logo(fake, True)
+    brand.assert_called_with(ROOT, dark=True, size=34)
+    app_i.assert_called_with(ROOT, dark=True)
+    fake.brand_glyph.setPixmap.assert_called_with(pixmap)
+    assert fake.setWindowIcon.call_count >= 1
+    refresh.assert_called_once_with(fake, ROOT, dark=True)
 
 
 def test_deferred_init_republishes_icon_after_shell_refresh():
@@ -288,6 +350,13 @@ _LAYOUT_PROBE = textwrap.dedent(
 
     assert not app_icon(os.getcwd()).isNull()
     assert not shell.windowIcon().isNull(), "the shell window lost its taskbar icon"
+    brand_glyph = shell.findChild(QtWidgets.QLabel, "BrandGlyph")
+    brand_pix = brand_glyph.pixmap() if brand_glyph is not None else None
+    assert brand_pix is not None and not brand_pix.isNull(), "the top-bar cup logo is missing"
+    brand_sub = shell.findChild(QtWidgets.QLabel, "BrandSub")
+    assert brand_sub is not None and brand_sub.text() == "The Quiet Place", (
+        brand_sub.text() if brand_sub is not None else "BrandSub missing"
+    )
     assert shell.findChild(QtWidgets.QLabel, "RailBrand") is None, "the rail repeats the top-bar brand"
     assert shell.rail_section_labels and all(
         not label.isVisible() for label in shell.rail_section_labels

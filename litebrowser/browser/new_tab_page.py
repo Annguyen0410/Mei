@@ -1,3 +1,4 @@
+from functools import lru_cache
 from html import escape as _html_escape
 from urllib.parse import unquote, urlparse
 
@@ -5,6 +6,7 @@ from litebrowser.core import app_paths, app_version, prefs
 
 _CSP = (
     "default-src 'none'; "
+    "img-src data:; "
     "style-src 'unsafe-inline'; "
     "form-action https: http:; "
     "navigate-to http: https: file: about:; "
@@ -13,6 +15,30 @@ _CSP = (
     "frame-ancestors 'none'"
 )
 _ALLOWED_LINK_SCHEMES = {"http", "https", "file"}
+
+
+@lru_cache(maxsize=4)
+def _brand_logo_data_uri(dark: bool = False) -> str:
+    """Inline PNG data URI for the quiet-table cup mark (light or dark)."""
+    import base64
+    import os
+    import sys
+
+    filename = "brand_dark.png" if dark else "brand_light.png"
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "litebrowser", "ui", "assets", filename))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(
+        os.path.join(os.path.dirname(here), "ui", "assets", filename)
+    )
+    for path in candidates:
+        if os.path.isfile(path):
+            with open(path, "rb") as handle:
+                payload = base64.b64encode(handle.read()).decode("ascii")
+            return "data:image/png;base64," + payload
+    return ""
 
 # Search-engine templates live in litebrowser.core.prefs (single source of
 # truth shared with the address bar), so the speed-dial form stays in sync.
@@ -195,11 +221,10 @@ body::before {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border: 1px solid @INPUT_BORDER@;
-  border-radius: 4px;
-  color: @TEXT@;
-  font-family: "Segoe UI", sans-serif;
-  font-size: 13px;
+  border: none;
+  padding: 0;
+  object-fit: contain;
+  background: transparent;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -736,8 +761,16 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
     css = _NEW_TAB_CSS
     if reduce_motion:
         css += "\n*,:before,:after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }\n"
-    for token, value in _resolve_theme_tokens(mode, accent).items():
+    tokens = _resolve_theme_tokens(mode, accent)
+    for token, value in tokens.items():
         css = css.replace(token, value)
+    dark_logo = not _theme_data._is_light_color(tokens["@MAIN_BG@"])
+    logo_uri = _brand_logo_data_uri(dark_logo)
+    logo_html = (
+        '<img class="cup-logo" src="%s" alt="" aria-hidden="true">' % logo_uri
+        if logo_uri
+        else '<span class="cup-logo" aria-hidden="true">M</span>'
+    )
 
     html = """<!DOCTYPE html>
 <html lang="en">
@@ -748,7 +781,7 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
 <style>%s</style>
 </head>
 <body class="mood-%s">
-  <div class="awning"><span class="cup-logo">M</span> @BRAND@ · The Quiet Table</div>
+  <div class="awning">@LOGO@ @BRAND@ · The Quiet Place</div>
   <div class="shell">
     <header class="hero">
       <div class="hero-copy">
@@ -806,4 +839,4 @@ def build_new_tab_html(base_dir, app_dir=None, search_engine="Google", mode=None
     # One brand string for the whole app (core/product.py): this page used to
     # hard-code the pre-rename name, so a tab could read a different product than
     # the .exe that opened it.
-    return html.replace("@BRAND@", app_version.APP_NAME)
+    return html.replace("@LOGO@", logo_html).replace("@BRAND@", app_version.APP_NAME)

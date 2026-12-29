@@ -10,9 +10,12 @@ A day-to-day walkthrough of the app. For the full command and shortcut list see
 
 Mei's shell is laid out like a quiet café table: one warm paper surface, calm
 spacing, a slim navigation menu without duplicate headings, and one small gold
-indicator marking where you are. The app icon — a cream M monogram with a small gold bean on a deep espresso tile —
-is used by the window, taskbar and tray; after the first shell refresh Mei
-re-publishes it to Windows so the taskbar never keeps Qt's generic placeholder.
+indicator marking where you are. The app icon is the quiet-table coffee cup — sage
+porcelain, terracotta coffee, pale steam and coral strokes — on a cream tile for light
+theme and an espresso tile for dark theme. The top-bar mark, new-tab header, window,
+taskbar and tray follow the resolved theme and switch between the light and dark cup;
+after the first shell refresh Mei re-publishes the icon to Windows so the taskbar never
+keeps Qt's generic placeholder. The house line beside the mark reads **The Quiet Place**.
 
 - **Left rail** — switches workspaces: Home, Browser, History, AI, Personal, Library, Settings. Click the «/» button (or drag the divider, or press `Ctrl+1…7`) to switch; the rail itself can be collapsed/expanded and dragged wider. Uppercase section headings stay hidden to keep the menu quiet; tooltips still name each workspace and its `Ctrl+` shortcut.
 - **Top bar** — brand, the **omnibar** (search box), Snapshot / Insights buttons.

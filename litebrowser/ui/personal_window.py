@@ -38,7 +38,7 @@ from litebrowser.services import (
     tab_sets,
 )
 from litebrowser.ui import components, theme, win_titlebar
-from litebrowser.ui.icons import app_icon
+from litebrowser.ui.icons import themed_app_icon
 from litebrowser.ui.personal_watcher import NotesWatcherMixin
 from litebrowser.ui.personal_overview import OverviewPageMixin
 from litebrowser.ui.personal_notes import NotesPageMixin
@@ -180,7 +180,7 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         self._current_note_image_path = ""
         self._note_find_matches = []
         self.setWindowTitle(f"Personal Hub - {app_version.APP_NAME}")
-        icon = app_icon(self.app_dir)
+        icon = themed_app_icon(self.app_dir, getattr(self, "base_dir", None))
         if not icon.isNull():
             self.setWindowIcon(icon)
         self.resize(1160, 760)

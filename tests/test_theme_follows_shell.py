@@ -470,6 +470,24 @@ class TestSpeedDialFollowsTheShell(_ThemeFollowHost):
         html = new_tab_page.build_new_tab_html(self.base)
         self.assertIn(theme_data._palette("cafe-night")["MAIN_BG"], html)
 
+    def test_the_page_brand_switches_to_the_dark_cup_mark_with_the_theme(self):
+        import re
+
+        from litebrowser.browser import new_tab_page
+
+        with _at(10):
+            day_html = new_tab_page.build_new_tab_html(self.base)
+        with _at(22):
+            night_html = new_tab_page.build_new_tab_html(self.base)
+        for html in (day_html, night_html):
+            self.assertIn("The Quiet Place", html)
+            self.assertNotIn("The Quiet Table", html)
+        day_logo = re.search(r'<img class="cup-logo" src="(data:image/png;base64,[^"]+)"', day_html)
+        night_logo = re.search(r'<img class="cup-logo" src="(data:image/png;base64,[^"]+)"', night_html)
+        self.assertIsNotNone(day_logo)
+        self.assertIsNotNone(night_logo)
+        self.assertNotEqual(day_logo.group(1), night_logo.group(1))
+
 
 class TestDarkWebFollowsTheShell(_ThemeFollowHost):
     """Web pages follow the shell's light/dark mode until the user decides."""

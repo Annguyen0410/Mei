@@ -162,6 +162,29 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   folder recreated, the persistent mirror at
   `%LOCALAPPDATA%\Mei\runtime_data\web_support` stamped `1.3.1.2`, and the new
   M-mark visible on the Windows taskbar.
+- Patch release 1.3.1.3 (cup logo, theme-aware branding, “The Quiet Place”):
+  transparent cup cut-outs `litebrowser/ui/assets/brand_light.png` and
+  `brand_dark.png` feed the top-bar `BrandGlyph`, the new-tab awning (inline data
+  URI, CSP `img-src data:`) and `make_icon.py`; the maker wraps them on a cream
+  tile (`icon.png` / `icon.ico`) and an espresso tile (`icon-dark.png` /
+  `icon-dark.ico`). `ui/icons.py` adds dark icon selection, `themed_app_icon`,
+  `brand_logo_path`, `brand_pixmap`; `AppShell._apply_brand_logo` swaps the
+  mark/window/tray icon and republishes the taskbar HICON when the resolved
+  theme flips, companion windows pick the profile-themed icon, and the top-bar
+  subtitle/new-tab awning read “The Quiet Place”. `Mei.spec` and
+  `build_exe.bat` bundle all four icon files plus the UI assets. Regression
+  tests updated in `tests/test_cafe_layout_icon.py`,
+  `tests/test_theme_follows_shell.py`, `tests/test_quiet_chrome.py` and
+  `tests/test_release_cleanliness.py`. Validation: **3,836 passed, 54 skipped,
+  1,676 subtests passed**; Ruff F-rules, engine security, architecture/
+  Qt-facade/capability/help/version gates and both hour gates passed.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.1.3 (200.9 MB, sha256
+  `8273494ff4c5a10bd786f7d61fcd4c2baa71198d348a6bfc0f39db4975ce86d1`, 2017
+  archive entries), frozen smoke `ok 1.3.1.3`; `installer.iss` compiled to
+  `dist/MeiSetup.exe`. Desktop `Mei.exe` replaced (old 1.3.1.2 closed), launch
+  verified no `web_support` sidecar, runtime_data mirror stamped `1.3.1.3`, the
+  dark-theme top-bar cup mark + “The Quiet Place” subtitle visible, and the
+  espresso cup icon shown on the Windows taskbar.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

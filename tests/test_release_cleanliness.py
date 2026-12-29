@@ -167,6 +167,18 @@ def test_installer_ships_one_self_contained_exe_without_a_desktop_icon():
     assert 'Source: "dist\\{#MyAppExeName}"' in installer
 
 
+def test_theme_icons_are_packaged_for_frozen_builds():
+    entries = build_release.verify_spec_clean(ROOT / "Mei.spec")
+    assert ("icon.png", ".") in entries
+    assert ("icon.ico", ".") in entries
+    assert ("icon-dark.png", ".") in entries
+    assert ("icon-dark.ico", ".") in entries
+    script = (ROOT / "build_exe.bat").read_text(encoding="utf-8")
+    for name in ("icon.png", "icon.ico", "icon-dark.png", "icon-dark.ico"):
+        assert f'--add-data "{name};."' in script, name
+    assert "litebrowser\\ui\\assets" in script
+
+
 def test_frozen_data_root_is_outside_the_install_folder_and_created_empty():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

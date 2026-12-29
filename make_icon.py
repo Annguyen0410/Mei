@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Generate the Mei brand icon: a minimal espresso tile with an M monogram.
+"""Generate the Mei brand icons from the illustrated cup mark.
 
-The mark is a professional, reduced logo: a deep espresso rounded tile, a bold
-cream "M" drawn as a single rounded stroke, and a small gold coffee bean above
-the valley.  It keeps the café identity of the product while staying legible at
-16-32px on both light and dark Windows taskbars.
+The logo is the quiet-table coffee cup: sage porcelain, a terracotta coffee
+surface, pale steam and two coral steam strokes.  Two transparent cut-outs
+live in ``litebrowser/ui/assets`` (``brand_light.png`` and ``brand_dark.png``)
+so the shell, the new-tab header and the app icon all read one artwork.
 
-Emits icon.png (640x640) and a multi-resolution icon.ico (16-256px).
+This script wraps that mark on a rounded tile and emits:
+
+* ``icon.png`` / ``icon.ico``            - light theme (cream tile)
+* ``icon-dark.png`` / ``icon-dark.ico``  - dark theme (espresso tile)
+
 Run from the repository root:  python make_icon.py
 """
 import os
@@ -21,47 +25,29 @@ from litebrowser.qt import QtCore, QtGui
 
 Qt = QtCore.Qt
 QBuffer, QByteArray, QIODevice = QtCore.QBuffer, QtCore.QByteArray, QtCore.QIODevice
-QPointF, QRectF = QtCore.QPointF, QtCore.QRectF
-QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient = (
+QRectF = QtCore.QRectF
+QColor, QImage, QPainter, QPainterPath = (
     QtGui.QColor,
     QtGui.QImage,
-    QtGui.QLinearGradient,
     QtGui.QPainter,
     QtGui.QPainterPath,
-    QtGui.QPen,
-    QtGui.QRadialGradient,
 )
 
 SIZE = 640
 DESIGN = 256.0
-
-CREAM = QColor("#F8ECDB")
-GOLD = QColor("#E7B879")
-INK = QColor("#2A170D")
-
-
-def _stroke(base_logical: float, scale: float, minimum_px: float) -> float:
-    """A stroke that scales with the icon but never thins below *minimum_px*."""
-    return max(base_logical, minimum_px / max(scale, 0.001))
+TILE_BACKGROUNDS = {
+    False: QColor("#FFF8EE"),
+    True: QColor("#28201E"),
+}
+ASSET_DIR = os.path.join(ROOT, "litebrowser", "ui", "assets")
 
 
-def _monogram_path() -> QPainterPath:
-    path = QPainterPath(QPointF(62, 184))
-    path.lineTo(QPointF(62, 88))
-    path.lineTo(QPointF(128, 150))
-    path.lineTo(QPointF(194, 88))
-    path.lineTo(QPointF(194, 184))
-    return path
+def brand_art_path(dark: bool) -> str:
+    return os.path.join(ASSET_DIR, "brand_dark.png" if dark else "brand_light.png")
 
 
-def _bean_crease_path() -> QPainterPath:
-    path = QPainterPath(QPointF(111, 49))
-    path.cubicTo(QPointF(121, 40), QPointF(133, 57), QPointF(145, 47))
-    return path
-
-
-def _draw(painter: QPainter, size: int) -> None:
-    """Draw the icon in a 256x256 coordinate space at *size* physical pixels."""
+def _draw(painter: QPainter, size: int, dark: bool) -> None:
+    """Draw one icon in a 256x256 coordinate space at *size* pixels."""
     p = painter
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -69,59 +55,37 @@ def _draw(painter: QPainter, size: int) -> None:
     if scale != 1.0:
         p.scale(scale, scale)
 
-    # --- Ground: deep espresso rounded tile --------------------------------
+    # Rounded tile: cream paper for the light theme, deep espresso for dark.
     tile = QRectF(8, 8, 240, 240)
-    gradient = QLinearGradient(34, 8, 226, 248)
-    gradient.setColorAt(0.0, QColor("#3B2418"))
-    gradient.setColorAt(0.55, QColor("#28160D"))
-    gradient.setColorAt(1.0, QColor("#180C06"))
+    rounded = QPainterPath()
+    rounded.addRoundedRect(tile, 54, 54)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(gradient)
-    p.drawRoundedRect(tile, 54, 54)
+    p.setBrush(TILE_BACKGROUNDS[dark])
+    p.drawPath(rounded)
 
-    if size >= 32:
-        # Soft warm light from the top-left; skipped on tiny taskbar sizes so
-        # the silhouette stays crisp instead of washing out.
-        glow = QRadialGradient(QPointF(84, 54), 175)
-        glow.setColorAt(0.0, QColor(255, 226, 192, 26))
-        glow.setColorAt(1.0, QColor(255, 226, 192, 0))
-        p.setBrush(glow)
-        p.drawRoundedRect(tile.adjusted(1, 1, -1, -1), 53, 53)
-
-        rim = QPen(QColor(255, 236, 214, 36), _stroke(1.8, scale, 0.7))
-        p.setPen(rim)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(tile.adjusted(2.2, 2.2, -2.2, -2.2), 52, 52)
-
-    # --- M monogram: one bold cream stroke ---------------------------------
-    pen = QPen(CREAM, _stroke(28, scale, 2.6))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawPath(_monogram_path())
-
-    # --- Coffee bean above the valley --------------------------------------
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(GOLD)
-    p.save()
-    p.translate(128, 49)
-    p.rotate(-26)
-    p.drawEllipse(QRectF(-19, -11, 38, 22))
-    p.restore()
-    if size >= 32:
-        crease = QPen(INK, _stroke(3.4, scale, 1.0))
-        crease.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(crease)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(_bean_crease_path())
+    # The cup mark is already a transparent, square-padded cut-out; keep it
+    # inside the tile with an even breathing margin.
+    art = QImage(brand_art_path(dark))
+    if not art.isNull():
+        p.save()
+        p.setClipPath(rounded)
+        target = tile.adjusted(16, 13, -16, -13)
+        scaled = art.scaled(
+            int(target.width()), int(target.height()),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = target.x() + (target.width() - scaled.width()) / 2.0
+        y = target.y() + (target.height() - scaled.height()) / 2.0
+        p.drawImage(int(round(x)), int(round(y)), scaled)
+        p.restore()
 
 
-def render(size: int) -> QImage:
+def render(size: int, dark: bool = False) -> QImage:
     image = QImage(size, size, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
-    _draw(painter, size)
+    _draw(painter, size, dark)
     painter.end()
     return image
 
@@ -135,11 +99,11 @@ def _png_bytes(image: QImage) -> bytes:
     return bytes(ba.data())
 
 
-def build_ico(sizes=(256, 128, 64, 48, 40, 32, 24, 20, 16)) -> bytes:
+def build_ico(sizes=(256, 128, 64, 48, 40, 32, 24, 20, 16), dark: bool = False) -> bytes:
     """Assemble a multi-size ICO using PNG-compressed entries (Vista+)."""
     entries = []
     for size in sizes:
-        entries.append((size, _png_bytes(render(size))))
+        entries.append((size, _png_bytes(render(size, dark=dark))))
     header = struct.pack("<HHH", 0, 1, len(entries))
     offset = 6 + 16 * len(entries)
     out = bytearray(header)
@@ -153,13 +117,18 @@ def build_ico(sizes=(256, 128, 64, 48, 40, 32, 24, 20, 16)) -> bytes:
 
 
 def main():
-    png_path = os.path.join(ROOT, "icon.png")
-    ico_path = os.path.join(ROOT, "icon.ico")
-    render(SIZE).save(png_path, "PNG")
-    with open(ico_path, "wb") as fh:
-        fh.write(build_ico())
-    print("wrote", png_path, os.path.getsize(png_path), "bytes")
-    print("wrote", ico_path, os.path.getsize(ico_path), "bytes")
+    outputs = (
+        ("icon.png", "icon.ico", False),
+        ("icon-dark.png", "icon-dark.ico", True),
+    )
+    for png_name, ico_name, dark in outputs:
+        png_path = os.path.join(ROOT, png_name)
+        ico_path = os.path.join(ROOT, ico_name)
+        render(SIZE, dark=dark).save(png_path, "PNG")
+        with open(ico_path, "wb") as fh:
+            fh.write(build_ico(dark=dark))
+        print("wrote", png_path, os.path.getsize(png_path), "bytes")
+        print("wrote", ico_path, os.path.getsize(ico_path), "bytes")
     return 0
 
 

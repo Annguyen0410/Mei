@@ -43,7 +43,7 @@ from litebrowser.services import (
     tab_sets,
 )
 from litebrowser.ui import components, theme, win_titlebar
-from litebrowser.ui.icons import app_icon
+from litebrowser.ui.icons import themed_app_icon
 
 
 def _single_line_context_label(value, limit: int) -> str:
@@ -322,7 +322,7 @@ class AIWindow(QMainWindow):
 
         self._executor.submit(_detect_models)
         self.setWindowTitle(f"AI Workspace - {app_version.APP_NAME}")
-        icon = app_icon(self.app_dir)
+        icon = themed_app_icon(self.app_dir, getattr(self, "base_dir", None))
         if not icon.isNull():
             self.setWindowIcon(icon)
         self.resize(1180, 780)

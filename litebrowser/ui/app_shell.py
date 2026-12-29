@@ -199,8 +199,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         brand_layout = QHBoxLayout(brand_wrap)
         brand_layout.setContentsMargins(0, 0, 0, 0)
         brand_layout.setSpacing(9)
-        brand_glyph = QLabel("M")
+        brand_glyph = QLabel()
         brand_glyph.setObjectName("BrandGlyph")
+        brand_glyph.setFixedSize(34, 34)
+        brand_glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.brand_glyph = brand_glyph
+        from litebrowser.ui.icons import brand_pixmap
+
+        _brand_pix = brand_pixmap(self.app_dir, dark=False, size=34)
+        if not _brand_pix.isNull():
+            brand_glyph.setPixmap(_brand_pix)
         brand_layout.addWidget(brand_glyph)
         brand_text = QVBoxLayout()
         brand_text.setContentsMargins(0, 0, 0, 0)
@@ -208,7 +216,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         brand_name = QLabel("Mei")
         brand_name.setObjectName("BrandName")
         brand_text.addWidget(brand_name)
-        brand_sub = QLabel("The Quiet Table")
+        brand_sub = QLabel("The Quiet Place")
         brand_sub.setObjectName("BrandSub")
         brand_text.addWidget(brand_sub)
         brand_layout.addLayout(brand_text)
@@ -934,6 +942,8 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         if force_deep or qss_key != getattr(self, "_qss_key", None):
             self._qss_key = qss_key
             self._refresh_search_icon()
+            palette = theme.palette(theme_name, accent, self.profile_dir)
+            self._apply_brand_logo(not theme._is_light_color(palette["MAIN_BG"]))
             qss = theme.main_qss(theme_name, accent)
             # Set the sheet once on the shell: Qt cascades it to child pages.
             # Only children that carry their own explicit sheet (SearchWindow,
@@ -1012,6 +1022,42 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self._init_routines_timer()
             self._init_page_monitor()
 
+    def _apply_brand_logo(self, dark):
+        """Swap the top-bar cup mark, window icon and tray icon for the theme.
+
+        The illustrated logo has a cream-tile light cut-out and an espresso-tile
+        dark cut-out.  It follows the profile's resolved light/dark theme in the
+        shell, on the window/taskbar icon and in the tray.
+        """
+        from litebrowser.ui.icons import app_icon, brand_pixmap, refresh_taskbar_icon
+
+        dark = bool(dark)
+        previous = getattr(self, "_brand_dark", None)
+        self._brand_dark = dark
+        glyph = getattr(self, "brand_glyph", None)
+        if glyph is not None:
+            pix = brand_pixmap(getattr(self, "app_dir", None), dark=dark, size=34)
+            if not pix.isNull():
+                glyph.setPixmap(pix)
+        icon = app_icon(getattr(self, "app_dir", None), dark=dark)
+        if not icon.isNull():
+            self.setWindowIcon(icon)
+            app = QApplication.instance()
+            if app is not None:
+                app.setWindowIcon(icon)
+            tray = getattr(self, "tray", None)
+            if tray is not None:
+                try:
+                    tray.setIcon(icon)
+                except (AttributeError, RuntimeError, TypeError):
+                    pass
+        if (
+            previous is not None
+            and previous != dark
+            and getattr(self, "_taskbar_icon_refreshed", False)
+        ):
+            refresh_taskbar_icon(self, getattr(self, "app_dir", None), dark=dark)
+
     def _refresh_taskbar_icon(self):
         """Re-publish the Mei app icon after the initial shell refresh.
 
@@ -1024,7 +1070,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self._taskbar_icon_refreshed = True
         from litebrowser.ui.icons import refresh_taskbar_icon
 
-        refresh_taskbar_icon(self, getattr(self, "app_dir", None))
+        if getattr(self, "_brand_dark", False):
+            refresh_taskbar_icon(self, getattr(self, "app_dir", None), dark=True)
+        else:
+            refresh_taskbar_icon(self, getattr(self, "app_dir", None))
 
     def _init_tray(self):
         """System tray (primary shell only): quick actions + native toasts."""

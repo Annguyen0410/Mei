@@ -56,6 +56,9 @@ if errorlevel 1 (
   --icon=icon.ico ^
   --name="Mei" ^
   --add-data "icon.png;." ^
+  --add-data "icon.ico;." ^
+  --add-data "icon-dark.png;." ^
+  --add-data "icon-dark.ico;." ^
   --add-data "litebrowser\data\chain.json;litebrowser\data" ^
   --add-data "litebrowser\data\plugins;litebrowser\data\plugins" ^
   --add-data "litebrowser\ui\assets;litebrowser\ui\assets" ^

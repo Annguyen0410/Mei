@@ -4,6 +4,37 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.1.3 — Cup logo, theme-aware mark and The Quiet Place
+>
+> - **Illustrated cup logo.** The brand icon is now the quiet-table coffee cup:
+>   sage porcelain, a terracotta coffee surface, pale steam and two coral steam
+>   strokes. Transparent cut-outs (`litebrowser/ui/assets/brand_light.png` and
+>   `brand_dark.png`) are shared by the top-bar mark, the new-tab header and the
+>   app icons; `make_icon.py` wraps them on a cream tile for light theme
+>   (`icon.png` / `icon.ico`) and an espresso tile for dark theme
+>   (`icon-dark.png` / `icon-dark.ico`).
+> - **Theme-aware branding.** The shell swaps the top-bar mark, window icon,
+>   tray icon and taskbar HICON between the light and dark variants when the
+>   resolved theme flips between day and night; the new-tab awning embeds the
+>   matching cup mark (the page CSP allows only the inline data image). Companion
+>   windows pick the icon for the active profile's resolved theme.
+> - **“Mei · The Quiet Place”.** The top-bar subtitle and new-tab awning now
+>   read “The Quiet Place” instead of “The Quiet Table”.
+> - **Packaging:** `Mei.spec` and `build_exe.bat` bundle `icon.png`, `icon.ico`,
+>   `icon-dark.png`, `icon-dark.ico` and the shared UI assets; the website icon,
+>   social card, `docs/icon-preview.html`, user guide and capability map are
+>   refreshed.
+> - **Regression tests:** light/dark icons, transparent brand assets, theme
+>   icon selection, dark HICON republish, new-tab dark-logo switching, the
+>   top-bar cup mark and “The Quiet Place” copy
+>   (`tests/test_cafe_layout_icon.py`, `tests/test_theme_follows_shell.py`,
+>   `tests/test_quiet_chrome.py`, `tests/test_release_cleanliness.py`).
+>   Validation: **3,836 passed, 54 skipped, 1,676 subtests passed**; Ruff
+>   F-rules, engine security gate, architecture/Qt-facade/capability/help/
+>   version gates and both time-of-day gates passed. Release build:
+>   `dist/Mei.exe` 1.3.1.3 (200.9 MB, 2017 archive entries, frozen smoke
+>   `ok 1.3.1.3`); installer compiled cleanly.
+>
 > ## 1.3.1.2 — Minimal Mei logo and self-contained build
 >
 > - **Professional minimal logo icon.** `make_icon.py` now renders a reduced

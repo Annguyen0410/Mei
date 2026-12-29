@@ -120,12 +120,27 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.1.2
+### What is new in 1.3.1.3
 
-- **Minimal professional logo:** the icon is now a deep espresso rounded tile
-  with a bold cream **M** monogram and a small gold coffee bean — a cleaner,
-  reduced logo that stays crisp at 16–32 px on light and dark Windows taskbars.
-  The website icon and preview sheet use the same artwork.
+- **Illustrated cup logo:** the icon is now the quiet-table coffee cup — sage
+  porcelain, terracotta coffee, pale steam and two coral steam strokes — on a
+  cream tile for light theme (`icon.png` / `icon.ico`) and an espresso tile for
+  dark theme (`icon-dark.png` / `icon-dark.ico`).
+- **Theme-aware mark:** the top-bar mark, new-tab header, window, tray and
+  taskbar icon switch between the light and dark cup artwork when the resolved
+  theme flips between day and night. The shell tagline is now **The Quiet
+  Place**.
+- **Packaging:** both icon variants and the shared transparent brand cut-outs
+  are bundled in `Mei.exe`; the website icon, preview sheet, user guide and
+  capability map use the new logo.
+
+The 1.3.1.2 features remain:
+
+### What was new in 1.3.1.2
+
+- **Minimal logo at the time:** the icon became a deep espresso rounded tile
+  with a bold cream **M** monogram and a small gold coffee bean; it has been
+  replaced in 1.3.1.3 by the illustrated cup logo.
 - **Self-contained portable build:** the public `web_support` sites are embedded
   inside `Mei.exe` and mirrored once to
   `%LOCALAPPDATA%\Mei\runtime_data\web_support` on first launch. A download is

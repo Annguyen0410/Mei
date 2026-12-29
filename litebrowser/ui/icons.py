@@ -22,6 +22,9 @@ __all__ = [
     "app_icon_path",
     "app_ico_path",
     "app_icon",
+    "themed_app_icon",
+    "brand_logo_path",
+    "brand_pixmap",
     "refresh_taskbar_icon",
 ]
 
@@ -44,34 +47,80 @@ def _app_asset_path(app_dir: str | None, filename: str) -> str:
     return ""
 
 
-def app_icon_path(app_dir: str | None = None) -> str:
-    """Where icon.png lives for *this* run ("" when there is none).
+def app_icon_path(app_dir: str | None = None, dark: bool = False) -> str:
+    """Where icon.png (or icon-dark.png) lives for *this* run ("" if none).
 
-    A frozen onefile build bundles icon.png inside the archive
-    (``sys._MEIPASS``) — it is NOT next to Mei.exe. Resolving only ``app_dir``
-    gave a null QIcon at runtime: the desktop shortcut looked fine (its icon
-    comes from the .exe resource) while the taskbar showed a blank icon.
+    A frozen onefile build bundles the icons inside the archive
+    (``sys._MEIPASS``) — they are NOT next to Mei.exe. Resolving only
+    ``app_dir`` gave a null QIcon at runtime: the desktop shortcut looked fine
+    (its icon comes from the .exe resource) while the taskbar showed a blank
+    icon.
     """
+    if dark:
+        dark_path = _app_asset_path(app_dir, "icon-dark.png")
+        if dark_path:
+            return dark_path
     return _app_asset_path(app_dir, "icon.png")
 
 
-def app_ico_path(app_dir: str | None = None) -> str:
+def app_ico_path(app_dir: str | None = None, dark: bool = False) -> str:
     """Where the multi-size Windows icon.ico lives ("" when there is none)."""
+    if dark:
+        dark_path = _app_asset_path(app_dir, "icon-dark.ico")
+        if dark_path:
+            return dark_path
     return _app_asset_path(app_dir, "icon.ico")
 
 
-def app_icon(app_dir: str | None = None) -> QIcon:
+def brand_logo_path(app_dir: str | None = None, dark: bool = False) -> str:
+    """Where the transparent cup mark used by the shell lives ("" if none)."""
+    import os
+    import sys
+
+    filename = "brand_dark.png" if dark else "brand_light.png"
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "litebrowser", "ui", "assets", filename))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(here, "assets", filename))
+    if app_dir:
+        candidates.append(
+            os.path.join(app_dir, "litebrowser", "ui", "assets", filename)
+        )
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def brand_pixmap(app_dir: str | None = None, dark: bool = False, size: int = 34):
+    """The cup mark scaled for the shell's brand slot (null if unavailable)."""
+    path = brand_logo_path(app_dir, dark=dark)
+    if not path:
+        return QPixmap()
+    source = QPixmap(path)
+    if source.isNull():
+        return source
+    return source.scaled(
+        size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
+    )
+
+
+def app_icon(app_dir: str | None = None, dark: bool = False) -> QIcon:
     """The Mei application icon, resolved the same way in every window.
 
     Returns a null QIcon when no icon.png is available so callers can keep
     their existing window icon instead of replacing it with a blank one.
+    When *dark* is true the espresso-tile variant is used, falling back to the
+    light icon if the dark file is missing.
 
     A QIcon loaded from the 640px PNG carries only one source bitmap; Windows
     then asks Qt to squash it down to 16px for the title bar and taskbar. Adding
     the standard taskbar sizes explicitly gives Qt a crisp pre-scaled pixmap
-    for each slot, which keeps the cream monogram legible in the taskbar.
+    for each slot.
     """
-    path = app_icon_path(app_dir)
+    path = app_icon_path(app_dir, dark=dark)
     if not path:
         return QIcon()
     icon = QIcon(path)
@@ -85,6 +134,20 @@ def app_icon(app_dir: str | None = None) -> QIcon:
         if not scaled.isNull():
             icon.addPixmap(scaled)
     return icon
+
+
+def themed_app_icon(app_dir: str | None = None, base_dir: str | None = None) -> QIcon:
+    """The app icon matching the profile's currently resolved light/dark theme."""
+    dark = False
+    try:
+        from litebrowser.core import prefs
+        from litebrowser.ui import theme
+
+        palette = theme.palette(base_dir=base_dir or prefs.DEFAULT_BASE_DIR)
+        dark = not theme._is_light_color(palette["MAIN_BG"])
+    except (ImportError, KeyError, TypeError, ValueError):
+        dark = False
+    return app_icon(app_dir, dark=dark)
 
 
 def _send_native_taskbar_icon(hwnd: int, ico_path: str) -> bool:
@@ -133,7 +196,7 @@ def _send_native_taskbar_icon(hwnd: int, ico_path: str) -> bool:
         return False
 
 
-def refresh_taskbar_icon(widget, app_dir: str | None = None) -> bool:
+def refresh_taskbar_icon(widget, app_dir: str | None = None, dark: bool = False) -> bool:
     """Make Explorer replace Qt's generic fallback with the Mei app icon.
 
     The window becomes visible before the first deferred stylesheet polish
@@ -153,10 +216,10 @@ def refresh_taskbar_icon(widget, app_dir: str | None = None) -> bool:
         return False
     if not hwnd:
         return False
-    ico = app_ico_path(app_dir)
+    ico = app_ico_path(app_dir, dark=dark)
     if ico and _send_native_taskbar_icon(hwnd, ico):
         return True
-    icon = app_icon(app_dir)
+    icon = app_icon(app_dir, dark=dark)
     if icon.isNull():
         return False
     try:

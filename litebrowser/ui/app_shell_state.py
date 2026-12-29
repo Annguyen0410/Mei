@@ -67,11 +67,11 @@ class WindowStateMixin:
         xtiny = width < 680
         rail_collapsed = getattr(self, "_rail_collapsed", False)
 
-        rail_width = 46 if rail_collapsed else (62 if xtiny else 92 if tiny else 108 if narrow else 124 if compact else 146)
+        rail_width = 48 if rail_collapsed else (68 if xtiny else 96 if tiny else 112 if narrow else 132 if compact else 158)
         # A visible Insights panel keeps its width even in the Browser workspace
         # once the user toggled it on, so "enable AI insights" works while browsing.
         insight_visible = self.insights.isVisible()
-        insight_width = 0 if not insight_visible else (120 if xtiny else 140 if tiny else 160 if narrow else 185 if compact else 205)
+        insight_width = 0 if not insight_visible else (128 if xtiny else 148 if tiny else 172 if narrow else 196 if compact else 216)
         middle_width = max(320, width - rail_width - insight_width - 18)
         # Only push sizes when something structural changed (rail collapse /
         # expand, Insights visibility, or a size-class boundary); a blind
@@ -93,7 +93,7 @@ class WindowStateMixin:
 
         if hasattr(self, "btn_rail_toggle"):
             self.btn_rail_toggle.setText("»" if rail_collapsed else "«")
-        self.omnibar.setMinimumHeight(26 if xtiny else 30 if tiny else 34 if narrow else 36)
+        self.omnibar.setMinimumHeight(30 if xtiny else 34 if tiny else 38 if narrow else 40)
         # Keep the top-bar actions exactly as tall as the search field: the row is
         # one line of controls, not three pills of slightly different heights.
         bar_height = self.omnibar.minimumHeight()
@@ -105,10 +105,10 @@ class WindowStateMixin:
         self.lbl_status_context.setVisible(not tiny)
         self.lbl_sync_pill.setVisible(not narrow)
         self.lbl_status.setVisible(not xtiny)
-        self.omnibar.setPlaceholderText("Search / command..." if not tiny else "Go...")
+        self.omnibar.setPlaceholderText("Search or run a command…" if not tiny else "Search…")
         self.rail_meta.setVisible(not rail_collapsed and not xtiny)
         for section_label in self.rail_section_labels:
-            section_label.setVisible(not tiny and not rail_collapsed)
+            section_label.setVisible(False)
 
         for key, button in self.nav_buttons.items():
             labels = {
@@ -141,8 +141,8 @@ class WindowStateMixin:
                 if style is not None:
                     style.unpolish(button)
                     style.polish(button)
-            button.setMinimumHeight(32)
-            button.setMaximumHeight(38)
+            button.setMinimumHeight(36 if icon_only else 38)
+            button.setMaximumHeight(44)
 
         self.btn_ai_global.setVisible(not tiny)
         self.ai_preview.setVisible(not narrow)

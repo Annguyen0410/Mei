@@ -351,30 +351,30 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
 
 /* ---------- shell top bar ---------- */
 #ShellTopBar {
-    min-height: 54px;
+    min-height: 68px;
     background-color: %(SURFACE)s;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 %(ATMOS_TOP_A)s, stop:0.52 %(SURFACE)s, stop:1 %(ATMOS_TOP_B)s);
+        stop:0 %(ATMOS_TOP_A)s, stop:0.5 %(MAIN_BG)s, stop:1 %(ATMOS_TOP_B)s);
     border: none;
     border-bottom: 1px solid %(RULE)s;
-    padding: 8px 18px;
+    padding: 12px 24px;
 }
 #BrandWrap { background: transparent; }
 #BrandGlyph {
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
-    font-size: 19px;
+    font-size: 23px;
     font-weight: 600;
     background: transparent;
     border: none;
-    min-width: 30px;
-    min-height: 30px;
+    min-width: 34px;
+    min-height: 34px;
     qproperty-alignment: AlignCenter;
 }
 #BrandName {
     color: %(TEXT)s;
     font-family: %(FONT_DISPLAY)s;
-    font-size: 19px;
+    font-size: 21px;
     font-weight: 600;
 }
 #BrandSub {
@@ -384,16 +384,16 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
     text-transform: uppercase;
 }
 #ShellOmnibar {
-    min-height: 36px;
-    padding: 7px 12px;
-    border-radius: %(RADIUS_SM)s;
-    background-color: %(MAIN_BG_ALT)s;
+    min-height: 40px;
+    padding: 9px 18px;
+    border-radius: %(RADIUS_LG)s;
+    background-color: %(SURFACE)s;
     border: 1px solid %(RULE)s;
     color: %(TEXT)s;
-    font-size: 12px;
+    font-size: 13px;
 }
-#ShellOmnibar:hover { background-color: %(SURFACE)s; border-color: %(RULE_STRONG)s; }
-#ShellOmnibar:focus { background-color: %(SURFACE)s; border: 1px solid %(ACCENT)s; }
+#ShellOmnibar:hover { background-color: %(INPUT_BG)s; border-color: %(RULE_STRONG)s; }
+#ShellOmnibar:focus { background-color: %(INPUT_BG)s; border: 1px solid %(ACCENT)s; }
 QPushButton#TopAccentButton {
     min-height: 26px;
     background-color: %(ACCENT)s;
@@ -413,14 +413,21 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
         stop:0 %(ATMOS_RAIL_A)s, stop:0.55 %(NAV_BG)s, stop:1 %(ATMOS_RAIL_B)s);
     border: none;
-    border-right: 1px solid %(RULE)s;
+    border-right: none;
+}
+/* The browser's inner tab desk is paper, not a second tan rail: one quiet
+   menu on the left is enough, the rest of the workspace belongs to the page. */
+#Sidebar {
+    background-color: %(MAIN_BG)s;
+    background: %(MAIN_BG)s;
+    border: none;
 }
 #RailSectionLabel {
     color: %(TEXT_MUTED)s;
     font-size: 9px;
     font-weight: 600;
     text-transform: uppercase;
-    padding: 14px 10px 4px 10px;
+    padding: 18px 12px 4px 12px;
 }
 #RailMeta { background: transparent; border: none; color: %(TEXT_MUTED)s; font-size: 10px; padding: 0 2px; }
 #RailBrand {
@@ -430,29 +437,29 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     font-weight: 600;
     padding: 2px 6px 0 6px;
 }
-#RailProfile { color: %(TEXT_MUTED)s; font-size: 10px; padding: 0 6px 6px 6px; }
+#RailProfile { color: %(TEXT_MUTED)s; font-size: 10px; padding: 0 2px 6px 2px; }
 #RailIndicator {
-    /* The active item's marker: a brass 2px left bar that slides between rows
-       (the checked rows no longer draw their own left border). */
+    /* The active item's marker: a short brass notch that slides between rows
+       (the checked rows draw a soft rounded wash instead of a hard left edge). */
     background-color: %(ACCENT)s;
     border: none;
+    border-radius: 2px;
 }
 #NavButton {
-    min-height: 32px;
+    min-height: 26px;
     text-align: left;
     color: %(TEXT_MUTED)s;
     background: transparent;
     border: none;
-    border-left: 2px solid transparent;
-    border-radius: 0;
-    padding: 7px 10px;
-    font-size: 12px;
+    border-left: none;
+    border-radius: %(RADIUS_SM)s;
+    padding: 6px 12px;
+    font-size: 13px;
     font-weight: 600;
 }
 #NavButton:hover {
     color: %(TEXT)s;
     background-color: %(ITEM_HOVER)s;
-    border-left-color: %(RULE_STRONG)s;
 }
 #NavButton:checked {
     color: %(ACCENT_HOVER)s;
@@ -461,20 +468,20 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 }
 #NavButton:focus { color: %(TEXT)s; }
 #NavButton[iconOnly="true"] {
-    padding: 7px 0;
+    padding: 6px 0;
     text-align: center;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
 }
 #NavToggle {
     color: %(TEXT_MUTED)s;
     background: transparent;
     border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS_XS)s;
-    min-width: 24px;
-    max-width: 26px;
-    min-height: 24px;
-    max-height: 26px;
+    border-radius: %(RADIUS_PILL)s;
+    min-width: 26px;
+    max-width: 28px;
+    min-height: 26px;
+    max-height: 28px;
     padding: 0;
     font-size: 11px;
     font-weight: 600;
@@ -483,12 +490,12 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
 
 /* ---------- status strip: a footnote, not a card ---------- */
 #StatusStrip {
-    min-height: 30px;
+    min-height: 28px;
     background-color: transparent;
     border: none;
     border-top: 1px solid %(RULE)s;
     border-radius: 0;
-    padding: 4px 6px;
+    padding: 4px 12px;
 }
 #StatusPill {
     background-color: transparent;
@@ -525,7 +532,7 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border: none;
     border-left: 1px solid %(RULE)s;
     border-radius: 0;
-    padding: 4px;
+    padding: 10px;
 }
 #InsightPanel #SectionCard {
     background-color: %(SURFACE)s;
@@ -905,7 +912,7 @@ QListWidget::item, QTreeWidget::item {
     border: 1px solid transparent;
     border-radius: %(RADIUS_XS)s;
     margin: 1px;
-    padding: 7px 9px;
+    padding: 8px 10px;
 }
 #TabList::item {
     color: %(TEXT_MUTED)s;
@@ -988,14 +995,14 @@ QHeaderView::section {
 
 /* ---------- the reading desk: browser chrome ---------- */
 #TopBar {
-    min-height: 42px;
-    margin: 4px 4px 2px 4px;
+    min-height: 44px;
+    margin: 8px 10px 4px 10px;
     background-color: %(SURFACE)s;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 %(ATMOS_TOP_A)s, stop:0.55 %(SURFACE)s, stop:1 %(ATMOS_TOP_B)s);
+        stop:0 %(ATMOS_TOP_A)s, stop:0.55 %(MAIN_BG)s, stop:1 %(ATMOS_TOP_B)s);
     border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS)s;
-    padding: 3px;
+    border-radius: %(RADIUS_LG)s;
+    padding: 4px;
 }
 #TopBarCluster {
     /* The toolbar row is a flat strip of controls; the ONLY rounded field in
@@ -1005,14 +1012,15 @@ QHeaderView::section {
     border: none;
 }
 #AddressCluster {
-    background-color: %(MAIN_BG_ALT)s;
+    background-color: %(SURFACE)s;
     border: 1px solid %(RULE)s;
-    border-radius: %(RADIUS_XS)s;
+    border-radius: %(RADIUS_LG)s;
 }
+#AddressCluster:hover { background-color: %(INPUT_BG)s; border-color: %(RULE_STRONG)s; }
 #AddressCluster[focused="true"] { background-color: %(INPUT_BG)s; border-color: %(ACCENT)s; }
 #AddressCluster #UrlBar,
 #AddressCluster #UrlBar:hover,
-#AddressCluster #UrlBar:focus { background: transparent; border: none; padding: 6px 8px; font-size: 12px; font-weight: 400; }
+#AddressCluster #UrlBar:focus { background: transparent; border: none; padding: 7px 10px; font-size: 12px; font-weight: 400; }
 #UrlBar {
     min-height: 28px;
     background-color: %(MAIN_BG_ALT)s;
@@ -1050,7 +1058,7 @@ QHeaderView::section {
 #WebPanelView { background-color: %(MAIN_BG)s; }
 #SavePasswordBar { background-color: %(ACCENT_WASH)s; border-top: 1px solid %(ACCENT)s; }
 #AISideDock { background-color: %(SURFACE)s; border-left: 1px solid %(RULE)s; }
-#DockRail { background-color: %(NAV_BG)s; border-left: 1px solid %(RULE)s; }
+#DockRail { background-color: transparent; border-left: none; }
 #LinkPreview {
     background-color: %(SURFACE)s; color: %(TEXT_MUTED)s;
     border: 1px solid %(RULE)s; border-radius: 6px;

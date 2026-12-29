@@ -70,8 +70,8 @@ class LibraryPage(QWidget):
         self._last_results = []
         self._library_filter = "all"
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(32, 24, 32, 28)
+        layout.setSpacing(14)
 
         self.lbl_library_scope = components.badge("PRIVATE SHELF", "accent")
         page = components.page_header(

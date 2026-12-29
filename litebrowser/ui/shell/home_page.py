@@ -257,8 +257,8 @@ class _EditorialSplit(QWidget):
         self._grid.setContentsMargins(0, 0, 0, 0)
         # One gutter for both axes, on the 24px spacing scale. The dashboard is
         # read as two columns, so the gap between them is the widest on the page.
-        self._grid.setHorizontalSpacing(24)
-        self._grid.setVerticalSpacing(20)
+        self._grid.setHorizontalSpacing(32)
+        self._grid.setVerticalSpacing(26)
         self._reflow()
 
     def _reflow(self):
@@ -312,8 +312,8 @@ class HomeDashboardPage(QWidget):
         content_layout = QVBoxLayout(content)
         # A tighter rhythm than the first pass: greeting, command line and the
         # first card are one scan, not three separate screens.
-        content_layout.setContentsMargins(24, 18, 24, 20)
-        content_layout.setSpacing(16)
+        content_layout.setContentsMargins(36, 28, 36, 32)
+        content_layout.setSpacing(22)
         self.home_scroll.setWidget(content)
         layout.addWidget(self.home_scroll)
         layout = content_layout
@@ -629,7 +629,7 @@ class HomeDashboardPage(QWidget):
         primary.setObjectName("HomeDeskColumn")
         primary_layout = QVBoxLayout(primary)
         primary_layout.setContentsMargins(0, 0, 0, 0)
-        primary_layout.setSpacing(16)
+        primary_layout.setSpacing(22)
         desk_widget = self._desk_section()
         primary_layout.addWidget(desk_widget)
         primary_layout.addWidget(self._more_panel)
@@ -654,7 +654,7 @@ class HomeDashboardPage(QWidget):
         secondary.setObjectName("HomeMarginColumn")
         secondary_layout = QVBoxLayout(secondary)
         secondary_layout.setContentsMargins(0, 0, 0, 0)
-        secondary_layout.setSpacing(16)
+        secondary_layout.setSpacing(24)
         today_widget = self._today_card()
         research_widget = self._research_workspace_card()
         reflect_widget = self._reflect_card()
@@ -742,7 +742,7 @@ class HomeDashboardPage(QWidget):
         section.setObjectName("HomeDesk")
         layout = QVBoxLayout(section)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(14)
         layout.addWidget(
             components.section_header(
                 "The desk",

@@ -187,8 +187,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self.sidebarWidget.setMinimumWidth(190)
         self.sidebarWidget.setMaximumWidth(800)
         self.sidebar_layout = QVBoxLayout(self.sidebarWidget)
-        self.sidebar_layout.setContentsMargins(8, 10, 8, 10)
-        self.sidebar_layout.setSpacing(8)
+        self.sidebar_layout.setContentsMargins(12, 16, 12, 16)
+        self.sidebar_layout.setSpacing(10)
         self.sidebar_layout.setAlignment(Qt.AlignTop)
         self._sidebar_anim = None
         # One header line: the collapse toggle on the left, the live/sleeping

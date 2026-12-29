@@ -89,8 +89,8 @@ class SettingsPage(QWidget):
         self.shell = shell
         self.setObjectName("SettingsWorkspace")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(32, 24, 32, 28)
+        layout.setSpacing(14)
 
         self.lbl_settings_profile = components.badge("LOCAL PROFILE", "accent")
         self._settings_header_wrap = QWidget()
@@ -128,7 +128,7 @@ class SettingsPage(QWidget):
         content.setObjectName("SettingsContent")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(0, 0, 2, 0)
-        content_layout.setSpacing(12)
+        content_layout.setSpacing(16)
         # One quiet reading column. Stretched to 1600 the two-field rows became
         # two empty boxes 700px apart, and every card read as a blank sheet.
         # The margins are set from the viewport in _align_settings_column, since

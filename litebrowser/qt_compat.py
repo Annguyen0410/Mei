@@ -284,6 +284,7 @@ if PYQT6:
         "Minimum": QSizePolicy.Policy.Minimum,
         "Maximum": QSizePolicy.Policy.Maximum,
         "MinimumExpanding": QSizePolicy.Policy.MinimumExpanding,
+        "Ignored": QSizePolicy.Policy.Ignored,
     })
 
     # --- QMessageBox ---

@@ -174,8 +174,8 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         top_bar = QWidget()
         top_bar.setObjectName("ShellTopBar")
         top_layout = QHBoxLayout(top_bar)
-        top_layout.setContentsMargins(18, 8, 18, 8)
-        top_layout.setSpacing(14)
+        top_layout.setContentsMargins(24, 14, 24, 14)
+        top_layout.setSpacing(18)
 
         # Identity, not a logo lockup: a serif monogram, the name, and the house
         # line in clay.  It sits once, in the top-left corner of the desk.
@@ -305,21 +305,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
         rail = QWidget()
         rail.setObjectName("LeftRail")
+        # A quiet café menu: no repeat of the brand, no heavy dividing slab.
+        # The rail is allowed to shrink to its compact width instead of being
+        # propped open by a long label's minimum size hint.
+        rail.setMinimumWidth(0)
         rail_layout = QVBoxLayout(rail)
-        rail_layout.setContentsMargins(6, 10, 6, 10)
-        rail_layout.setSpacing(4)
-        # Rail header row: wordmark on the left fills the corner that used to
-        # sit empty above the Profile box (with only the collapse toggle on the
-        # right), then the profile chip follows below it.
-        # Header row = profile · collapse. The "🍵 Mei" wordmark used to open the
-        # rail as well, so the brand appeared twice within ~40px (top bar + rail).
-        # The rail now answers "where am I", not "which app is this".
+        rail_layout.setContentsMargins(12, 18, 12, 18)
+        rail_layout.setSpacing(6)
         rail_header = QHBoxLayout()
         rail_header.setSpacing(6)
         profile_name = os.path.basename(self.profile_dir)
-        rail_title = QLabel("Mei")
-        rail_title.setObjectName("RailBrand")
-        rail_header.addWidget(rail_title)
         rail_header.addStretch(1)
         self.btn_rail_toggle = QPushButton("«")
         self.btn_rail_toggle.setObjectName("NavToggle")
@@ -328,8 +323,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         rail_layout.addLayout(rail_header)
         self.rail_meta = QLabel(f"Profile: {profile_name}")
         self.rail_meta.setObjectName("RailProfile")
+        self.rail_meta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.rail_meta.setToolTip(f"Active profile: {profile_name}")
         rail_layout.addWidget(self.rail_meta)
+        rail_layout.addSpacing(6)
         self.nav_buttons = {}
         self.rail_section_labels = []
         nav_sections = (
@@ -354,10 +351,15 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         for section_name, section_items in nav_sections:
             section_label = QLabel(section_name)
             section_label.setObjectName("RailSectionLabel")
+            # Kept in the widget tree for accessibility/theme hooks, but the
+            # menu reads cleaner as seven calm rows without uppercase rules.
+            section_label.setVisible(False)
             self.rail_section_labels.append(section_label)
             rail_layout.addWidget(section_label)
             for key, label, glyph in section_items:
                 button = components.nav_button(label, glyph)
+                button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+                button.setMinimumWidth(0)
                 button.clicked.connect(lambda checked, item=key: self.switch_workspace(item))
                 self.nav_buttons[key] = button
                 rail_layout.addWidget(button)
@@ -377,16 +379,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
         center_wrap = QWidget()
         center_layout = QVBoxLayout(center_wrap)
-        center_layout.setContentsMargins(4, 4, 4, 4)
-        center_layout.setSpacing(4)
+        center_layout.setContentsMargins(0, 0, 0, 0)
+        center_layout.setSpacing(0)
         self.stack = QStackedWidget()
         center_layout.addWidget(self.stack, 1)
 
         self.status_strip = QWidget()
         self.status_strip.setObjectName("StatusStrip")
         status_layout = QHBoxLayout(self.status_strip)
-        status_layout.setContentsMargins(8, 3, 8, 3)
-        status_layout.setSpacing(8)
+        status_layout.setContentsMargins(20, 4, 20, 6)
+        status_layout.setSpacing(10)
         self.lbl_status = QLabel("")
         self.lbl_status.setObjectName("StatusPill")
         self.lbl_status.setTextFormat(Qt.TextFormat.PlainText)
@@ -410,8 +412,8 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self.insights = QFrame()
         self.insights.setObjectName("InsightPanel")
         insights_layout = QVBoxLayout(self.insights)
-        insights_layout.setContentsMargins(8, 8, 8, 8)
-        insights_layout.setSpacing(6)
+        insights_layout.setContentsMargins(16, 18, 16, 18)
+        insights_layout.setSpacing(10)
         # The companion rail opens like a page margin: a mark, a serif title and
         # the day's quiet facts — not a second dashboard of cards.
         insights_layout.addWidget(components.eyebrow("Companion"))
@@ -861,7 +863,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             indicator.hide()
             return
         top_left = button.mapTo(rail, QPoint(0, 0))
-        target = QRect(top_left.x(), top_left.y() + 4, 2, max(12, button.height() - 8))
+        target = QRect(top_left.x() + 2, top_left.y() + 9, 3, max(12, button.height() - 18))
         duration = 0
         try:
             if not prefs.reduced_motion_enabled(self.profile_dir):

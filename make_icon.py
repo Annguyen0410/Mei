@@ -1,129 +1,125 @@
 # -*- coding: utf-8 -*-
-"""Generate the Mei brand icon: a light-brown rounded square with a hot tea
-cup (steam rising). Emits icon.png (640x640) and a multi-size icon.ico.
+"""Generate the Mei brand icon: a warm espresso tile with a cream cup.
 
-Run:  .venv\\Scripts\\python.exe make_icon.py
+The icon is drawn for taskbar clarity first: the old pale-sand tile vanished
+against a light Windows taskbar at 16-32px.  This version uses a deep
+caramel-to-espresso ground with a bold cream cup, so the silhouette holds at
+16px and still feels like the café table the rest of the app paints.
+
+Emits icon.png (640x640) and a multi-resolution icon.ico (16-256px).
+Run from the repository root:  python make_icon.py
 """
-import io
 import os
 import struct
 import sys
 
-from PyQt5.QtCore import QBuffer, QByteArray, QIODevice, QPointF, Qt
-from PyQt5.QtGui import (
-    QColor,
-    QFont,
-    QImage,
-    QLinearGradient,
-    QPainter,
-    QPainterPath,
-    QPen,
-    QRadialGradient,
+ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from litebrowser.qt import QtCore, QtGui
+
+Qt = QtCore.Qt
+QBuffer, QByteArray, QIODevice = QtCore.QBuffer, QtCore.QByteArray, QtCore.QIODevice
+QPointF, QRectF = QtCore.QPointF, QtCore.QRectF
+QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen = (
+    QtGui.QColor,
+    QtGui.QImage,
+    QtGui.QLinearGradient,
+    QtGui.QPainter,
+    QtGui.QPainterPath,
+    QtGui.QPen,
 )
 
 SIZE = 640
-BG_TOP = QColor(244, 230, 208)      # light warm sand
-BG_BOTTOM = QColor(214, 186, 148)   # light brown
-CUP_BODY = QColor(252, 248, 240)    # cream porcelain
-CUP_SHADE = QColor(228, 212, 186)   # soft shading on the cup
-TEA = QColor(178, 120, 62)          # amber tea
-TEA_DEEP = QColor(140, 92, 46)
-SAUCER = QColor(202, 170, 130)
-STEAM = QColor(255, 255, 255, 200)
+DESIGN = 256.0
 
 
-def _draw(painter, scale=1.0):
-    """Draw the icon in a 640x640 coordinate space scaled by ``scale``."""
+def _stroke(base_logical: float, scale: float, minimum_px: float) -> float:
+    """A stroke that scales with the icon but never thins below *minimum_px*."""
+    return max(base_logical, minimum_px / max(scale, 0.001))
+
+
+def _draw(painter: QPainter, size: int) -> None:
+    """Draw the icon in a 256x256 coordinate space at *size* physical pixels."""
     p = painter
-    p.setRenderHint(QPainter.Antialiasing, True)
-    p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+    scale = size / DESIGN
     if scale != 1.0:
         p.scale(scale, scale)
 
-    # --- Background: light brown rounded square with a soft radial glow ---
-    margin = 26
-    rect = (margin, margin, SIZE - 2 * margin, SIZE - 2 * margin)
-    bg = QLinearGradient(rect[0], rect[1], rect[0], rect[1] + rect[3])
-    bg.setColorAt(0.0, BG_TOP)
-    bg.setColorAt(1.0, BG_BOTTOM)
-    path = QPainterPath()
-    path.addRoundedRect(*rect, 150, 150)
-    p.fillPath(path, bg)
-    glow = QRadialGradient(QPointF(SIZE / 2, rect[1] + rect[3] * 0.35), rect[3] * 0.85)
-    glow.setColorAt(0.0, QColor(255, 250, 240, 70))
-    glow.setColorAt(1.0, QColor(255, 250, 240, 0))
-    p.fillPath(path, glow)
+    # --- Ground: a rich caramel / espresso rounded tile ---------------------
+    # The strong mid-dark ground is what makes the icon visible on both a light
+    # Windows taskbar and a dark one at 16px.
+    tile = QRectF(8, 8, 240, 240)
+    gradient = QLinearGradient(8, 8, 248, 248)
+    gradient.setColorAt(0.0, QColor("#D39A62"))
+    gradient.setColorAt(0.48, QColor("#A5683F"))
+    gradient.setColorAt(1.0, QColor("#5C3722"))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(gradient)
+    p.drawRoundedRect(tile, 58, 58)
 
-    cx = SIZE / 2
+    # A very quiet inner rim catches the eye on dark taskbars without turning
+    # into a border at large sizes.
+    rim = QColor(255, 240, 219, 72)
+    rim_pen = QPen(rim, _stroke(2.4, scale, 0.9))
+    p.setPen(rim_pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(tile.adjusted(2.5, 2.5, -2.5, -2.5), 55.5, 55.5)
 
-    # --- Steam rising above the cup (three soft curls) ---
-    p.setPen(QPen(STEAM, 15 * (1 if scale < 0.5 else 1), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    for offset, amp in ((-42, 16), (0, 22), (42, 16)):
-        steam = QPainterPath(QPointF(cx + offset, 236))
-        steam.cubicTo(
-            QPointF(cx + offset - amp, 196),
-            QPointF(cx + offset + amp, 176),
-            QPointF(cx + offset, 138),
-        )
-        p.drawPath(steam)
+    cream = QColor("#FBF2E2")
+    cream_soft = QColor(251, 242, 226, 228)
 
-    # --- Saucer ---
-    saucer_top = 472
-    p.setPen(QPen(QColor(180, 148, 108), 4))
-    p.setBrush(SAUCER)
-    p.drawEllipse(QPointF(cx, saucer_top), 158, 26)
-    p.setBrush(QColor(222, 196, 158))
-    p.drawEllipse(QPointF(cx, saucer_top - 2), 118, 18)
+    # --- Saucer: one generous cream line under the cup ----------------------
+    saucer_pen = QPen(cream_soft, _stroke(13, scale, 2.0))
+    saucer_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(saucer_pen)
+    p.drawLine(QPointF(50, 211), QPointF(188, 211))
 
-    # --- Cup body (rounded trapezoid) ---
-    cup_top_y, cup_bottom_y = 258, 466
-    top_half, bottom_half = 92, 70
-    cup = QPainterPath()
-    cup.moveTo(cx - top_half, cup_top_y)
-    cup.lineTo(cx + top_half, cup_top_y)
-    cup.lineTo(cx + bottom_half, cup_bottom_y)
-    cup.lineTo(cx - bottom_half, cup_bottom_y)
-    cup.closeSubpath()
-    p.setPen(QPen(QColor(196, 170, 138), 5))
-    p.setBrush(CUP_BODY)
-    p.drawPath(cup)
-
-    # Cup shading (soft vertical gradient on the body)
-    shade = QLinearGradient(cx - top_half, 0, cx + top_half, 0)
-    shade.setColorAt(0.0, QColor(228, 212, 186, 90))
-    shade.setColorAt(0.5, QColor(255, 255, 255, 0))
-    shade.setColorAt(1.0, QColor(180, 152, 118, 80))
-    p.setPen(Qt.NoPen)
-    p.setBrush(shade)
-    p.drawPath(cup)
-
-    # --- Tea surface (amber ellipse at the cup mouth) ---
-    tea = QPainterPath()
-    tea.addEllipse(QPointF(cx, cup_top_y), top_half - 2, 14)
-    tea_brush = QLinearGradient(0, cup_top_y - 14, 0, cup_top_y + 14)
-    tea_brush.setColorAt(0.0, TEA)
-    tea_brush.setColorAt(1.0, TEA_DEEP)
-    p.setPen(QPen(QColor(120, 78, 38), 3))
-    p.setBrush(tea_brush)
-    p.drawPath(tea)
-
-    # --- Handle (right side) ---
-    p.setPen(QPen(QColor(196, 170, 138), 12, Qt.SolidLine, Qt.RoundCap))
-    handle = QPainterPath()
-    handle.moveTo(cx + top_half - 4, cup_top_y + 34)
-    handle.cubicTo(
-        QPointF(cx + top_half + 58, cup_top_y + 40),
-        QPointF(cx + top_half + 58, cup_bottom_y - 52),
-        QPointF(cx + bottom_half - 2, cup_bottom_y - 46),
-    )
+    # --- Handle: drawn before the body so the join stays clean --------------
+    handle_pen = QPen(cream, _stroke(17, scale, 2.4))
+    handle_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(handle_pen)
+    handle = QPainterPath(QPointF(158, 124))
+    handle.cubicTo(QPointF(204, 128), QPointF(204, 168), QPointF(150, 170))
     p.drawPath(handle)
+
+    # --- Cup body: a bold cream silhouette ----------------------------------
+    cup = QPainterPath()
+    cup.moveTo(54, 98)
+    cup.lineTo(160, 98)
+    cup.lineTo(149, 185)
+    cup.quadTo(147, 197, 134, 197)
+    cup.lineTo(82, 197)
+    cup.quadTo(69, 197, 67, 185)
+    cup.closeSubpath()
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(cream)
+    p.drawPath(cup)
+
+    # --- Coffee surface -----------------------------------------------------
+    p.setBrush(QColor("#4E2B15"))
+    p.drawEllipse(QRectF(60, 86, 94, 23))
+    p.setBrush(QColor("#7A4723"))
+    p.drawEllipse(QRectF(73, 91, 68, 11))
+
+    # --- Steam: two broad curls, legible even at 16px ------------------------
+    steam_pen = QPen(QColor(251, 242, 226, 226), _stroke(11, scale, 1.6))
+    steam_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(steam_pen)
+    for x, bend in ((86, 15), (130, 14)):
+        steam = QPainterPath(QPointF(x, 77))
+        steam.cubicTo(QPointF(x - bend, 61), QPointF(x + bend, 48), QPointF(x, 29))
+        p.drawPath(steam)
 
 
 def render(size: int) -> QImage:
-    image = QImage(size, size, QImage.Format_ARGB32)
-    image.fill(Qt.transparent)
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
-    _draw(painter, scale=size / SIZE)
+    _draw(painter, size)
     painter.end()
     return image
 
@@ -131,18 +127,17 @@ def render(size: int) -> QImage:
 def _png_bytes(image: QImage) -> bytes:
     ba = QByteArray()
     buf = QBuffer(ba)
-    buf.open(QIODevice.WriteOnly)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
     image.save(buf, "PNG")
     buf.close()
     return bytes(ba.data())
 
 
-def build_ico(sizes=(256, 128, 64, 48, 32, 16)) -> bytes:
+def build_ico(sizes=(256, 128, 64, 48, 40, 32, 24, 20, 16)) -> bytes:
     """Assemble a multi-size ICO using PNG-compressed entries (Vista+)."""
     entries = []
     for size in sizes:
-        data = _png_bytes(render(size))
-        entries.append((size, data))
+        entries.append((size, _png_bytes(render(size))))
     header = struct.pack("<HHH", 0, 1, len(entries))
     offset = 6 + 16 * len(entries)
     out = bytearray(header)
@@ -156,14 +151,14 @@ def build_ico(sizes=(256, 128, 64, 48, 32, 16)) -> bytes:
 
 
 def main():
-    root = os.path.dirname(os.path.abspath(__file__))
-    png_path = os.path.join(root, "icon.png")
-    ico_path = os.path.join(root, "icon.ico")
+    png_path = os.path.join(ROOT, "icon.png")
+    ico_path = os.path.join(ROOT, "icon.ico")
     render(SIZE).save(png_path, "PNG")
     with open(ico_path, "wb") as fh:
         fh.write(build_ico())
     print("wrote", png_path, os.path.getsize(png_path), "bytes")
     print("wrote", ico_path, os.path.getsize(ico_path), "bytes")
+    return 0
 
 
 if __name__ == "__main__":

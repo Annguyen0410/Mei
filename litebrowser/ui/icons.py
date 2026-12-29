@@ -49,9 +49,26 @@ def app_icon(app_dir: str | None = None) -> QIcon:
 
     Returns a null QIcon when no icon.png is available so callers can keep
     their existing window icon instead of replacing it with a blank one.
+
+    A QIcon loaded from the 640px PNG carries only one source bitmap; Windows
+    then asks Qt to squash it down to 16px for the title bar and taskbar. Adding
+    the standard taskbar sizes explicitly gives Qt a crisp pre-scaled pixmap
+    for each slot, which keeps the cream cup legible in the taskbar.
     """
     path = app_icon_path(app_dir)
-    return QIcon(path) if path else QIcon()
+    if not path:
+        return QIcon()
+    icon = QIcon(path)
+    source = QPixmap(path)
+    if source.isNull():
+        return icon
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        scaled = source.scaled(
+            size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        )
+        if not scaled.isNull():
+            icon.addPixmap(scaled)
+    return icon
 
 
 def search_icon(color: str = "#9ca3af") -> QIcon:

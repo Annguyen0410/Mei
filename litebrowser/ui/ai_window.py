@@ -336,8 +336,8 @@ class AIWindow(QMainWindow):
         layout = QVBoxLayout(root)
         # Same open page rhythm as the other workspaces: an editorial header,
         # a hairline, then the composer and the thread on the paper.
-        layout.setContentsMargins(24, 18, 24, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(32, 24, 32, 28)
+        layout.setSpacing(14)
 
         # The nook opens like a page: a plain kicker, a serif line, one deck.
         self.masthead = components.page_header(

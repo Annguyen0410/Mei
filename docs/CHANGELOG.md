@@ -4,6 +4,34 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.1.0 — Quiet Café layout and taskbar-clarity icon
+>
+> - **Quiet Café shell.** The layout is simpler and airier without hiding any
+>   workspace or control. The navigation rail is a slim 158 px menu at full width
+>   (it still collapses, drags and shrinks at compact widths), no longer repeats
+>   the top-bar brand, and hides its uppercase section headings; a single slim
+>   gold indicator marks the active workspace. The top bar is taller and calmer
+>   with a roomier omnibar (`Search or run a command…`), the inner browser tab
+>   desk is now flat paper instead of a second tan rail, and Home, Settings,
+>   History, Library and AI pages use generous café-table margins and spacing.
+> - **Taskbar icon fixed.** The old pale sand tile disappeared at 16–32 px on a
+>   light Windows taskbar. `make_icon.py` now renders a high-contrast caramel and
+>   espresso rounded tile with a cream cup and steam at nine sizes
+>   (16/20/24/32/40/48/64/128/256), written to `icon.png` and `icon.ico`. The
+>   Windows AppUserModelID (`Mei.Desktop`) is registered before `QApplication`
+>   creates any hidden window, so Explorer groups the running app under its own
+>   icon from the first frame. `litebrowser/ui/icons.py::app_icon` adds every
+>   pre-scaled taskbar size to the `QIcon`, and the same helper supplies the
+>   window, tray and companion windows. `icon.png` stays bundled inside the
+>   one-file executable and the installer/shortcut icons use the multi-size
+>   `icon.ico`.
+> - **Regression tests:** `tests/test_cafe_layout_icon.py` checks the icon
+>   contrast and alpha, all nine ICO entries, multi-size `QIcon` pixmaps, the
+>   AppUserModelID-before-`QApplication` order, the simplified café QSS and a real
+>   offscreen `AppShell` probe (no duplicate rail brand, hidden section headings,
+>   narrow rail, non-null window icon, roomier home margins). Full suite:
+>   **3,817 passed, 54 skipped, 1,676 subtests passed**; Ruff F-rules passed.
+>
 > ## 1.3.0.1 — Fix clipped command palette / feature finder rows
 >
 > - **Clipped rows fixed.** The shell's main stylesheet cascaded into the

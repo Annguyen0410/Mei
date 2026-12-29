@@ -120,7 +120,24 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.0.1
+### What is new in 1.3.1.0
+
+- **Quiet Café layout:** the shell is simpler and airier without removing any
+  workspace or control. The navigation rail is a slim 158 px menu with no repeated
+  brand and no uppercase section headings, marked by one slim gold indicator. The
+  top bar and omnibar have more room, the browser tab desk is flat paper instead
+  of a second tan rail, and Home, Settings, History, Library and AI use generous
+  café-table margins.
+- **Taskbar icon fixed:** the pale old tile vanished at 16–32 px on a light
+  Windows taskbar. The new icon is a high-contrast caramel/espresso rounded tile
+  with a cream cup, shipped in nine ICO sizes and pre-scaled `QIcon` pixmaps for
+  16–256 px. The Windows AppUserModelID (`Mei.Desktop`) is registered before
+  `QApplication`, so Explorer shows and groups Mei under its own icon from the
+  first frame. Regression test added in `tests/test_cafe_layout_icon.py`.
+
+The 1.3.0.1 and 1.3.0.0 features remain:
+
+### What was new in 1.3.0.1
 
 - **Command palette / feature finder row clipping fixed:** the shell stylesheet
   cascaded into the palette and its item padding squeezed every custom row widget

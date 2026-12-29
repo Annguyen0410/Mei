@@ -8,7 +8,12 @@ A day-to-day walkthrough of the app. For the full command and shortcut list see
 
 ## 1. The shell (first thing you see)
 
-- **Left rail** — switches workspaces: Home, Browser, History, AI, Personal, Library, Settings. Click the «/» button (or drag the divider, or press `Ctrl+1…7`) to switch; the rail itself can be collapsed/expanded and dragged wider.
+Mei's shell is laid out like a quiet café table: one warm paper surface, calm
+spacing, a slim navigation menu without duplicate headings, and one small gold
+indicator marking where you are. The app icon — a cream cup on an espresso tile —
+is used by the window, taskbar and tray.
+
+- **Left rail** — switches workspaces: Home, Browser, History, AI, Personal, Library, Settings. Click the «/» button (or drag the divider, or press `Ctrl+1…7`) to switch; the rail itself can be collapsed/expanded and dragged wider. Uppercase section headings stay hidden to keep the menu quiet; tooltips still name each workspace and its `Ctrl+` shortcut.
 - **Top bar** — brand, the **omnibar** (search box), Snapshot / Insights buttons.
 - **Bottom status strip** — theme pill, sync state, status hints.
 

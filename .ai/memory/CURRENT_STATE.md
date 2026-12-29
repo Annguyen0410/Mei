@@ -107,6 +107,19 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `b7d0ab4a98478cecb208257a2766bdc1085f6505d24091bf81e42103f6112888`, 1926
   archive entries), staged 87 public `web_support` files, frozen smoke
   `ok 1.3.0.1`; Desktop `Mei.exe` + `web_support` updated and smoke-tested.
+- Release 1.3.1.0 (Quiet Café layout + taskbar-clarity icon): the shell rail is
+  a slim 158 px menu with no duplicate brand/uppercase headings and a slim gold
+  indicator, the top bar/omnibar are roomier, the browser sidebar is flat paper,
+  and Home/Settings/History/Library/AI use café-table margins; `make_icon.py`
+  renders a high-contrast caramel/espresso tile with a cream cup into
+  `icon.png` + nine-size `icon.ico`, `ui/icons.app_icon` adds 16–256 pixmaps,
+  and `main.py` registers the `Mei.Desktop` AppUserModelID before `QApplication`.
+  Regression coverage lives in `tests/test_cafe_layout_icon.py`. Validation:
+  **3817 passed, 54 skipped, 1676 subtests passed**; Ruff F-rules, engine
+  security, architecture/Qt-facade/capability/help/version gates passed.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.1.0, staged 87 public
+  `web_support` files and passed the frozen smoke marker `ok 1.3.1.0`; Desktop
+  `Mei.exe` + `web_support` updated and smoke-tested.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

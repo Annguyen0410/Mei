@@ -233,6 +233,18 @@ def main(app_dir=None):
         app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     smoke_test = "--smoke-test" in sys.argv
     qt_argv = [arg for arg in sys.argv if arg != "--smoke-test"]
+    # Taskbar identity must exist *before* QApplication and any window: Windows
+    # groups taskbar buttons by this id, and setting it after Qt has created its
+    # hidden helper windows can leave the taskbar entry anonymous with a blank
+    # icon. A fresh id also sidesteps Explorer's stale icon cache from older
+    # builds whose pale icon was effectively invisible on a light taskbar.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Mei.Desktop")
+        except Exception:
+            pass
 
     chromium_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").strip()
     if _force_software_rendering():
@@ -276,15 +288,6 @@ def main(app_dir=None):
     log.configure(app_dir)
     app_paths.ensure_frozen_web_support_mirrored(app_dir)
     app_paths.ensure_linklumina_user_layout(app_dir)
-    # Taskbar identity first: without an explicit AppUserModelID the taskbar
-    # entry is anonymous and its icon can go missing on Windows.
-    if sys.platform == "win32":
-        try:
-            import ctypes
-
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Mei.QuietTable")
-        except Exception:
-            pass
     from litebrowser.ui.icons import app_icon
 
     _icon = app_icon(app_dir)

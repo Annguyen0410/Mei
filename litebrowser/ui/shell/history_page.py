@@ -68,8 +68,8 @@ class HistoryPage(QWidget):
         self.shell = shell
         self.setObjectName("HistoryWorkspace")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(32, 24, 32, 28)
+        layout.setSpacing(14)
 
         self.lbl_history_scope = components.badge("ALL ACTIVITY", "accent")
         layout.addWidget(

@@ -1,5 +1,15 @@
 # Feature integration map
 
+> **1.3 additions (ADR-0013):** global command palette
+> (`ui/dialogs/command_palette.py` → `shell_palette.search_entries` +
+> `quick_action_entries`) dispatches through `AppShell._execute_shell_palette` /
+> `_run_palette_action`; Focus mode (`AppShell.toggle_focus_mode`, `F10`/Esc)
+> hides shell chrome and drives `SearchWindow.set_zen_mode` idempotently;
+> `ui/motion.py` adds `fast`/`slow` tokens and `fade_window` for the palette,
+> while the AI dock slides through `DockingMixin._animate_ai_dock` and Personal
+> pages rise through `motion.rise`. All existing Copilot buttons remain wired
+> behind the compact **More** menu.
+
 > **1.2 additions (ADR-0012):** browser page-load hook
 > (`NavLifecycleMixin.on_load_finished` → `_schedule_memory_capture`) →
 > `reading_memory_service`; Copilot sidebar actions (`window_ai_context` +

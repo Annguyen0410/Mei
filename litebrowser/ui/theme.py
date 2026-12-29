@@ -499,6 +499,18 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     font-weight: 600;
 }
 #StatusPill[pulse="true"] { background-color: %(ACCENT_WASH)s; color: %(ACCENT_HOVER)s; }
+#FocusExitPill {
+    background-color: %(SURFACE)s;
+    color: %(TEXT)s;
+    border: 1px solid %(RULE_STRONG)s;
+    border-radius: %(RADIUS_PILL)s;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 600;
+}
+#FocusExitPill:hover { background-color: %(ITEM_HOVER)s; border-color: %(ACCENT_QUIET)s; }
+#FocusExitPill[pulse="true"] { background-color: %(ACCENT_WASH)s; border-color: %(ACCENT)s; color: %(ACCENT_HOVER)s; }
+#CopilotActions QPushButton#QuietButton { padding: 3px 8px; font-size: 11px; }
 #Chip[pulse="true"] { border-color: %(ACCENT)s; background-color: %(ACCENT_WASH)s; }
 #SettingsTab[pulse="true"] { color: %(TEXT)s; }
 #TabCounter, #ZoomLabel { color: %(TEXT_MUTED)s; font-size: 10px; font-weight: 600; }

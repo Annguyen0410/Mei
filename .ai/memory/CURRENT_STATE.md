@@ -77,6 +77,23 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `on_load_finished` with the private-tab guard; Copilot memory-capture callbacks
   are guarded too. Regression test added in `tests/test_offline_snapshots.py`.
   Validation: **3804 passed, 54 skipped, 1676 subtests passed**; Ruff F-rules passed.
+- Feature release 1.3.0.0 adds the Lean Workspace + Motion System (ADR-0013):
+  global command palette (`Ctrl+Shift+P`, `ui/dialogs/command_palette.py` over the
+  shared `shell_palette` registry and new `quick_action_entries`), Focus mode
+  (`F10`/Esc in `AppShell.toggle_focus_mode` plus idempotent
+  `SearchWindow.set_zen_mode`), a compact Copilot 2×2 row with a **More** menu
+  preserving Digest tabs/Offline/Memory, animated AI dock width slide, Personal
+  page rise, palette window fade, new `fast`/`slow` motion tokens, and
+  `motion.fade_window`. Regression coverage lives in
+  `tests/test_lean_workspace_motion.py`. Validation: **3811 passed, 54 skipped,
+  1676 subtests passed**; Ruff F-rules, architecture/orphan, Qt facade,
+  capability ledger, help-guide, quiet-chrome and version-consistency gates
+  passed; a real-AppShell offscreen probe confirmed F10/Ctrl+Shift+P shortcuts,
+  exact Focus mode visibility restore, palette rows and action dispatch.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.0.0 (198.8 MB, sha256
+  `3abf591ea2f912bcaa51c0b5ce8c3d36ba2f449cde2faf50f2d8b904cd186a18`, 1926
+  archive entries), staged 87 public `web_support` files (4.10 MB), and passed
+  the frozen smoke marker `ok 1.3.0.0`.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

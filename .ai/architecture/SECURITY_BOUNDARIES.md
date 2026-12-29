@@ -107,3 +107,7 @@ The Privacy dialog and User Guide must not claim more than this.
 - Password vault: PBKDF2-SHA256 (390,000 iterations, 16-byte salt) + Fernet; a vault that
   cannot be decrypted is **locked**, never overwritten.
 - Secrets never enter logs, diagnostics, backups, sync bundles, AI prompts or history.
+- Command-palette quick actions and Focus mode (1.3.0.0) only route through existing
+  shell dispatch/dialogs or toggle widget visibility; they add no new persistence,
+  network path, secret access, or private-browsing bypass. Passcode-gated workspaces
+  still prompt through `switch_workspace`.

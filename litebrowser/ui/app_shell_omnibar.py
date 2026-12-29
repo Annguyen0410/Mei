@@ -52,6 +52,8 @@ class OmnibarMixin:
                 # A content row is already an ``open_library_item`` payload, so it
                 # lands on the note / card / planner row itself.
                 self.open_library_item(payload if isinstance(payload, dict) else {})
+            elif kind == "action":
+                self._run_palette_action(payload or "")
             elif kind == "command":
                 cmd = payload or ""
                 if cmd.endswith(" ") or cmd.startswith("/agent "):

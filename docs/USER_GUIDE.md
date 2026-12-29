@@ -40,6 +40,22 @@ list they act on.
 - `↑`/`↓` move through results, `Esc` closes, Enter jumps.
 - Password-protected areas (**AI**, **Personal**) ask for the passcode first and then open automatically.
 
+### Command palette and Focus mode
+
+- **Command palette** `Ctrl+Shift+P` opens a searchable dialog over every workspace, Personal page,
+  bundled site, slash command and shell quick action, plus your own notes, tasks, cards, events,
+  boards, planner rows and saved pages. `↑`/`↓` move, Enter/click runs the highlighted row, Esc
+  closes. `Ctrl+K` still jumps straight to the omnibar (which keeps its inline feature finder).
+- Quick actions use the same registry as the rest of the shell: **Focus mode**, toggle navigation
+  rail, toggle companion rail, Quick capture, Reading memory, Highlights & annotations, Study
+  Builder, Digest open tabs, Open settings, Keyboard shortcuts and Help & guide. Actions that open
+  a dialog or workspace go through the normal passcode-gated dispatch.
+- **Focus mode** `F10` hides the top bar, navigation rail, companion rail, status strip and the
+  browser's own tab desk, top bar and AI dock so the current workspace fills the window. A small
+  **Exit focus · F10** pill appears in the top-right corner. Press `F10` (or `Esc`) again to restore
+  exactly what was visible before, including whether the companion rail or browser Zen was already
+  on. Browser Zen (`Ctrl+Shift+Z`) remains available independently.
+
 ## 2. The study loop — one process across the whole app
 
 Mei has one work process, and every workspace is a station on it. Home shows where you
@@ -105,6 +121,10 @@ Open **✦ Mei Copilot** from the browser's rail or the topbar AI button to keep
 - **Offline** — saves the active page as an offline HTML snapshot.
 - **Memory** — opens the Reading Memory manager.
 
+The Copilot opens as one quiet 2×2 row: **Key points**, **Study set** and **Agent** stay visible,
+while **Digest tabs**, **Offline** and **Memory** live in the **More ▾** menu on the same row. Every
+action still runs the same handler and keeps its tooltip.
+
 **Reading Memory** is a bounded, on-device text memory of regular pages you read, stored per profile in `reading_memory.json` plus `reading_memory/<id>.txt`. It lets you search the *content* of your browsing, not just titles and URLs. The panel status line shows whether the page was remembered, is pending, paused, or is a private tab. Privacy rules: private tabs never write anything; pages with password fields are skipped; sensitive URLs (login/auth/checkout paths, tokens in query strings, URLs with embedded credentials) are not captured; form values are never read; storage is capped at 500 pages and 60,000 characters per page; turning memory off keeps existing entries until you forget them.
 
 Open **Memory** from the Copilot panel or **Library → Memory** to search, preview the stored text, open a page, forget one page, forget every page from a site, clear all memory, or pause/opt out for the profile. Library full-text search also includes remembered pages and opens them from the result row.
@@ -122,6 +142,8 @@ Browser features worth knowing:
 - **Web panels** — ◫ docks Telegram/WhatsApp/Discord/Spotify/… beside the page (logins persist via the shared profile).
 - **Tab groups** — color-coded, fold/unfold, session-persistent.
 - **Zen mode** `Ctrl+Shift+Z` hides every chrome surface for pure reading; Esc exits.
+- **Focus mode** `F10` hides the whole shell chrome (and browser sidebar/top bar/AI dock); `F10` or `Esc` exits.
+- **Command palette** `Ctrl+Shift+P` searches every workspace, page, site, command, quick action and your own content.
 - **Tab hibernation & memory saver** — idle background tabs freeze automatically; `Ctrl+Shift+M` optimizes memory now.
 - **Address bar** — the connection chip in front of the address appears on web pages only
   (🔒 Secure / ⚠ HTTP). Internal pages (`about:`) and an empty field say nothing the address
@@ -179,8 +201,13 @@ On Home, select **Customize Home** to hide, reorder (drag rows), or resize the f
 In **Settings → Interface**, choose **Motion → System**, **Reduce**, or **Allow**.
 System follows Windows' reduced-animation preference when the OS exposes it; on
 other systems it keeps motion enabled unless you choose **Reduce**. This is saved
-per profile. Reduce removes the new-tab page's animation and makes the browser tab
-desk collapse immediately; it does not change animation or styling on websites.
+per profile. Reduce removes the new-tab page's animation, makes the browser tab
+desk and the AI dock collapse immediately, settles the command palette fade and
+Personal page rise synchronously, and clears transient focus-exit pulse state; it
+does not change animation or styling on websites. Motion primitives live in
+`ui/motion.py` with `micro`/`fast`/`standard`/`dialog`/`workspace`/`slow` tokens;
+the AI dock slides over `workspace` (240 ms) and the palette fades over `fast`
+(120 ms) when motion is allowed.
 
 - `/theme <id>` — 35 café and art-directed themes; `/accent <id>` — accent presets. **Auto day/night** flips paired palettes at 6:00/18:00; standalone art themes stay selected.
 - **One theme, everywhere.** The dashboard charts, the tab desk, the connection chip and the

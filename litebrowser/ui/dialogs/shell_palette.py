@@ -41,6 +41,22 @@ _PERSONAL_PAGES = (
     ("sites", "Sites", "↗"),
 )
 
+#: Shell-level verbs that are not workspaces/pages/sites. Kept in the same
+#: registry as the rest so the palette, omnibar and help search stay in sync.
+_QUICK_ACTIONS = (
+    ("focus-mode", "Focus mode", "Hide all chrome and read or work — F10", "◱", "focus zen distraction free f10"),
+    ("toggle-rail", "Toggle navigation rail", "Collapse or expand the left rail", "◧", "rail navigation sidebar collapse"),
+    ("toggle-insights", "Toggle companion rail", "Show or hide the insights panel", "✦", "insights companion panel"),
+    ("quick-capture", "Quick capture", "Capture a note, task, link or card", "＋", "quick capture note task card clipboard"),
+    ("memory", "Reading memory", "Search and manage remembered pages", "◎", "reading memory history pages"),
+    ("highlights", "Highlights & annotations", "Review saved highlights", "✎", "highlights annotations notes page"),
+    ("study-builder", "Study Builder", "Turn the current page into cards, a quiz or an outline", "❖", "study builder cards quiz outline page"),
+    ("digest-tabs", "Digest open tabs", "Distill several open tabs into one digest", "▤", "digest tabs summarize open tabs"),
+    ("open-settings", "Open settings", "Open Settings workspace", "⚙", "settings preferences options"),
+    ("hotkeys", "Keyboard shortcuts", "Open the hotkeys reference", "⌨", "hotkeys shortcuts keyboard keys"),
+    ("help", "Help & guide", "Open the feature and shortcut guide", "?", "help guide documentation features"),
+)
+
 
 def _build_entries(parent) -> list[dict]:
     """The single feature registry behind the palette AND the omnibar popup.
@@ -119,6 +135,26 @@ def _build_entries(parent) -> list[dict]:
             }
         )
     return entries
+
+
+def quick_action_entries() -> list[dict]:
+    """Shell-level quick actions (Focus mode, capture, memory, hotkeys, ...).
+
+    Kept separate from ``_build_entries`` because that function's five
+    executable kinds are a pinned dispatch contract; ``search_entries`` folds
+    these into every palette/omnibar result list without changing it.
+    """
+    return [
+        {
+            "title": label,
+            "category": "Quick action",
+            "keywords": "%s %s %s" % (label.lower(), description.lower(), keywords),
+            "glyph": glyph,
+            "kind": "action",
+            "payload": action_id,
+        }
+        for action_id, label, description, glyph, keywords in _QUICK_ACTIONS
+    ]
 
 
 #: Glyph + category per content kind returned by ``life_service.search_everything``
@@ -239,6 +275,9 @@ def search_entries(feature_entries: list, base_dir: str, query: str) -> list:
     be pushed past a popup's row budget.
     """
     rows = filter_feature_entries(feature_entries, query)
+    actions = filter_feature_entries(quick_action_entries(), query)
+    if actions:
+        rows = rows + actions
     content = content_entries(base_dir, query)
     if content:
         return (rows[:24] + content)[:40]

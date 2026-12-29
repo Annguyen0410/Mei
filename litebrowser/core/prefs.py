@@ -508,9 +508,11 @@ def reduced_motion_enabled(base_dir) -> bool:
 
 _MOTION_DURATIONS_MS = {
     "micro": 100,
+    "fast": 120,
     "standard": 160,
-    "workspace": 240,
     "dialog": 180,
+    "workspace": 240,
+    "slow": 280,
 }
 
 

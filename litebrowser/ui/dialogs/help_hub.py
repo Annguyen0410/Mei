@@ -50,7 +50,8 @@ from litebrowser.ui.dialogs.vpn_hub import show_vpn_hub
 # each: this is the part of the guide that is curated rather than generated.
 GUIDE_FEATURES = (
     ("Two windows, seven workspaces", "Workspace 1 is browsing, Workspace 2 is your personal side. Ctrl+1..7 jumps between workspaces inside a window."),
-    ("Command palette", "Ctrl+K searches tabs, bookmarks, history and every slash command. Fastest way to reach anything by name."),
+    ("Command palette", "Ctrl+Shift+P opens the global searchable palette over every workspace, Personal page, site, command, quick action, note and task. Ctrl+K still jumps straight to the omnibar."),
+    ("Focus mode", "F10 hides the top bar, navigation rail, companion rail, status strip and browser chrome for one clean workspace; F10 or Esc restores exactly what was visible."),
     ("The desk", "Home opens on four blocks: today's plate, what is due, what you left unfinished, and the loop's next step. The launcher grid moved behind ☰ All features."),
     ("Search everything", "The same box reaches your own work: notes, cards, planner rows, courses, tasks, saved pages. Enter opens the item itself, not the workspace."),
     ("Study session ritual", "Home → ☕ Study session: every cup is a pace (15/25/45/50 min), say what you will finish, and the pour starts — the weekly review counts it like any other."),

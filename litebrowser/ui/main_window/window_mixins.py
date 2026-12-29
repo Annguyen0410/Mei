@@ -106,26 +106,90 @@ class DockingMixin:
         self.split_body_layout.addWidget(self.split_view)
         return self.split_view
 
-    def _apply_dock_sizes(self):
-        """panel_split has five children (split dock, web, panel dock, AI dock,
-        rail); QSplitter.setSizes needs one entry per child, so compute them all
-        from current visibility instead of hard-coding two-element lists."""
+    def _dock_sizes_for(self, ai_visible=None):
+        """Target panel_split sizes for the current (or overridden) AI dock
+        visibility; shared by instant layout and the animated slide."""
         total = max(700, self.panel_split.width())
         rail = 34
         split_vis = self.split_dock.isVisible()
         panel_vis = self.panel_dock.isVisible()
-        ai_vis = self.ai_dock.isVisible()
+        ai_vis = self.ai_dock.isVisible() if ai_visible is None else bool(ai_visible)
+        split_w = 340 if split_vis else 0
+        panel_w = 380 if panel_vis else 0
+        ai_w = 360 if ai_vis else 0
+        web_w = max(320, total - rail - split_w - panel_w - ai_w)
+        return [split_w, web_w, panel_w, ai_w, rail]
+
+    def _apply_dock_sizes(self):
+        """panel_split has five children (split dock, web, panel dock, AI dock,
+        rail); QSplitter.setSizes needs one entry per child, so compute them all
+        from current visibility instead of hard-coding two-element lists."""
+        split_vis = self.split_dock.isVisible()
+        panel_vis = self.panel_dock.isVisible()
+        ai_vis = self.ai_dock.isVisible() if hasattr(self, "ai_dock") else False
         # Visible docks need a real floor; hidden ones must not inflate the
         # outer workspace splitter's minimum (that squeezes the tab desk).
         self.split_dock.setMinimumWidth(300 if split_vis else 0)
         self.panel_dock.setMinimumWidth(300 if panel_vis else 0)
         if hasattr(self, "ai_dock"):
             self.ai_dock.setMinimumWidth(320 if ai_vis else 0)
-        split_w = 340 if split_vis else 0
-        panel_w = 380 if panel_vis else 0
-        ai_w = 360 if ai_vis else 0
-        web_w = max(320, total - rail - split_w - panel_w - ai_w)
-        self.panel_split.setSizes([split_w, web_w, panel_w, ai_w, rail])
+        self.panel_split.setSizes(self._dock_sizes_for(ai_vis))
+
+    def _animate_ai_dock(self, show: bool):
+        """Slide the AI dock width in/out over the workspace motion token; under
+        Reduced motion it settles in one synchronous step."""
+        from litebrowser.ui import motion
+
+        split = getattr(self, "panel_split", None)
+        ai_dock = getattr(self, "ai_dock", None)
+        if split is None or ai_dock is None:
+            return
+        if show:
+            if ai_dock.isVisible():
+                return
+            ai_dock.setMinimumWidth(0)
+            ai_dock.show()
+        elif not ai_dock.isVisible():
+            return
+        if not show:
+            ai_dock.setMinimumWidth(0)
+        start = list(split.sizes())
+        target = self._dock_sizes_for(show)
+        if len(start) != len(target):
+            split.setSizes(target)
+            if not show:
+                ai_dock.hide()
+            self._apply_dock_sizes()
+            return
+
+        def _step(value):
+            sizes = [int(round(a + (b - a) * float(value))) for a, b in zip(start, target)]
+            try:
+                split.setSizes(sizes)
+            except RuntimeError:
+                return
+
+        def _done():
+            try:
+                if show:
+                    ai_dock.setMinimumWidth(320)
+                else:
+                    ai_dock.hide()
+                    ai_dock.setMinimumWidth(0)
+            except RuntimeError:
+                return
+            if hasattr(self, "_apply_dock_sizes"):
+                self._apply_dock_sizes()
+
+        motion.flight(
+            split,
+            0.0,
+            1.0,
+            _step,
+            transition=motion.WORKSPACE,
+            base_dir=getattr(self, "base_dir", None),
+            on_finished=_done,
+        )
 
     def open_split_view(self, url: str, title: str = "Split", source_browser=None):
         """Show a second live page beside the main one.
@@ -287,13 +351,11 @@ class DockingMixin:
     def toggle_ai_sidebar(self):
         """Edge-Copilot-style: dock the page-aware assistant beside the web."""
         if self.ai_dock.isVisible():
-            self.ai_dock.hide()
+            self._animate_ai_dock(False)
             self.btn_rail_ai.setChecked(False)
-            self._apply_dock_sizes()
             return
-        self.ai_dock.show()
+        self._animate_ai_dock(True)
         self.btn_rail_ai.setChecked(True)
-        self._apply_dock_sizes()
         self._refresh_copilot_status()
         self.inline_ai_input.setFocus()
         if not self.inline_ai_answer.toPlainText().strip():
@@ -303,9 +365,9 @@ class DockingMixin:
             )
 
     def close_ai_sidebar(self):
-        self.ai_dock.hide()
+        if getattr(self, "ai_dock", None) is not None and self.ai_dock.isVisible():
+            self._animate_ai_dock(False)
         self.btn_rail_ai.setChecked(False)
-        self._apply_dock_sizes()
 
     def _open_panel_in_tab(self):
         url = self._panel_last_url or ""

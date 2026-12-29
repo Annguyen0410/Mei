@@ -42,6 +42,8 @@ HOTKEYS = (
     ("Ctrl+Shift+F", "Shell", "Focus the tab filter"),
     ("Ctrl+Shift+M", "Shell", "Freeze background tabs now"),
     ("Ctrl+Shift+Z", "Shell", "Zen mode (hide chrome, Esc exits)"),
+    ("F10", "Shell", "Focus mode (hide the whole shell chrome; F10/Esc exits)"),
+    ("Ctrl+Shift+P", "Shell", "Open the global command palette"),
     ("Middle-click tab", "Mouse", "Close tab"),
     ("Double-click tab desk", "Mouse", "New tab"),
     ("Middle-click URL bar", "Mouse", "Paste & go"),

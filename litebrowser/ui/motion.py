@@ -31,14 +31,17 @@ QVariantAnimation = QtCore.QVariantAnimation
 
 # Transition roles accepted by ``prefs.motion_duration_ms``.
 MICRO = "micro"
+FAST = "fast"
 STANDARD = "standard"
 WORKSPACE = "workspace"
 DIALOG = "dialog"
+SLOW = "slow"
 
 # Standard modern easings: entering things decelerate into place, moving
 # things glide in and out, small feedback snaps.
 EASE_OUT = QEasingCurve.Type.OutCubic
 EASE_OUT_SOFT = QEasingCurve.Type.OutQuad
+EASE_IN = QEasingCurve.Type.InCubic
 EASE_IN_OUT = QEasingCurve.Type.InOutQuad
 
 
@@ -441,6 +444,38 @@ def reveal_step(message: str, elapsed_ms: float, *, transition: str = STANDARD,
     return message[: min(len(message), count)]
 
 
+def fade_window(widget, *, start: float = 0.0, end: float = 1.0,
+                transition: str = STANDARD, base_dir=None, easing=None,
+                on_finished=None):
+    """Fade a top-level window/dialog through its native ``windowOpacity``.
+
+    Unlike ``QGraphicsOpacityEffect``, window opacity is composited by the
+    window manager and never wraps child widgets, so native controls and
+    popup hit-testing stay intact. Under Reduced motion the final opacity is
+    applied synchronously with no animation or timer.
+    """
+    if widget is None:
+        return None
+    try:
+        widget.setWindowOpacity(float(start))
+    except (AttributeError, RuntimeError, TypeError):
+        return None
+
+    def _set(value):
+        _safe_call(widget.setWindowOpacity, max(0.0, min(1.0, float(value))))
+
+    return flight(
+        widget,
+        float(start),
+        float(end),
+        _set,
+        transition=transition,
+        base_dir=base_dir,
+        easing=easing if easing is not None else EASE_OUT,
+        on_finished=on_finished,
+    )
+
+
 def rise(widget, offset: int = 8, *, transition: str = DIALOG, base_dir=None):
     """Slide a freshly shown popup/card into place over ``transition``.
 
@@ -485,16 +520,20 @@ def rise(widget, offset: int = 8, *, transition: str = DIALOG, base_dir=None):
 
 __all__ = [
     "DIALOG",
+    "EASE_IN",
     "EASE_IN_OUT",
     "EASE_OUT",
     "EASE_OUT_SOFT",
+    "FAST",
     "MICRO",
+    "SLOW",
     "STANDARD",
     "WORKSPACE",
     "allowed",
     "duration",
     "flight",
     "fade_in_widget",
+    "fade_window",
     "pop",
     "pulse_property",
     "reveal_step",

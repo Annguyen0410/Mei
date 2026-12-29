@@ -197,28 +197,47 @@ class NavLifecycleMixin:
         """Zen mode: hide every chrome surface (sidebar, toolbar, shells)
         so the page fills the window — reading/presenting without clutter.
         Toggle again (or Esc) to restore exactly what was visible."""
-        if getattr(self, "_zen_mode", False):
-            self._zen_mode = False
-            # Restore prior visibilities captured on entry.
-            vis = getattr(self, "_zen_restore", {}) or {}
-            self.sidebarWidget.setVisible(vis.get("sidebar", True))
-            self.topbar.setVisible(vis.get("topbar", True))
-            if getattr(self, "load_progress", None) is not None:
-                self.load_progress.setVisible(vis.get("progress", False))
-            if self.inline_ai_panel.isVisible() is False and vis.get("panel_split", True):
-                pass  # panel_dock manages itself via its own toggle
-            self._apply_responsive_layout()
-            self._flash_status("Zen mode off")
+        self.set_zen_mode(not getattr(self, "_zen_mode", False), announce=True)
+
+    def set_zen_mode(self, enabled: bool, announce: bool = True):
+        """Enter or leave Zen mode idempotently (the shell's Focus mode also
+        drives this without flashing browser status text)."""
+        enabled = bool(enabled)
+        if enabled == bool(getattr(self, "_zen_mode", False)):
             return
-        self._zen_mode = True
-        self._zen_restore = {
-            "sidebar": self.sidebarWidget.isVisible(),
-            "topbar": self.topbar.isVisible(),
-            "progress": getattr(self, "load_progress", None) is not None and self.load_progress.isVisible(),
-        }
-        self.sidebarWidget.hide()
-        self.topbar.hide()
-        self._flash_status("Zen mode — Ctrl+Shift+Z to exit")
+        if enabled:
+            self._zen_mode = True
+            ai_dock = getattr(self, "ai_dock", None)
+            self._zen_restore = {
+                "sidebar": self.sidebarWidget.isVisible(),
+                "topbar": self.topbar.isVisible(),
+                "progress": getattr(self, "load_progress", None) is not None and self.load_progress.isVisible(),
+                "ai_dock": bool(ai_dock is not None and ai_dock.isVisible()),
+            }
+            self.sidebarWidget.hide()
+            self.topbar.hide()
+            if ai_dock is not None and ai_dock.isVisible():
+                ai_dock.hide()
+                if hasattr(self, "_apply_dock_sizes"):
+                    self._apply_dock_sizes()
+            if announce:
+                self._flash_status("Zen mode — Ctrl+Shift+Z to exit")
+            return
+        self._zen_mode = False
+        vis = getattr(self, "_zen_restore", {}) or {}
+        self.sidebarWidget.setVisible(vis.get("sidebar", True))
+        self.topbar.setVisible(vis.get("topbar", True))
+        if getattr(self, "load_progress", None) is not None:
+            self.load_progress.setVisible(vis.get("progress", False))
+        ai_dock = getattr(self, "ai_dock", None)
+        if ai_dock is not None and vis.get("ai_dock", False):
+            ai_dock.show()
+            if hasattr(self, "_apply_dock_sizes"):
+                self._apply_dock_sizes()
+        if hasattr(self, "_apply_responsive_layout"):
+            self._apply_responsive_layout()
+        if announce:
+            self._flash_status("Zen mode off")
 
     def on_link_hovered(self, url, browser=None):
         """Chrome-style bottom-left strip: the link target while hovering."""

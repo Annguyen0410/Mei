@@ -120,7 +120,31 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.2.0.1
+### What is new in 1.3.0.0
+
+- **Lean Workspace + Motion System:** one calm shell with fewer competing boxes.
+  The browser Copilot keeps Key points, Study set and Agent visible and tucks
+  Digest tabs, Offline and Memory behind a **More** menu — every action remains a
+  real button with the same handler.
+- **Global command palette (`Ctrl+Shift+P`):** search workspaces, Personal pages,
+  sites, slash commands, shell quick actions, notes, tasks, cards and saved pages
+  from anywhere; arrow keys navigate, Enter runs, Esc closes. `Ctrl+K` still jumps
+  to the omnibar. Quick actions include Focus mode, rail/insights toggles, Quick
+  capture, Reading Memory, Highlights, Study Builder, tab digest, hotkeys and Help.
+- **Focus mode (`F10` / `Esc`):** hides the top bar, rail, companion rail, status
+  strip and browser chrome (including the AI dock) for one clean workspace, then
+  restores exactly what was visible before. A small exit pill keeps Focus mode
+  mouse-accessible.
+- **Motion upgrades:** new `fast`/`slow` duration tokens and `motion.fade_window`;
+  the command palette fades in, the AI dock slides in/out, Personal Hub pages rise
+  6 px, and the Focus exit pill rises and pulses. Reduced Motion settles every new
+  animation synchronously and leaves no timers or stuck offsets behind.
+- **Regression coverage:** `tests/test_lean_workspace_motion.py` verifies the palette
+  registry/dispatch, Focus mode restore, Zen idempotence, AI dock sizing and the new
+  motion primitives. See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for full 1.3.0.0
+  notes.
+
+The 1.2.0.1 crash fix and 1.2.0.0 features remain:
 
 - **Startup crash fixed:** a duplicate `_track_reading_progress` method across two
   main-window mixins made the 4-second reading-progress timer call the
@@ -128,8 +152,6 @@ Back the profile up before moving to another machine — see
   `TypeError` aborted PyQt6 a few seconds after the first page loaded. The duplicate
   method is removed and both timer and page-load tracking now use the unified,
   private-tab-safe implementation with an optional browser argument.
-
-The 1.2.0.0 features remain:
 
 - **Mei Copilot in the browser:** the docked page-aware sidebar is now a full action
   panel — **Key points**, **Study set**, **Agent**, **Digest tabs**, **Offline** and

@@ -108,6 +108,32 @@ answer, connects to the pinned IP with the hostname kept for `Host`/SNI, re-vali
 each redirect, caps bytes/time/redirects, and refuses to run when a proxy is configured
 unless the caller explicitly chose direct.
 
+## Flow: command palette and Focus mode (1.3.0.0)
+
+```text
+Ctrl+Shift+P / omnibar text
+  → shell_palette.search_entries(feature_entries, profile_dir, query)
+      → filter_feature_entries(feature_entries)  (workspaces/pages/sites/commands)
+      → filter_feature_entries(quick_action_entries())  (kind="action")
+      → content_entries(profile_dir, query)  (notes/tasks/cards/plans, min 2 chars)
+  → CommandPaletteDialog rows (or inline omnibar popup)
+  → AppShell._execute_shell_palette(entry)
+      → workspace/personal_page/site/hub/content/command (existing routes)
+      → action → AppShell._run_palette_action(action) (Focus mode, rail,
+        insights, quick capture, memory/highlights dialogs, study/digest,
+        settings, hotkeys/help)
+
+F10 / Esc (AppShell._focus_mode)
+  → capture visible state of top bar, rail, insights, status strip + browser Zen
+  → hide shell chrome; hide browser sidebar/topbar/AI dock via
+    SearchWindow.set_zen_mode(True, announce=False)
+  → show small exit pill (motion.rise + pulse_property, Reduced-motion safe)
+  → exit: restore captured visibility + browser Zen, reset splitter layout key
+```
+
+The palette and Focus mode add no persisted store and no network path; they are
+purely UI routing/visibility over existing stores and services.
+
 ## Lifecycle notes
 
 - Failures in atomic-write cleanup, backup verification/artifact preservation, restore journal

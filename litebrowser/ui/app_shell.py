@@ -251,6 +251,8 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # Keyboard-first shell: Ctrl+K jumps to the omnibar, Ctrl+1..7 switch
         # straight to a workspace without touching the mouse.
         QShortcut(QKeySequence("Ctrl+K"), self).activated.connect(self._focus_omnibar)
+        QShortcut(QKeySequence("Ctrl+Shift+P"), self).activated.connect(self.open_command_palette)
+        QShortcut(QKeySequence("F10"), self).activated.connect(self.toggle_focus_mode)
         _workspace_order = ["home", "browser", "history", "ai", "personal", "library", "settings"]
         for _index, _name in enumerate(_workspace_order, start=1):
             _shortcut = QShortcut(QKeySequence("Ctrl+%d" % _index), self)
@@ -461,6 +463,19 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self.split.setStretchFactor(2, 0)
         self.split.setSizes([165, 1160, 235])
 
+        # Focus mode paints one tiny escape hatch over the workspace so the
+        # keyboard-only shortcut still has a mouse counterpart; every other
+        # shell surface (top bar, rail, status strip, companion rail, browser
+        # chrome) disappears while focus mode is active.
+        self.btn_focus_exit = QPushButton("Exit focus · F10", self)
+        self.btn_focus_exit.setObjectName("FocusExitPill")
+        self.btn_focus_exit.setToolTip("Leave Focus mode (F10 or Esc)")
+        self.btn_focus_exit.setAccessibleName("Exit focus mode")
+        self.btn_focus_exit.clicked.connect(self.toggle_focus_mode)
+        self.btn_focus_exit.hide()
+        self._focus_mode = False
+        self._focus_restore = {}
+
         self.home_page = HomeDashboardPage(self)
         self.browser_page = SearchWindow(
             self.profile_dir, app_dir=self.app_dir, embedded=True, window_slot=self.window_slot
@@ -525,6 +540,117 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         palette, prompts, etc.). Mirrors SearchWindow._dialog_stylesheet."""
         return theme.dialog_qss(prefs.resolved_auto_theme(self.profile_dir), prefs.get_accent(self.profile_dir))
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._position_focus_exit()
+
+    def _position_focus_exit(self):
+        pill = getattr(self, "btn_focus_exit", None)
+        if pill is None or not pill.isVisible():
+            return
+        x = max(12, self.width() - pill.width() - 18)
+        pill.move(x, 16)
+        pill.raise_()
+
+    def open_command_palette(self):
+        """Open the full searchable command palette (Ctrl+Shift+P)."""
+        from litebrowser.ui.dialogs.command_palette import CommandPaletteDialog
+
+        self._hide_feature_popup()
+        dialog = CommandPaletteDialog(
+            self,
+            base_dir=self.profile_dir,
+            entries=self._feature_entries,
+            on_execute=self._execute_shell_palette,
+        )
+        dialog.exec_()
+        return dialog
+
+    def _run_palette_action(self, action: str):
+        """Dispatch one shell-level quick action from the palette registry."""
+        from litebrowser.ui import dialogs
+
+        if action == "focus-mode":
+            self.toggle_focus_mode()
+        elif action == "toggle-rail":
+            self._toggle_rail()
+        elif action == "toggle-insights":
+            self.toggle_insights()
+        elif action == "quick-capture":
+            self.open_quick_capture()
+        elif action == "memory":
+            self.open_memory_dialog()
+        elif action == "highlights":
+            self.open_highlights_dialog()
+        elif action == "study-builder":
+            if self.switch_workspace("browser"):
+                self.browser_page._copilot_study()
+        elif action == "digest-tabs":
+            if self.switch_workspace("browser"):
+                self.browser_page._copilot_digest_tabs()
+        elif action == "open-settings":
+            self.switch_workspace("settings")
+        elif action == "hotkeys":
+            dialogs.show_hotkeys_hub(self)
+        elif action == "help":
+            dialogs.show_browser_control_center(self)
+
+    def toggle_focus_mode(self):
+        """Lean Focus mode (F10/Esc): hide the shell chrome and browser chrome
+        while keeping the workspace usable; restores the exact previous state."""
+        if getattr(self, "_closing", False):
+            return
+        entering = not getattr(self, "_focus_mode", False)
+        chrome = (
+            getattr(self, "_top_bar", None),
+            getattr(self, "_rail", None),
+            getattr(self, "insights", None),
+            getattr(self, "status_strip", None),
+        )
+        browser_page = getattr(self, "browser_page", None)
+        if entering:
+            self._focus_restore = {
+                "chrome": [(widget, bool(widget.isVisible())) for widget in chrome if widget is not None],
+                "browser_zen": bool(getattr(browser_page, "_zen_mode", False)),
+            }
+            self._hide_feature_popup()
+            for widget, _visible in self._focus_restore["chrome"]:
+                widget.setVisible(False)
+            self._last_shell_layout_key = None
+            self._apply_compact_shell_layout()
+            if browser_page is not None and hasattr(browser_page, "set_zen_mode"):
+                browser_page.set_zen_mode(True, announce=False)
+            self._focus_mode = True
+            pill = getattr(self, "btn_focus_exit", None)
+            if pill is not None:
+                pill.adjustSize()
+                pill.show()
+                self._position_focus_exit()
+                from litebrowser.ui import motion
+
+                motion.rise(pill, 6, transition="dialog", base_dir=self.profile_dir)
+                motion.pulse_property(pill, "pulse", base_dir=self.profile_dir)
+                pill.raise_()
+            self._flash_status("Focus mode — F10 or Esc to exit")
+            return
+
+        self._focus_mode = False
+        restore = self._focus_restore or {}
+        for widget, visible in restore.get("chrome", []):
+            try:
+                widget.setVisible(bool(visible))
+            except RuntimeError:
+                pass
+        self._last_shell_layout_key = None
+        self._apply_compact_shell_layout()
+        if browser_page is not None and hasattr(browser_page, "set_zen_mode"):
+            if not restore.get("browser_zen", False):
+                browser_page.set_zen_mode(False, announce=False)
+        pill = getattr(self, "btn_focus_exit", None)
+        if pill is not None:
+            pill.hide()
+        self._flash_status("Focus mode off")
+
     def eventFilter(self, obj, ev):
         # This filter is installed application-wide, so it sees every event in
         # both shells. Check the cheap event type first instead of querying
@@ -537,6 +663,15 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
                 if not all(window.persist_state() for window in windows):
                     return True
         elif event_type == QEvent.Type.KeyPress:
+            if (
+                getattr(self, "_focus_mode", False)
+                and ev.key() == Qt.Key.Key_Escape
+                and QApplication.activeModalWidget() is None
+            ):
+                target = obj if isinstance(obj, QWidget) else None
+                if target is None or target.window() is self:
+                    self.toggle_focus_mode()
+                    return True
             # Arrow keys / Esc steer the inline feature popup while it is open.
             popup = getattr(self, "_feature_popup", None)
             if obj is getattr(self, "omnibar", None) and popup is not None and popup.isVisible():

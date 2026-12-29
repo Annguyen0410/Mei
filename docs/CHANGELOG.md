@@ -4,6 +4,49 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.0.0 — Lean Workspace + Motion System
+>
+> This release trims the shell down to one calm surface and makes keyboard-first
+> movement the fastest path through the app, while keeping every existing feature
+> and control available.
+>
+> - **Global command palette (`Ctrl+Shift+P`).** A searchable dialog over every
+>   workspace, Personal page, bundled site, slash command, shell quick action and
+>   your own notes/tasks/cards/saved pages. Arrow keys move, Enter runs, Esc closes;
+>   Ctrl+K still focuses the omnibar. The registry lives in
+>   `ui/dialogs/shell_palette.py` and includes quick actions for Focus mode, rail
+>   and companion toggles, Quick capture, Reading Memory, Highlights, Study Builder,
+>   tab digest, Settings, hotkeys and Help. The palette fades in through the new
+>   `motion.fade_window` primitive.
+> - **Focus mode (`F10`, `Esc` exits).** Hides the top bar, navigation rail,
+>   companion rail, status strip and the browser's own sidebar/top bar/AI dock in
+>   one action, leaving a small `Exit focus · F10` pill; toggling back restores the
+>   exact prior visibility, including browser Zen state and an already-hidden
+>   companion rail. The browser's Zen entry point is now idempotent via
+>   `SearchWindow.set_zen_mode(enabled, announce)` so Focus mode and
+>   `Ctrl+Shift+Z` compose safely.
+> - **Lean Copilot row.** The browser Copilot keeps **Key points**, **Study set**
+>   and **Agent** visible in a compact 2×2 row with a **More** menu containing
+>   **Digest tabs**, **Offline** and **Memory**. All six real buttons, handlers,
+>   tooltips and features are preserved.
+> - **More motion, safely.** New `fast` (120 ms) and `slow` (280 ms) duration
+>   tokens and an `EASE_IN` curve join the motion system. The AI dock now slides
+>   its splitter width in and out over the workspace token, Personal Hub page
+>   switches get a quiet 6 px rise, the palette fades, the focus exit pill rises
+>   and pulses; existing rail collapse/fade, workspace slide, toast, notice,
+>   theme-preview and indicator animations remain. Reduced Motion settles every new
+>   path synchronously with no lingering timer or offset, and no native control is
+>   wrapped in a graphics opacity effect.
+> - **Documentation and help.** Hotkeys hub, Help & Guide, User Guide, README,
+>   architecture docs and ADR-0013 describe the new shortcuts, palette actions,
+>   Focus mode and motion rules.
+> - **Regression tests:** `tests/test_lean_workspace_motion.py` covers palette
+>   filtering/execution, quick-action dispatch, exact Focus mode restore, browser
+>   Zen idempotence, AI dock sizing/animation under Reduced Motion, and the new
+>   motion tokens/fade helper. Full suite: **3,811 passed, 54 skipped, 1,676
+>   subtests passed**; Ruff F-rules, architecture/orphan checks, Qt facade,
+>   capability ledger and version-consistency gates passed.
+>
 > ## 1.2.0.1 — Fix startup crash after a page loads
 >
 > - **Reading-progress timer crash fixed.** `NavLifecycleMixin` and `WebToolsMixin`

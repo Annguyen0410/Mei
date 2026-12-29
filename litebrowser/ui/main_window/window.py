@@ -26,6 +26,7 @@ from PyQt5.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMainWindow,
+    QMenu,
     QProgressBar,
     QPushButton,
     QShortcut,
@@ -525,7 +526,8 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
             ("btn_copilot_offline", "Offline", "Save an offline HTML snapshot of this page", self._copilot_save_offline),
             ("btn_copilot_memory", "Memory", "Search, preview, and forget pages Mei remembers locally", self._copilot_open_memory),
         )
-        for index, (attr_name, label, tooltip, slot) in enumerate(copilot_specs):
+        primary_order = ("btn_copilot_points", "btn_copilot_study", "btn_copilot_agent")
+        for _index, (attr_name, label, tooltip, slot) in enumerate(copilot_specs):
             button = QPushButton(label)
             button.setObjectName("QuietButton")
             button.setToolTip(tooltip)
@@ -533,7 +535,25 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
             button.setMinimumHeight(26)
             button.clicked.connect(slot)
             setattr(self, attr_name, button)
-            copilot_grid.addWidget(button, index // 3, index % 3)
+            if attr_name in primary_order:
+                slot_index = primary_order.index(attr_name)
+                copilot_grid.addWidget(button, slot_index // 2, slot_index % 2)
+            # Secondary verbs stay real buttons (same click handlers/tooltips)
+            # behind one "More" menu so the Copilot opens as one quiet row.
+        self.btn_copilot_more = QPushButton("More ▾")
+        self.btn_copilot_more.setObjectName("QuietButton")
+        self.btn_copilot_more.setToolTip("More Copilot actions: digest tabs, offline snapshot, reading memory")
+        self.btn_copilot_more.setAccessibleName("More Copilot actions")
+        self.btn_copilot_more.setMinimumHeight(26)
+        more_menu = QMenu(self.btn_copilot_more)
+        for attr_name in ("btn_copilot_digest", "btn_copilot_offline", "btn_copilot_memory"):
+            button = getattr(self, attr_name)
+            button.setVisible(False)
+            action = more_menu.addAction(button.text())
+            action.setToolTip(button.toolTip())
+            action.triggered.connect(lambda _checked=False, target=button: target.click())
+        self.btn_copilot_more.setMenu(more_menu)
+        copilot_grid.addWidget(self.btn_copilot_more, 1, 1)
         ai_dock_layout.addWidget(copilot_actions, 0)
         self.lbl_copilot_memory = QLabel("Local memory: checking…")
         self.lbl_copilot_memory.setObjectName("MutedLabel")

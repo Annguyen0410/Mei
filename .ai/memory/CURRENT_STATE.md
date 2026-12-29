@@ -61,6 +61,14 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `tests/test_offline_snapshots.py`, `tests/test_starter_packs.py` and
   `tests/test_ocr.py`. Validation: **3775 passed, 54 skipped, 1665 subtests
   passed**; Ruff F-rules passed.
+- Feature release 1.2.0.0 adds Mei Copilot browser sidebar actions (local key
+  points, Study set, Agent, Digest tabs, Offline, Memory), local Reading Memory
+  (`reading_memory.json` + `reading_memory/`), and multi-tab research digests
+  (`browser_digest_service` + `TabDigestDialog`) with no AI/network dependency
+  (ADR-0012). Regression coverage lives in `tests/test_reading_memory.py` and
+  `tests/test_browser_digest.py`. Validation: **3803 passed, 54 skipped, 1676
+  subtests passed** (version-consistency rerun after the 1.2.0.0 bump: 101 passed,
+  1 skipped); Ruff F-rules passed.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

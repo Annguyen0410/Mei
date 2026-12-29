@@ -294,6 +294,7 @@ class DockingMixin:
         self.ai_dock.show()
         self.btn_rail_ai.setChecked(True)
         self._apply_dock_sizes()
+        self._refresh_copilot_status()
         self.inline_ai_input.setFocus()
         if not self.inline_ai_answer.toPlainText().strip():
             self.inline_ai_answer.setPlainText(

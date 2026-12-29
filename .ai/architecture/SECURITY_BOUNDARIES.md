@@ -1,5 +1,16 @@
 # Security boundaries
 
+> **1.2 local memory and Copilot boundary (ADR-0012):** Reading Memory is per-profile
+> and local-only; the page-load hook and `remember_page` both refuse private tabs,
+> the capture script never reads form values and returns nothing when a password
+> field exists, and `reading_memory_service` rejects non-http(s) URLs, embedded
+> credentials, sensitive path segments (login/auth/checkout/verify) and token-like
+> query parameters before any write. Storage is bounded (500 pages, 60,000 chars
+> each) and can be paused, forgotten per page/site, or cleared. Key points and tab
+> digests run deterministically off-device with no network or AI call: private tabs
+> preview key points in memory only and are excluded from digests; Study Builder is
+> refused on private tabs; password pages are skipped by the shared capture script.
+
 > **1.1 agent control boundary (ADR-0011):** `browser_agent_service` validates
 > http(s)-only URLs (no embedded credentials), per-profile opt-in policy and
 > allow/blocklists, blocks password/token/card selectors and secret-looking fill

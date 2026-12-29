@@ -498,7 +498,7 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         ai_header.setObjectName("WebPanelHeader")
         ai_header_layout = QHBoxLayout(ai_header)
         ai_header_layout.setContentsMargins(8, 3, 6, 3)
-        ai_lbl = QLabel("✦ AI — this page")
+        ai_lbl = QLabel("✦ Mei Copilot — this page")
         ai_lbl.setObjectName("PageTitle")
         ai_font = ai_lbl.font()
         ai_font.setPointSize(9)
@@ -512,6 +512,34 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self.btn_ai_dock_close.clicked.connect(self.close_ai_sidebar)
         ai_header_layout.addWidget(self.btn_ai_dock_close)
         ai_dock_layout.addWidget(ai_header, 0)
+        copilot_actions = QWidget()
+        copilot_actions.setObjectName("CopilotActions")
+        copilot_grid = QGridLayout(copilot_actions)
+        copilot_grid.setContentsMargins(8, 6, 8, 0)
+        copilot_grid.setSpacing(4)
+        copilot_specs = (
+            ("btn_copilot_points", "Key points", "Distill this page into local key points and save a note (no AI needed)", self._copilot_key_points),
+            ("btn_copilot_study", "Study set", "Turn this page or selection into flashcards, a quiz, or a plan", self._copilot_study),
+            ("btn_copilot_agent", "Agent", "Plan, approve, run, and undo browser control actions", self._copilot_agent),
+            ("btn_copilot_digest", "Digest tabs", "Combine several open tabs into one offline research digest", self._copilot_digest_tabs),
+            ("btn_copilot_offline", "Offline", "Save an offline HTML snapshot of this page", self._copilot_save_offline),
+            ("btn_copilot_memory", "Memory", "Search, preview, and forget pages Mei remembers locally", self._copilot_open_memory),
+        )
+        for index, (attr_name, label, tooltip, slot) in enumerate(copilot_specs):
+            button = QPushButton(label)
+            button.setObjectName("QuietButton")
+            button.setToolTip(tooltip)
+            button.setAccessibleName(tooltip)
+            button.setMinimumHeight(26)
+            button.clicked.connect(slot)
+            setattr(self, attr_name, button)
+            copilot_grid.addWidget(button, index // 3, index % 3)
+        ai_dock_layout.addWidget(copilot_actions, 0)
+        self.lbl_copilot_memory = QLabel("Local memory: checking…")
+        self.lbl_copilot_memory.setObjectName("MutedLabel")
+        self.lbl_copilot_memory.setWordWrap(True)
+        self.lbl_copilot_memory.setContentsMargins(8, 2, 8, 2)
+        ai_dock_layout.addWidget(self.lbl_copilot_memory, 0)
         ai_body = QWidget()
         ai_body_layout = QVBoxLayout(ai_body)
         ai_body_layout.setContentsMargins(8, 8, 8, 8)

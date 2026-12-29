@@ -117,7 +117,11 @@ class LibraryPage(QWidget):
         self.btn_offline_page.setObjectName("QuietButton")
         self.btn_offline_page.setToolTip("Save an offline HTML snapshot of the active browser page")
         self.btn_offline_page.clicked.connect(self._save_page_offline)
-        for _button in (self.btn_highlights, self.btn_study_pack, self.btn_offline_page):
+        self.btn_memory = QPushButton("Memory")
+        self.btn_memory.setObjectName("QuietButton")
+        self.btn_memory.setToolTip("Search, preview, and forget pages Mei remembers locally")
+        self.btn_memory.clicked.connect(self._open_memory)
+        for _button in (self.btn_highlights, self.btn_study_pack, self.btn_offline_page, self.btn_memory):
             actions_row.addWidget(_button)
         actions_row.addStretch(1)
         toolbar_layout.addLayout(actions_row)
@@ -220,6 +224,15 @@ class LibraryPage(QWidget):
 
             StudyPackDialog(self.shell.profile_dir, self, on_imported=self.refresh).exec_()
 
+    def _open_memory(self):
+        fn = getattr(self.shell, "open_memory_dialog", None)
+        if callable(fn):
+            fn()
+        else:
+            from litebrowser.ui.dialogs.memory_dialog import MemoryDialog
+
+            MemoryDialog(self.shell.profile_dir, self, on_changed=self.refresh).exec_()
+
     def _save_page_offline(self):
         browser_page = getattr(self.shell, "browser_page", None)
         save = getattr(browser_page, "save_current_page_offline", None)
@@ -242,7 +255,7 @@ class LibraryPage(QWidget):
             return True
         kind = (item.get("kind") or "").lower()
         mapping = {
-            "pages": {"saved-page", "browser-visit", "bookmark", "snapshot"},
+            "pages": {"saved-page", "browser-visit", "bookmark", "snapshot", "memory"},
             "notes": {"note", "vault_note", "highlight"},
             "tasks": {"task"},
             "events": {"event", "calendar"},
@@ -260,8 +273,22 @@ class LibraryPage(QWidget):
         items = []
         if q:
             items.extend(life_service.search_everything(self.shell.profile_dir, q))
-            from litebrowser.services import highlight_service, offline_snapshot_service
+            from litebrowser.services import (
+                highlight_service,
+                offline_snapshot_service,
+                reading_memory_service,
+            )
 
+            for remembered in reading_memory_service.search_memory(self.shell.profile_dir, q, limit=10):
+                items.append(
+                    {
+                        "kind": "memory",
+                        "title": remembered.get("title") or remembered.get("url") or "Remembered page",
+                        "id": remembered.get("id", ""),
+                        "url": remembered.get("url", ""),
+                        "subtitle": remembered.get("snippet") or remembered.get("url", ""),
+                    }
+                )
             for highlight in highlight_service.list_highlights(self.shell.profile_dir, query=q)[:15]:
                 items.append(
                     {

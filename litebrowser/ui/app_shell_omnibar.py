@@ -505,6 +505,14 @@ class OmnibarMixin:
         if kind == "highlight":
             self.open_highlights_dialog()
             return
+        if kind == "memory":
+            from litebrowser.services import reading_memory_service
+
+            record = reading_memory_service.get_memory_page(self.profile_dir, data.get("id", ""))
+            url = (record or {}).get("url") or data.get("url") or ""
+            if url:
+                self._open_url_in_browser(url)
+            return
         if kind == "research_workspace":
             if not self.switch_workspace("browser"):
                 return

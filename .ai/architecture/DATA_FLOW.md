@@ -29,12 +29,21 @@ bounded and every reader treats a malformed file as "skip this row", not "crash"
 | Offline snapshots | `snapshots/<id>.html` + `.txt`, `snapshots.json` | `services/offline_snapshot_service.py` | Library search, saved-page offline open |
 | Review history | `review_history.json` | `services/review_advanced.py` | Review Insights (forecast/heatmap/memory rate/leeches) |
 | Starter pack markers | `prefs.json` (`starter_packs_applied`) | `services/starter_packs.py` via `core/prefs.py` | onboarding (idempotency) |
+| Reading memory | `reading_memory.json` (v1, enabled flag + metadata) + `reading_memory/<id>.txt` | `services/reading_memory_service.py` | Memory dialog, Library search, Copilot memory status, page-load capture hook |
 
 New in 1.1: reading progress for saved pages is written back to the existing
 `saved_pages` store via `life_service.set_reading_progress`; Study Builder writes
 only through the existing note/flashcard/planner services; Study Packs are export
 files only, not a second live store. Private profiles skip highlights, captures,
 snapshots and reading progress.
+
+New in 1.2: Reading Memory stores bounded visible page text per profile after a
+regular page finishes loading (2.2 s settle timer, URL rechecked); disabling keeps
+existing entries, and forget page/site/clear remove files atomically. Key points
+and tab digests write only through `personal_service.create_note` (Clippings /
+Research). Private tabs never schedule capture, preview key points without saving,
+are refused by Study Builder, and are excluded from tab digests. Password pages and
+sensitive URLs are skipped before any write.
 
 Secrets are **excluded** from backups, sync, and AI indexing (see `storage_catalog.py`).
 

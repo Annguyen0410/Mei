@@ -1342,6 +1342,18 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         )
         dialog.exec_()
 
+    def open_memory_dialog(self):
+        """Open the local Reading Memory manager (search, forget, opt out)."""
+        from litebrowser.ui.dialogs.memory_dialog import MemoryDialog
+
+        dialog = MemoryDialog(
+            self.profile_dir,
+            self,
+            on_open_url=self._open_url_in_browser,
+            on_changed=self.refresh_shell,
+        )
+        dialog.exec_()
+
     def open_study_pack_dialog(self):
         """Open selective .meipack export / preview / merge import."""
         from litebrowser.ui.dialogs.study_pack_dialog import StudyPackDialog

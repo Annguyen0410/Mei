@@ -4,6 +4,53 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.2.0.0 — Local Reading Memory, Mei Copilot sidebar and offline multi-tab digests
+>
+> This release makes Mei's built-in browser side panel a complete, offline-capable
+> research companion and adds a private full-text memory of what you read — features
+> mainstream browsers do not combine locally.
+>
+> - **Mei Copilot sidebar actions.** The docked page-aware AI sidebar now has a
+>   six-button action grid: **Key points**, **Study set**, **Agent**, **Digest
+>   tabs**, **Offline**, and **Memory**, plus a live status line that reports
+>   whether the current page is remembered, pending, paused, private, or unknown.
+>   Key points and Digest tabs call deterministic local services and need no AI
+>   provider, API key, or network request. Existing Ask AI behaviour remains, and
+>   opening Ask AI with the sidebar already visible no longer closes it first.
+> - **Local Reading Memory.** Mei keeps a bounded on-device text memory of regular
+>   pages you read in `reading_memory.json` plus `reading_memory/<id>.txt` (500
+>   pages max, 60,000 characters per page, canonical URL without fragment/tracking
+>   parameters). Private tabs never schedule or write capture; pages with password
+>   fields are skipped; sensitive URLs (login/signin/auth/register/checkout/payment
+>   paths, token/password/session query keys, embedded credentials, non-http(s)
+>   schemes) are refused; form input values are never read. Memory can be paused
+>   without deleting existing entries, and the **Memory** manager searches titles,
+>   URLs and stored text, previews the stored page, opens pages, forgets one page,
+>   forgets a site, or clears all memory. Library search includes remembered pages
+>   and opens them in the browser.
+> - **Page key points to notes.** Copilot **Key points** extracts visible text
+>   on-device, builds extractive key points with the page URL, and saves a unique
+>   `Clippings` note through the existing notes service. Password pages are skipped;
+>   private tabs show the key points in the sidebar only and save nothing.
+> - **Multi-tab research digests.** **Digest tabs** lists regular open tabs (up to
+>   12 selected, hibernated tabs skipped, private tabs excluded), extracts their
+>   visible text sequentially with a per-tab timeout, and builds one offline Markdown
+>   digest with per-page key points, excerpts and source URLs. The preview can be
+>   saved to **Notes → Research**, copied as Markdown, or sent into **AI Study
+>   Builder** as source text for preview and approval.
+> - **Privacy and data ownership.** Reading Memory is owned solely by
+>   `services/reading_memory_service.py`; digests and key points write only through
+>   `personal_service.create_note` and never overwrite user-edited notes. The new
+>   store is additive and absent in older profiles loads as empty (ADR-0012); it is
+>   not yet listed in the legacy backup/sync store catalog.
+> - **Regression tests:** `tests/test_reading_memory.py` (service bounds, sensitive
+>   URL filtering, private refusal, retention on pause, forget/clear, profile
+>   isolation, MemoryDialog) and `tests/test_browser_digest.py` (key points, digest
+>   composition, unique note persistence, TabDigestDialog privacy/timeout/cap, and
+>   every Copilot action handler). Full suite: **3,803 passed, 54 skipped, 1,676
+>   subtests passed**; Ruff F-rules, architecture/orphan checks, Qt facade checks
+>   and version consistency passed.
+
 > ## 1.1.0.0 — Agentic browser control, highlights, Study Builder, Study Packs and offline reading
 >
 > This release adds the study-and-research layer that closes the gap between reading a

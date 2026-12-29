@@ -94,6 +94,21 @@ Saving or restoring a research workspace makes it the active **Research desk** o
 
 Every regular tab also has a **selection bubble**: select text on a page to **Copy**, **Highlight**, **Note**, **Card**, **Task**, or **Desk** (save to the active research desk). Highlights persist per profile with a color, note, tags, research desk and optional PDF page number; they are repainted when the page loads. **Library → Highlights** reviews them by page, desk, topic, color or search, adds quote/PDF notes, edits annotations, and converts excerpts to notes or flashcards. Private tabs never save highlights or captures, and the selection bubble is not installed there.
 
+### Mei Copilot and local Reading Memory
+
+Open **✦ Mei Copilot** from the browser's rail or the topbar AI button to keep a page-aware assistant docked beside the web page. The Copilot panel includes quick actions that work without leaving the browser:
+
+- **Key points** — extracts the visible page text on-device, builds an extractive summary and saves it as a **Clippings** note. No AI provider, key or network call is required. Password pages are skipped, and private tabs show the key points in the panel only without saving a note.
+- **Study set** — sends the current page or selection to **Study Builder** (flashcards, quiz, outline, plan) for preview and approval. Private tabs are refused.
+- **Agent** — opens the approval-first **Browser agent** (plan, tick steps, run, Stop/Undo).
+- **Digest tabs** — choose several open tabs, extract their text locally, and build one Markdown research digest with key points and source links. Save it to **Notes → Research**, copy the Markdown, or send it straight to Study Builder. Private tabs are excluded from the digest.
+- **Offline** — saves the active page as an offline HTML snapshot.
+- **Memory** — opens the Reading Memory manager.
+
+**Reading Memory** is a bounded, on-device text memory of regular pages you read, stored per profile in `reading_memory.json` plus `reading_memory/<id>.txt`. It lets you search the *content* of your browsing, not just titles and URLs. The panel status line shows whether the page was remembered, is pending, paused, or is a private tab. Privacy rules: private tabs never write anything; pages with password fields are skipped; sensitive URLs (login/auth/checkout paths, tokens in query strings, URLs with embedded credentials) are not captured; form values are never read; storage is capped at 500 pages and 60,000 characters per page; turning memory off keeps existing entries until you forget them.
+
+Open **Memory** from the Copilot panel or **Library → Memory** to search, preview the stored text, open a page, forget one page, forget every page from a site, clear all memory, or pause/opt out for the profile. Library full-text search also includes remembered pages and opens them from the result row.
+
 The left desk holds your **workspace tabs** (groups with color dots, speaker chips for playing tabs, hibernation state). The divider between the desk and the page can be:
 
 - **clicked once** → collapse/expand,
@@ -131,13 +146,14 @@ Personal uses a single horizontal, wrapping tab row (Overview, Weekly Plan, Note
 - **Files** — your personal root directory.
 - **Sites** — your own site list. **“Add site”** keeps private links separate from browser bookmarks; **“Include bundled sites”** toggles the seeded shortcut tiles (off = only sites you added; your data is never deleted either way).
 
-## 4b. Library — highlights, offline snapshots and Study Packs
+## 4b. Library — highlights, offline snapshots, Reading Memory and Study Packs
 
-The Library shelf gains three actions beside its search box:
+The Library shelf gains four actions beside its search box:
 
 - **Highlights** — the persistent annotation manager described above. Add a quote or PDF note with its source URL/title and optional page number; every record keeps a back-reference when converted to a note or card.
 - **Study pack** — export selected categories (notes, tasks, flashcards, events, saved pages, tab sets, boards, planner, highlights) and selected items into a versioned, hashed `.meipack`, optionally password-encrypted with AES-256-GCM. Import first shows a preview and lets you choose **skip**, **rename** or **overwrite** merge behaviour; nothing silently overwrites existing data.
 - **Save page offline** — saves the active regular web page as an atomic HTML + text snapshot (with a `<base href>` so links still resolve), links it to the saved page and exposes it to Library full-text search. Reading progress is recorded for saved pages while you scroll. Opening a snapshot loads it in a new tab from the profile; private tabs never write snapshots.
+- **Memory** — opens the Reading Memory manager described above. Library search also searches remembered page titles, URLs and stored text; matching rows open the remembered URL.
 
 **Starter Packs** during onboarding optionally add a Student, Research or Language Learning workspace: a sample desk, note templates, starter flashcards and starter tasks. Applying a pack is additive and happens at most once per profile (unless explicitly forced).
 

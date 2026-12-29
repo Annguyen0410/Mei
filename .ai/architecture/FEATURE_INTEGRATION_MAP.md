@@ -1,5 +1,13 @@
 # Feature integration map
 
+> **1.2 additions (ADR-0012):** browser page-load hook
+> (`NavLifecycleMixin.on_load_finished` → `_schedule_memory_capture`) →
+> `reading_memory_service`; Copilot sidebar actions (`window_ai_context` +
+> `window.py` button grid) → `browser_digest_service`, `TabDigestDialog`,
+> `StudyBuilderDialog`, `BrowserAgentDialog`, offline snapshot path, `MemoryDialog`;
+> Library → **Memory** button and `memory` search rows routed through
+> `AppShell.open_library_item` → `_open_url_in_browser`.
+
 > **1.1 additions (ADR-0011):** selection bubble (`browser/browser_page.py`
 > `mei-capture://` → `AppShell` web-tools mixin) → `highlight_service` /
 > Quick Capture; Library → Highlights dialog, Study Pack `.meipack` dialog and

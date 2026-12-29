@@ -120,7 +120,33 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.1.0.0
+### What is new in 1.2.0.0
+
+- **Mei Copilot in the browser:** the docked page-aware sidebar is now a full action
+  panel — **Key points**, **Study set**, **Agent**, **Digest tabs**, **Offline** and
+  **Memory** — plus a live local-memory status line for the current page. Key points
+  and Digest tabs run entirely on-device with deterministic rules and need no AI
+  provider, API key or network call.
+- **Local Reading Memory:** Mei can keep a bounded, private full-text memory of
+  regular pages you read (`reading_memory.json` + `reading_memory/`) and search the
+  content of your browsing offline from Library or **Library → Memory**. Private
+  tabs never write; password pages and sensitive URLs (login/auth/checkout, token
+  query parameters, URLs with credentials) are skipped; form values are never read;
+  you can pause memory, forget one page, forget a site, or clear everything. Storage
+  is capped at 500 pages and 60,000 characters per page.
+- **Multi-tab research digests:** combine several open tabs into one offline
+  Markdown digest with extractive key points and source links, then copy it, save it
+  to **Notes → Research**, or send it to **Study Builder**. Private tabs are excluded
+  and hibernated tabs are skipped.
+- **Page key points to notes:** one click distills the current page into a
+  `Clippings` note; password pages are skipped, and private tabs preview points in
+  the sidebar without saving anything.
+- **Regression tests:** `tests/test_reading_memory.py` and
+  `tests/test_browser_digest.py` cover the new services, privacy rules, storage
+  bounds, dialogs, and Copilot actions. See
+  [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for full 1.2.0.0 notes.
+
+### What was new in 1.1.0.0
 
 - **Agentic browser control:** AI workspace → **Control browser** plans navigate,
   tab, click, fill, scroll, extract, save and wait actions, requires approval,
@@ -135,7 +161,7 @@ Back the profile up before moving to another machine — see
   insights, Student/Research/Language Starter Packs in onboarding, and local
   Windows OCR from the global `Ctrl+Alt+M` Quick Capture dialog.
 - See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for the full 1.1.0.0 notes and the
-  1.0.5.1 release below.
+  earlier releases.
 
 ### What was new in 1.0.5.1
 

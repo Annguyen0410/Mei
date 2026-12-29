@@ -2,14 +2,16 @@
 
     .venv\\Scripts\\python.exe tools\\publish_release.py --tag v0.7.0.0
 
-The release carries the executable, one companion archive and the channel manifest:
+The release carries the self-contained executable, an optional companion archive
+and the channel manifest:
 
-* ``Mei.exe``                        — the build itself;
-* ``Mei-<version>-web_support.zip``  — the site folder that lives *beside* the exe
-                                      (it is deliberately not bundled into it);
+* ``Mei.exe``                        — the build itself; the public web workspaces
+                                      are embedded and mirrored to the data root
+                                      on first launch;
+* ``Mei-<version>-web_support.zip``  — public site bundle for manual recovery or
+                                      offline mirrors (not required beside the exe);
 * ``MeiSetup.exe``                   — the Inno Setup installer (optional; attached
-                                      when it exists so people do not have to
-                                      unpack a companion archive by hand);
+                                      when it exists);
 * ``update.json``                    — the channel manifest the app polls at
                                       ``releases/latest/download/update.json``:
                                       version, asset URL, size and **sha256**.
@@ -76,9 +78,13 @@ DEFAULT_INSTALLER = os.path.join("dist", "MeiSetup.exe")
 # A release body is read by people, not by the updater. The channel manifest is
 # English (it is data); download instructions and release notes are English too.
 DOWNLOAD_HEADER = (
-    "**Download:** `{exe}` (prebuilt application) and `{web_support}` "
-    "(extract beside the executable). Mei 0.7.0.0 and later update automatically "
-    "from `releases/latest/download/update.json`."
+    "**Download:** `{exe}` (one self-contained application; the public sites are "
+    "embedded and mirrored to `%LOCALAPPDATA%\\Mei\\runtime_data\\web_support` on "
+    "first launch) or `{installer}` (installer with a Start Menu entry and "
+    "uninstaller, no desktop icon). `{web_support}` is an optional recovery bundle "
+    "for offline mirrors, not something to extract beside the executable. Mei "
+    "0.7.0.0 and later update automatically from "
+    "`releases/latest/download/update.json`."
 )
 
 PRERELEASE_NOTE = (
@@ -168,7 +174,9 @@ def changelog_section(text: str, version: str) -> str:
 def build_release_body(
     version: str, exe_name: str, web_support: str, changelog_text: str, prerelease: bool = False
 ) -> str:
-    header = DOWNLOAD_HEADER.format(exe=exe_name, web_support=web_support)
+    header = DOWNLOAD_HEADER.format(
+        exe=exe_name, web_support=web_support, installer="MeiSetup.exe"
+    )
     if prerelease:
         header = f"{header}\n\n{PRERELEASE_NOTE}"
     notes = changelog_section(changelog_text, version)
@@ -263,8 +271,8 @@ def verify_build(exe_path: str) -> dict:
 def verify_web_support_zip(path: str) -> None:
     """Refuse a bundle with private files, traversal entries or no entry point.
 
-    The source walk already filters, but the ZIP is what users extract beside a
-    170 MB executable. Re-reading the finished archive catches a writer bug
+    The source walk already filters, but the ZIP is a published recovery bundle
+    for the embedded sites. Re-reading the finished archive catches a writer bug
     before it is uploaded, and the previous good ZIP is kept on failure.
     """
     from tools.sync_web_support import is_public_relative

@@ -69,7 +69,7 @@ def app_icon(app_dir: str | None = None) -> QIcon:
     A QIcon loaded from the 640px PNG carries only one source bitmap; Windows
     then asks Qt to squash it down to 16px for the title bar and taskbar. Adding
     the standard taskbar sizes explicitly gives Qt a crisp pre-scaled pixmap
-    for each slot, which keeps the cream cup legible in the taskbar.
+    for each slot, which keeps the cream monogram legible in the taskbar.
     """
     path = app_icon_path(app_dir)
     if not path:
@@ -134,7 +134,7 @@ def _send_native_taskbar_icon(hwnd: int, ico_path: str) -> bool:
 
 
 def refresh_taskbar_icon(widget, app_dir: str | None = None) -> bool:
-    """Make Explorer replace Qt's generic fallback with the Mei coffee icon.
+    """Make Explorer replace Qt's generic fallback with the Mei app icon.
 
     The window becomes visible before the first deferred stylesheet polish
     (~0.5 s on a complex shell). Windows asks for WM_GETICON during that

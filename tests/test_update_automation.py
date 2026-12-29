@@ -6,6 +6,10 @@ Python child pid exited. The swap script copied immediately, hit a sharing
 violation, restored the old build, and every launch offered the same update.
 It also swapped ``web_support`` into the throwaway ``_MEIPASS`` directory, so
 the next launch downloaded the same bundle again.
+
+The public sites are now embedded in ``Mei.exe`` and mirrored into the
+persistent data root (``%LOCALAPPDATA%\\Mei\\runtime_data\\web_support``), so a
+fresh download is one file and no ``web_support`` folder appears beside it.
 """
 from __future__ import annotations
 
@@ -21,39 +25,149 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
+from litebrowser.browser import local_content_policy  # noqa: E402
 from litebrowser.core import app_paths, app_version, product  # noqa: E402
 from litebrowser.services import update_service  # noqa: E402
 from litebrowser.ui import app_shell_update  # noqa: E402
 
 
 class TestFrozenWebSupportRoot(unittest.TestCase):
-    def test_persistent_folder_beside_exe_wins_over_meipass(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            app_dir = os.path.join(tmp, "app")
-            meipass = os.path.join(tmp, "_MEI123")
-            beside = os.path.join(app_dir, "web_support")
-            bundled = os.path.join(meipass, "web_support")
-            os.makedirs(beside)
-            os.makedirs(bundled)
-            fake_exe = os.path.join(app_dir, product.ASSET_NAME)
-            with mock.patch.dict(os.environ, {"LITEBROWSER_WEB_SUPPORT_DIR": ""}):
-                with mock.patch.object(app_paths.sys, "frozen", True, create=True), \
-                        mock.patch.object(app_paths.sys, "executable", fake_exe), \
-                        mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
-                    self.assertEqual(app_paths.web_support_root(), beside)
+    def _env(self, tmp):
+        data_dir = os.path.join(tmp, "data")
+        return data_dir, {
+            "LITEBROWSER_WEB_SUPPORT_DIR": "",
+            "LITEBROWSER_DATA_DIR": data_dir,
+        }
 
-    def test_exe_adjacent_path_is_returned_even_when_not_created_yet(self):
+    def _frozen(self, tmp, *, with_bundle=False):
+        app_dir = os.path.join(tmp, "app")
+        os.makedirs(app_dir, exist_ok=True)
+        meipass = os.path.join(tmp, "_MEI123")
+        bundled = os.path.join(meipass, "web_support")
+        os.makedirs(bundled, exist_ok=True)
+        if with_bundle:
+            hub = os.path.join(bundled, "hub")
+            os.makedirs(hub, exist_ok=True)
+            with open(os.path.join(hub, "index.html"), "w", encoding="utf-8") as handle:
+                handle.write("BUNDLED")
+        fake_exe = os.path.join(app_dir, product.ASSET_NAME)
+        return app_dir, meipass, fake_exe
+
+    def test_persistent_data_root_bundle_is_used_not_a_folder_beside_the_exe(self):
         with tempfile.TemporaryDirectory() as tmp:
-            app_dir = os.path.join(tmp, "app")
-            os.makedirs(app_dir)
-            fake_exe = os.path.join(app_dir, product.ASSET_NAME)
-            with mock.patch.dict(os.environ, {"LITEBROWSER_WEB_SUPPORT_DIR": ""}):
-                with mock.patch.object(app_paths.sys, "frozen", True, create=True), \
-                        mock.patch.object(app_paths.sys, "executable", fake_exe):
-                    self.assertEqual(
-                        app_paths.web_support_root(),
-                        os.path.join(app_dir, "web_support"),
-                    )
+            app_dir, meipass, fake_exe = self._frozen(tmp, with_bundle=True)
+            data_dir, env = self._env(tmp)
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                self.assertEqual(
+                    app_paths.web_support_root(),
+                    os.path.join(data_dir, "web_support"),
+                )
+            self.assertFalse(os.path.exists(os.path.join(app_dir, "web_support")))
+
+    def test_path_is_returned_even_when_not_created_yet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir, meipass, fake_exe = self._frozen(tmp)
+            data_dir, env = self._env(tmp)
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                expected = os.path.join(data_dir, "web_support")
+                self.assertEqual(app_paths.web_support_root(), expected)
+                self.assertFalse(os.path.isdir(expected))
+
+    def test_mirror_seeds_data_root_from_the_bundled_exe_copy_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir, meipass, fake_exe = self._frozen(tmp, with_bundle=True)
+            data_dir, env = self._env(tmp)
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                app_paths.ensure_frozen_web_support_mirrored()
+                dest = os.path.join(data_dir, "web_support")
+                hub = os.path.join(dest, "hub", "index.html")
+                with open(hub, encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), "BUNDLED")
+                self.assertEqual(
+                    app_paths._web_support_bundle_version(dest), product.APP_VERSION
+                )
+                self.assertFalse(
+                    os.path.exists(os.path.join(app_dir, "web_support")),
+                    "no web_support folder may be created beside Mei.exe",
+                )
+                # Same build on the next launch keeps the mirrored copy untouched.
+                with open(hub, "w", encoding="utf-8") as handle:
+                    handle.write("LOCAL")
+                app_paths.ensure_frozen_web_support_mirrored()
+                with open(hub, encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), "LOCAL")
+
+    def test_installed_web_support_update_without_marker_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _app_dir, meipass, fake_exe = self._frozen(tmp, with_bundle=True)
+            data_dir, env = self._env(tmp)
+            dest = os.path.join(data_dir, "web_support")
+            hub = os.path.join(dest, "hub")
+            os.makedirs(hub)
+            updated = os.path.join(hub, "index.html")
+            with open(updated, "w", encoding="utf-8") as handle:
+                handle.write("UPDATED_SITE_BUNDLE")
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                app_paths.ensure_frozen_web_support_mirrored()
+                with open(updated, encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), "UPDATED_SITE_BUNDLE")
+                self.assertEqual(
+                    app_paths._web_support_bundle_version(dest), product.APP_VERSION
+                )
+
+    def test_new_app_version_refreshes_the_mirrored_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _app_dir, meipass, fake_exe = self._frozen(tmp, with_bundle=True)
+            data_dir, env = self._env(tmp)
+            dest = os.path.join(data_dir, "web_support")
+            hub = os.path.join(dest, "hub")
+            os.makedirs(hub)
+            with open(os.path.join(hub, "index.html"), "w", encoding="utf-8") as handle:
+                handle.write("OLD_BUNDLE")
+            app_paths._mark_web_support_bundle_version(dest, "1.0.0.0")
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                app_paths.ensure_frozen_web_support_mirrored()
+            with open(os.path.join(hub, "index.html"), encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "BUNDLED")
+
+    def test_bundled_sites_resolve_from_the_exe_and_are_trusted_when_mirror_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir, meipass, fake_exe = self._frozen(tmp)
+            link = os.path.join(meipass, "web_support", "link")
+            os.makedirs(link)
+            index = os.path.join(link, "index.html")
+            with open(index, "w", encoding="utf-8") as handle:
+                handle.write("<html></html>")
+            data_dir, env = self._env(tmp)
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", fake_exe), \
+                    mock.patch.object(app_paths.sys, "_MEIPASS", meipass, create=True):
+                self.assertEqual(
+                    app_paths.bundled_site_index_path("linklumina"),
+                    index,
+                )
+                roots = local_content_policy.trusted_local_roots(None, ())
+                self.assertIn(
+                    os.path.normcase(os.path.realpath(os.path.join(meipass, "web_support"))),
+                    roots,
+                )
+            self.assertFalse(os.path.exists(os.path.join(app_dir, "web_support")))
 
 
 class TestUpdateScriptWaitsForOnefileLock(unittest.TestCase):
@@ -96,15 +210,20 @@ class TestUpdateScriptWaitsForOnefileLock(unittest.TestCase):
             package = os.path.join(tmp, product.ASSET_NAME)
             with open(package, "wb") as handle:
                 handle.write(b"MZ" + b"\0" * product.MIN_PACKAGE_BYTES)
+            data_dir = os.path.join(tmp, "data")
+            env = {
+                "LITEBROWSER_WEB_SUPPORT_DIR": "",
+                "LITEBROWSER_DATA_DIR": data_dir,
+            }
             with mock.patch.object(update_service.sys, "frozen", True, create=True), \
                     mock.patch.object(update_service.sys, "executable", package), \
                     mock.patch.object(app_paths.sys, "_MEIPASS", os.path.join(tmp, "_MEI"), create=True), \
-                    mock.patch.dict(os.environ, {"LITEBROWSER_WEB_SUPPORT_DIR": ""}), \
+                    mock.patch.dict(os.environ, env), \
                     mock.patch.object(update_service.subprocess, "Popen") as popen:
                 update_service.install_downloaded_update(package)
             encoded = popen.call_args[0][0][-1]
             script = base64.b64decode(encoded).decode("utf-16le")
-        expected_ws = os.path.join(tmp, "web_support")
+        expected_ws = os.path.join(data_dir, "web_support")
         self.assertIn(f"$wsTarget = '{expected_ws}'", script)
         self.assertIn(f"$wsBackup = '{expected_ws}{update_service.WEB_SUPPORT_BACKUP_SUFFIX}'", script)
         self.assertNotIn("_MEI", script)

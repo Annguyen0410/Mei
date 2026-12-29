@@ -2,10 +2,11 @@
 from PyInstaller.utils.hooks import collect_all
 
 # Paths are spelled with backslashes on purpose: tests/test_plugins.py pins the
-# shipped datas entries in this file. The old spec even carried a corrupted
-# 'web_support\x08oitoan' entry (a \b eaten as a backspace escape) — escaped
-# properly here.
-datas = [('icon.png', '.'), ('icon.ico', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('litebrowser\\ui\\assets', 'litebrowser\\ui\\assets'), ('web_support\\boitoan', 'web_support\\boitoan')]
+# shipped datas entries in this file. `dist\web_support` is the public site bundle
+# staged by tools/build_release.py / build_exe.bat (sync_web_support.py filters
+# out private stores and logs); it is embedded in Mei.exe and mirrored to the
+# user's data root on first launch, so no folder is needed beside the exe.
+datas = [('icon.png', '.'), ('icon.ico', '.'), ('litebrowser\\data\\chain.json', 'litebrowser\\data'), ('litebrowser\\data\\plugins', 'litebrowser\\data\\plugins'), ('litebrowser\\ui\\assets', 'litebrowser\\ui\\assets'), ('dist\\web_support', 'web_support')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('cryptography')

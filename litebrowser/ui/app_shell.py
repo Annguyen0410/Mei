@@ -1013,7 +1013,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self._init_page_monitor()
 
     def _refresh_taskbar_icon(self):
-        """Re-publish the coffee icon after the initial shell refresh.
+        """Re-publish the Mei app icon after the initial shell refresh.
 
         Explorer can query WM_GETICON while the first stylesheet polish is
         still blocking the UI thread and cache Qt's generic fallback. Once the

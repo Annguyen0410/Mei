@@ -11,6 +11,12 @@ assets ship. Personal profile stores (``runtime_data``, ``profiles``,
 (``.venv``, logs, test folders, private ``web_support`` files) must never enter
 the EXE or the folder beside it.
 
+The public ``web_support`` bundle is staged in ``dist/web_support`` *before*
+PyInstaller runs, so ``Mei.spec`` embeds it inside the one-file executable. A
+fresh download is therefore only ``Mei.exe``: the frozen app mirrors the bundle
+to ``%LOCALAPPDATA%\\Mei\\runtime_data\\web_support`` on first launch and never
+creates a sidecar folder beside the executable.
+
 The build goes through ``Mei.spec`` so the local build and the GitHub release
 workflow cannot drift apart. After packaging, this script verifies the archive
 contents, re-checks the public ``web_support`` bundle and optionally runs the
@@ -110,6 +116,7 @@ def verify_spec_entries(entries, required_assets=REQUIRED_UI_ASSETS) -> None:
     if not entries:
         raise ValueError("Mei.spec datas list is empty")
     seen_assets = False
+    seen_web_support = False
     for source, destination in entries:
         for field in (source, destination):
             text = str(field).replace("\\", "/")
@@ -123,8 +130,12 @@ def verify_spec_entries(entries, required_assets=REQUIRED_UI_ASSETS) -> None:
                 raise ValueError(f"Mei.spec datas includes a private/local file: {field!r}")
         if _normalized_parts(source) == ["litebrowser", "ui", "assets"]:
             seen_assets = True
+        if _normalized_parts(destination) == ["web_support"]:
+            seen_web_support = True
     if not seen_assets:
         raise ValueError("Mei.spec datas is missing litebrowser/ui/assets")
+    if not seen_web_support:
+        raise ValueError("Mei.spec datas is missing the bundled web_support folder")
 
 
 def verify_spec_clean(spec_path: str | os.PathLike[str] = "") -> list[tuple[str, str]]:
@@ -155,6 +166,9 @@ def verify_archive_names(names, required_assets=REQUIRED_UI_ASSETS) -> int:
         raise ValueError("Release archive is missing UI assets: " + ", ".join(missing))
     if not any(name == "litebrowser/data/chain.json" for name in normalized):
         raise ValueError("Release archive is missing litebrowser/data/chain.json")
+    for required in ("web_support/hub/index.html", "web_support/boitoan/index.html"):
+        if not any(name == required for name in normalized):
+            raise ValueError(f"Release archive is missing bundled site: {required}")
     return len(normalized)
 
 
@@ -288,6 +302,13 @@ def build_release(
     log(f"Release spec check: {len(entries)} public data entries")
 
     _run_build_step([sys.executable, str(repo / "tools" / "build_shared_assets.py")], repo)
+    # Stage the public sites BEFORE PyInstaller: Mei.spec embeds dist/web_support
+    # inside Mei.exe, so the shipped exe needs no sidecar folder next to it.
+    dist.mkdir(parents=True, exist_ok=True)
+    web_files, web_bytes = sync_web_support.sync(
+        str(repo / "web_support"), str(dist / "web_support"), log=log
+    )
+    log(f"Public web_support staged: {web_files} files, {web_bytes / (1024 * 1024):.2f} MB")
     _run_build_step(
         [
             sys.executable,
@@ -303,11 +324,6 @@ def build_release(
         ],
         repo,
     )
-    dist.mkdir(parents=True, exist_ok=True)
-    web_files, web_bytes = sync_web_support.sync(
-        str(repo / "web_support"), str(dist / "web_support"), log=log
-    )
-    log(f"Public web_support staged: {web_files} files, {web_bytes / (1024 * 1024):.2f} MB")
     facts = verify_release_artifacts(dist)
     if not skip_smoke:
         marker = run_frozen_smoke(dist / product.ASSET_NAME)
@@ -329,7 +345,7 @@ def _print_summary(facts: dict) -> None:
         f"{facts['web_support_bytes'] / (1024 * 1024):.2f} MB"
     )
     print(f"  frozen smoke: {facts.get('smoke', 'not run')}")
-    print("Ship dist/Mei.exe + dist/web_support (or build installer.iss into dist/MeiSetup.exe).")
+    print("Ship dist/Mei.exe (public sites are embedded; optionally build installer.iss).")
 
 
 def main(argv=None) -> int:

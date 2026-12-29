@@ -108,9 +108,9 @@ browser layer reversible and transparent.
 
 | | |
 |---|---|
-| **Installer** | `MeiSetup.exe` — Start Menu entry, optional desktop and taskbar icons, uninstaller |
-| **Portable** | `Mei.exe` + `Mei-<version>-web_support.zip` — extract the archive beside the executable |
-| **Updates** | Installed copies read `releases/latest/download/update.json`; updates replace `Mei.exe` and the public `web_support` folder, keeping the profile intact |
+| **Installer** | `MeiSetup.exe` — Start Menu entry and uninstaller (no desktop icon) |
+| **Portable** | `Mei.exe` — one self-contained file; the local web workspaces are embedded inside it, so there is no folder to extract beside it |
+| **Updates** | Installed copies read `releases/latest/download/update.json`; updates replace `Mei.exe` and refresh the mirrored site bundle in `%LOCALAPPDATA%\Mei\runtime_data\web_support`, keeping the profile intact |
 
 Download from **[GitHub Releases](https://github.com/Annguyen0410/Mei/releases)**.
 Every release is a clean build: no developer profile, notes, history, browser data or
@@ -120,7 +120,26 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.1.1
+### What is new in 1.3.1.2
+
+- **Minimal professional logo:** the icon is now a deep espresso rounded tile
+  with a bold cream **M** monogram and a small gold coffee bean — a cleaner,
+  reduced logo that stays crisp at 16–32 px on light and dark Windows taskbars.
+  The website icon and preview sheet use the same artwork.
+- **Self-contained portable build:** the public `web_support` sites are embedded
+  inside `Mei.exe` and mirrored once to
+  `%LOCALAPPDATA%\Mei\runtime_data\web_support` on first launch. A download is
+  just `Mei.exe`; no `web_support` folder is created or needed beside it, and
+  installed site updates live in the profile data root.
+- **Cleaner installer:** `MeiSetup.exe` copies only `Mei.exe`, removes any old
+  `{app}\web_support` folder on upgrade, and no longer creates a desktop icon.
+- **Regression tests:** frozen data-root resolution and version-marked mirror,
+  update-script target paths, bundled-spec/archive verification, build-script
+  staging order and installer checks.
+
+The 1.3.1.1 features remain:
+
+### What was new in 1.3.1.1
 
 - **Taskbar icon fixed for real:** Explorer could ask for the window icon while
   the first deferred stylesheet polish was blocking the UI thread and cache Qt's
@@ -333,7 +352,7 @@ browser.py                  Desktop entry point
 litebrowser/core/           Product identity, preferences, storage, shared logic
 litebrowser/services/       Research, AI, planning, sync, integrations
 litebrowser/ui/             Browser shell and desktop workspaces
-web_support/                Local web workspaces shipped beside the exe
+web_support/                Local web workspaces (bundled inside Mei.exe, mirrored to the profile data root)
 Extensions/                 Mei browser extension
 tests/                      Python regression suite (3,600+ tests)
 website/                    Product website, published from gh-pages

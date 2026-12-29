@@ -121,6 +121,8 @@ def trusted_local_roots(app_dir: str | None = None, extra=()) -> tuple[str, ...]
     ``extra`` lets a window add roots it owns (a user-picked archive folder);
     it is folded in here so the decision stays in one place.
     """
+    import sys
+
     from litebrowser.core import app_paths
 
     roots: list[str] = []
@@ -131,6 +133,19 @@ def trusted_local_roots(app_dir: str | None = None, extra=()) -> tuple[str, ...]
             root = ""
         if root:
             roots.append(root)
+    if getattr(sys, "frozen", False):
+        # Read-only fallbacks the frozen build may serve from if the persistent
+        # data-root mirror could not be written: the bundled copy inside the EXE
+        # and a legacy sidecar folder shipped by older installs.
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            roots.append(os.path.join(meipass, "web_support"))
+        try:
+            legacy = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "web_support")
+        except (OSError, AttributeError, TypeError):
+            legacy = ""
+        if legacy and os.path.isdir(legacy):
+            roots.append(legacy)
     for root in extra or ():
         if root:
             roots.append(str(root))

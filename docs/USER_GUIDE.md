@@ -10,7 +10,7 @@ A day-to-day walkthrough of the app. For the full command and shortcut list see
 
 Mei's shell is laid out like a quiet café table: one warm paper surface, calm
 spacing, a slim navigation menu without duplicate headings, and one small gold
-indicator marking where you are. The app icon — a cream cup on an espresso tile —
+indicator marking where you are. The app icon — a cream M monogram with a small gold bean on a deep espresso tile —
 is used by the window, taskbar and tray; after the first shell refresh Mei
 re-publishes it to Windows so the taskbar never keeps Qt's generic placeholder.
 

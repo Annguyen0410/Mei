@@ -168,17 +168,24 @@ def downloads_dir(base_dir: str) -> str:
     return path
 
 
+WEB_SUPPORT_BUNDLE_MARKER = ".mei_web_support_version"
+
+
 def web_support_root(app_dir: str | None = None) -> str:
-    """Root folder containing support site folders (each with index.html)."""
+    """Root folder containing support site folders (each with index.html).
+
+    In a frozen build this is the persistent copy inside the user's data root
+    (``%LOCALAPPDATA%\\Mei\\runtime_data\\web_support``), never a sidecar folder
+    beside ``Mei.exe``. The public sites ship inside the one-file executable and
+    are mirrored there once by :func:`ensure_frozen_web_support_mirrored`, so a
+    fresh download is just ``Mei.exe`` and updates swap into persistent storage
+    instead of the throwaway ``_MEIPASS`` extraction.
+    """
     env = os.environ.get("LITEBROWSER_WEB_SUPPORT_DIR", "").strip()
     if env and os.path.isdir(env):
         return env
     if getattr(sys, "frozen", False):
-        # The persistent folder shipped beside Mei.exe wins over the PyInstaller
-        # onefile extraction (_MEIPASS), which is recreated on every launch.
-        # Returning _MEIPASS here made web_support updates swap into throwaway
-        # temp storage, so the next launch re-downloaded the same bundle.
-        return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "web_support")
+        return os.path.join(data_root(app_dir), "web_support")
     return os.path.join(project_root(), "web_support")
 
 
@@ -196,8 +203,11 @@ def _dev_sibling_roots(app_dir: str | None = None) -> list[str]:
 
     In a dev checkout the four chained apps live as siblings of the browser repo
     (e.g. D:/Code folder/<app>), so we can resolve the live copy instead of the
-    bundled web_support snapshot. Harmless no-ops when running a packaged EXE.
+    bundled web_support snapshot. Never used for a frozen EXE: scanning folders
+    above ``Mei.exe`` could pick up an unrelated ``web_support`` directory.
     """
+    if getattr(sys, "frozen", False):
+        return []
     roots: list[str] = []
     repo = project_root()
     for base in (os.path.dirname(repo), os.path.dirname(os.path.dirname(repo))):
@@ -221,23 +231,25 @@ def _bundled_site_search_roots(app_dir: str | None = None) -> list[str]:
 
     # Priority order (highest first):
     #   1. explicit env var override
-    #   2. live source folders next to the dev checkout (keeps the chain live)
-    #   3. web_support folder shipped next to Mei.exe (current layout)
-    #   4. the EXE directory itself (in case someone ran from repo root)
-    #   5. legacy copy in %LOCALAPPDATA% (older EXE builds extracted there)
-    #   6. source tree fallbacks (dev runs)
+    #   2. frozen: persistent data-root bundle, then the copy inside the EXE,
+    #      then legacy beside-the-exe folders from older builds
+    #   3. dev: live source folders next to the checkout, then the repo copy
     env_ws = os.environ.get("LITEBROWSER_WEB_SUPPORT_DIR", "").strip()
     if env_ws:
         add(env_ws)
+    if getattr(sys, "frozen", False):
+        add(os.path.join(data_root(app_dir), "web_support"))
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            add(os.path.join(meipass, "web_support"))
     for base in _dev_sibling_roots(app_dir):
         add(base)
     exe_dir = app_runtime_dir(app_dir)
     add(os.path.join(exe_dir, "web_support"))
     add(exe_dir)
-    if getattr(sys, "frozen", False):
-        add(os.path.join(data_root(app_dir), "web_support"))
-    add(project_root())
-    add(os.path.join(project_root(), "web_support"))
+    if not getattr(sys, "frozen", False):
+        add(project_root())
+        add(os.path.join(project_root(), "web_support"))
     add(web_support_root(app_dir))
     return roots
 
@@ -419,8 +431,30 @@ def project_hub_remote_url(app_dir: str | None = None) -> str:
     return _chain_remote_by_id(app_dir).get("hub", "") or ""
 
 
+def _web_support_bundle_version(dest: str) -> str:
+    marker = os.path.join(dest, WEB_SUPPORT_BUNDLE_MARKER)
+    try:
+        with open(marker, "r", encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def _mark_web_support_bundle_version(dest: str, version: str) -> None:
+    with open(os.path.join(dest, WEB_SUPPORT_BUNDLE_MARKER), "w", encoding="utf-8") as handle:
+        handle.write(version + "\n")
+
+
 def ensure_frozen_web_support_mirrored(app_dir: str | None = None) -> None:
-    """Copy bundled web_support from _MEIPASS to the data folder's web_support once (EXE)."""
+    """Seed the persistent data-root bundle from the copy inside Mei.exe.
+
+    The public sites are bundled in the one-file executable (``_MEIPASS``), but
+    that extraction is recreated on every launch and cannot hold site updates.
+    On first launch (or after the EXE version changes) the bundled copy is
+    mirrored to ``%LOCALAPPDATA%\\Mei\\runtime_data\\web_support``. A version
+    marker records which build seeded it, so a later verified ``web_support``
+    update swapped into that persistent folder is kept on normal restarts.
+    """
     if not getattr(sys, "frozen", False):
         return
     meipass = getattr(sys, "_MEIPASS", None)
@@ -429,13 +463,29 @@ def ensure_frozen_web_support_mirrored(app_dir: str | None = None) -> None:
     src = os.path.join(meipass, "web_support")
     if not os.path.isdir(src):
         return
+    from litebrowser.core import product
+
     dest = os.path.join(data_root(app_dir), "web_support")
-    if os.path.isfile(os.path.join(dest, "cucquanly", "index.html")):
-        return
-    if os.path.isfile(os.path.join(dest, CUC_QUAN_LY_SUPPORT_DIR, "index.html")):
-        return
+    has_bundle = any(
+        os.path.isfile(os.path.join(dest, folder, "index.html"))
+        for folder in ("hub", "cucquanly", CUC_QUAN_LY_SUPPORT_DIR)
+    )
+    marker = _web_support_bundle_version(dest)
+    if has_bundle:
+        if marker == product.APP_VERSION:
+            return
+        if not marker:
+            # A verified web_support update swaps a fresh folder in (release ZIPs
+            # carry no marker). Keep that bundle and stamp it so this build never
+            # overwrites an installed site update on the next launch.
+            try:
+                _mark_web_support_bundle_version(dest, product.APP_VERSION)
+            except OSError as exc:
+                get_logger("app_paths").warning("could not write web_support marker: %s", exc)
+            return
     try:
         shutil.copytree(src, dest, dirs_exist_ok=True)
+        _mark_web_support_bundle_version(dest, product.APP_VERSION)
     except OSError as exc:
         get_logger("app_paths").warning("could not copy bundled web_support: %s", exc)
 

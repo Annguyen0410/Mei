@@ -21,7 +21,7 @@ def _clean_spec_entries():
         ("litebrowser\\data\\chain.json", "litebrowser\\data"),
         ("litebrowser\\data\\plugins", "litebrowser\\data\\plugins"),
         ("litebrowser\\ui\\assets", "litebrowser\\ui\\assets"),
-        ("web_support\\boitoan", "web_support\\boitoan"),
+        ("dist\\web_support", "web_support"),
     ]
 
 
@@ -35,6 +35,8 @@ def _archive_names():
         "litebrowser/ui/assets/chevron_down_light.png",
         "litebrowser/ui/assets/chevron_up.png",
         "litebrowser/ui/assets/chevron_up_light.png",
+        "web_support/hub/index.html",
+        "web_support/boitoan/index.html",
     ]
 
 
@@ -42,6 +44,7 @@ def test_real_spec_datas_are_public_and_include_the_ui_assets():
     entries = build_release.verify_spec_clean(ROOT / "Mei.spec")
     assert ("litebrowser\\ui\\assets", "litebrowser\\ui\\assets") in entries
     assert ("litebrowser\\data\\chain.json", "litebrowser\\data") in entries
+    assert ("dist\\web_support", "web_support") in entries
 
 
 @pytest.mark.parametrize(
@@ -68,6 +71,18 @@ def test_spec_entries_require_ui_assets_directory():
     entries = [entry for entry in _clean_spec_entries() if "assets" not in entry[0]]
     with pytest.raises(ValueError, match="assets"):
         build_release.verify_spec_entries(entries)
+
+
+def test_spec_entries_require_the_bundled_web_support_folder():
+    entries = [entry for entry in _clean_spec_entries() if entry[1] != "web_support"]
+    with pytest.raises(ValueError, match="web_support"):
+        build_release.verify_spec_entries(entries)
+
+
+def test_archive_verifier_rejects_a_missing_bundled_site():
+    names = [name for name in _archive_names() if name != "web_support/hub/index.html"]
+    with pytest.raises(ValueError, match="web_support/hub/index.html"):
+        build_release.verify_archive_names(names)
 
 
 def test_archive_verifier_accepts_clean_build_and_rejects_personal_data():
@@ -132,6 +147,24 @@ def test_release_workflow_uses_clean_spec_builder_not_duplicate_cli_args():
     assert "Mei.spec" in builder
     assert "sync_web_support" in builder
     assert "run_frozen_smoke" in builder
+    # The public sites must be staged before PyInstaller so Mei.spec can embed
+    # them in the exe (no sidecar folder beside Mei.exe).
+    assert builder.index("sync_web_support.sync") < builder.index('"PyInstaller"')
+
+
+def test_build_exe_script_stages_web_support_before_packaging():
+    script = (ROOT / "build_exe.bat").read_text(encoding="utf-8")
+    assert '--add-data "dist\\web_support;web_support"' in script
+    assert '--add-data "web_support\\boitoan;web_support\\boitoan"' not in script
+    assert script.index("tools\\sync_web_support.py") < script.index("-m PyInstaller")
+
+
+def test_installer_ships_one_self_contained_exe_without_a_desktop_icon():
+    installer = (ROOT / "installer.iss").read_text(encoding="utf-8")
+    assert "autodesktop" not in installer
+    assert "desktopicon" not in installer
+    assert 'Source: "dist\\web_support' not in installer
+    assert 'Source: "dist\\{#MyAppExeName}"' in installer
 
 
 def test_frozen_data_root_is_outside_the_install_folder_and_created_empty():

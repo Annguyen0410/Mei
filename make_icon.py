@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Generate the Mei brand icon: a warm espresso tile with a cream cup.
+"""Generate the Mei brand icon: a minimal espresso tile with an M monogram.
 
-The icon is drawn for taskbar clarity first: the old pale-sand tile vanished
-against a light Windows taskbar at 16-32px.  This version uses a deep
-caramel-to-espresso ground with a bold cream cup, so the silhouette holds at
-16px and still feels like the café table the rest of the app paints.
+The mark is a professional, reduced logo: a deep espresso rounded tile, a bold
+cream "M" drawn as a single rounded stroke, and a small gold coffee bean above
+the valley.  It keeps the café identity of the product while staying legible at
+16-32px on both light and dark Windows taskbars.
 
 Emits icon.png (640x640) and a multi-resolution icon.ico (16-256px).
 Run from the repository root:  python make_icon.py
@@ -22,22 +22,42 @@ from litebrowser.qt import QtCore, QtGui
 Qt = QtCore.Qt
 QBuffer, QByteArray, QIODevice = QtCore.QBuffer, QtCore.QByteArray, QtCore.QIODevice
 QPointF, QRectF = QtCore.QPointF, QtCore.QRectF
-QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen = (
+QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient = (
     QtGui.QColor,
     QtGui.QImage,
     QtGui.QLinearGradient,
     QtGui.QPainter,
     QtGui.QPainterPath,
     QtGui.QPen,
+    QtGui.QRadialGradient,
 )
 
 SIZE = 640
 DESIGN = 256.0
 
+CREAM = QColor("#F8ECDB")
+GOLD = QColor("#E7B879")
+INK = QColor("#2A170D")
+
 
 def _stroke(base_logical: float, scale: float, minimum_px: float) -> float:
     """A stroke that scales with the icon but never thins below *minimum_px*."""
     return max(base_logical, minimum_px / max(scale, 0.001))
+
+
+def _monogram_path() -> QPainterPath:
+    path = QPainterPath(QPointF(62, 184))
+    path.lineTo(QPointF(62, 88))
+    path.lineTo(QPointF(128, 150))
+    path.lineTo(QPointF(194, 88))
+    path.lineTo(QPointF(194, 184))
+    return path
+
+
+def _bean_crease_path() -> QPainterPath:
+    path = QPainterPath(QPointF(111, 49))
+    path.cubicTo(QPointF(121, 40), QPointF(133, 57), QPointF(145, 47))
+    return path
 
 
 def _draw(painter: QPainter, size: int) -> None:
@@ -49,70 +69,52 @@ def _draw(painter: QPainter, size: int) -> None:
     if scale != 1.0:
         p.scale(scale, scale)
 
-    # --- Ground: a rich caramel / espresso rounded tile ---------------------
-    # The strong mid-dark ground is what makes the icon visible on both a light
-    # Windows taskbar and a dark one at 16px.
+    # --- Ground: deep espresso rounded tile --------------------------------
     tile = QRectF(8, 8, 240, 240)
-    gradient = QLinearGradient(8, 8, 248, 248)
-    gradient.setColorAt(0.0, QColor("#D39A62"))
-    gradient.setColorAt(0.48, QColor("#A5683F"))
-    gradient.setColorAt(1.0, QColor("#5C3722"))
+    gradient = QLinearGradient(34, 8, 226, 248)
+    gradient.setColorAt(0.0, QColor("#3B2418"))
+    gradient.setColorAt(0.55, QColor("#28160D"))
+    gradient.setColorAt(1.0, QColor("#180C06"))
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(gradient)
-    p.drawRoundedRect(tile, 58, 58)
+    p.drawRoundedRect(tile, 54, 54)
 
-    # A very quiet inner rim catches the eye on dark taskbars without turning
-    # into a border at large sizes.
-    rim = QColor(255, 240, 219, 72)
-    rim_pen = QPen(rim, _stroke(2.4, scale, 0.9))
-    p.setPen(rim_pen)
+    if size >= 32:
+        # Soft warm light from the top-left; skipped on tiny taskbar sizes so
+        # the silhouette stays crisp instead of washing out.
+        glow = QRadialGradient(QPointF(84, 54), 175)
+        glow.setColorAt(0.0, QColor(255, 226, 192, 26))
+        glow.setColorAt(1.0, QColor(255, 226, 192, 0))
+        p.setBrush(glow)
+        p.drawRoundedRect(tile.adjusted(1, 1, -1, -1), 53, 53)
+
+        rim = QPen(QColor(255, 236, 214, 36), _stroke(1.8, scale, 0.7))
+        p.setPen(rim)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(tile.adjusted(2.2, 2.2, -2.2, -2.2), 52, 52)
+
+    # --- M monogram: one bold cream stroke ---------------------------------
+    pen = QPen(CREAM, _stroke(28, scale, 2.6))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawRoundedRect(tile.adjusted(2.5, 2.5, -2.5, -2.5), 55.5, 55.5)
+    p.drawPath(_monogram_path())
 
-    cream = QColor("#FBF2E2")
-    cream_soft = QColor(251, 242, 226, 228)
-
-    # --- Saucer: one generous cream line under the cup ----------------------
-    saucer_pen = QPen(cream_soft, _stroke(13, scale, 2.0))
-    saucer_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(saucer_pen)
-    p.drawLine(QPointF(50, 211), QPointF(188, 211))
-
-    # --- Handle: drawn before the body so the join stays clean --------------
-    handle_pen = QPen(cream, _stroke(17, scale, 2.4))
-    handle_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(handle_pen)
-    handle = QPainterPath(QPointF(158, 124))
-    handle.cubicTo(QPointF(204, 128), QPointF(204, 168), QPointF(150, 170))
-    p.drawPath(handle)
-
-    # --- Cup body: a bold cream silhouette ----------------------------------
-    cup = QPainterPath()
-    cup.moveTo(54, 98)
-    cup.lineTo(160, 98)
-    cup.lineTo(149, 185)
-    cup.quadTo(147, 197, 134, 197)
-    cup.lineTo(82, 197)
-    cup.quadTo(69, 197, 67, 185)
-    cup.closeSubpath()
+    # --- Coffee bean above the valley --------------------------------------
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(cream)
-    p.drawPath(cup)
-
-    # --- Coffee surface -----------------------------------------------------
-    p.setBrush(QColor("#4E2B15"))
-    p.drawEllipse(QRectF(60, 86, 94, 23))
-    p.setBrush(QColor("#7A4723"))
-    p.drawEllipse(QRectF(73, 91, 68, 11))
-
-    # --- Steam: two broad curls, legible even at 16px ------------------------
-    steam_pen = QPen(QColor(251, 242, 226, 226), _stroke(11, scale, 1.6))
-    steam_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(steam_pen)
-    for x, bend in ((86, 15), (130, 14)):
-        steam = QPainterPath(QPointF(x, 77))
-        steam.cubicTo(QPointF(x - bend, 61), QPointF(x + bend, 48), QPointF(x, 29))
-        p.drawPath(steam)
+    p.setBrush(GOLD)
+    p.save()
+    p.translate(128, 49)
+    p.rotate(-26)
+    p.drawEllipse(QRectF(-19, -11, 38, 22))
+    p.restore()
+    if size >= 32:
+        crease = QPen(INK, _stroke(3.4, scale, 1.0))
+        crease.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(crease)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(_bean_crease_path())
 
 
 def render(size: int) -> QImage:

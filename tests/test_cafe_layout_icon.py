@@ -4,8 +4,9 @@ The layout pass removed the rail's duplicate brand and uppercase section
 headings, gave the shell and workspaces a calmer rhythm, and flattened the
 double sidebar/box chrome. The icon pass replaced the pale sand tile (which
 disappeared on a light Windows taskbar at 16-32px) with a high-contrast
-caramel/espresso tile and a cream cup, and registers the AppUserModelID before
-QApplication so the taskbar entry is identified from the first frame.
+espresso logo tile: a cream "M" monogram and a small gold bean, and registers
+the AppUserModelID before QApplication so the taskbar entry is identified from
+the first frame.
 """
 import os
 import struct
@@ -63,12 +64,12 @@ def test_app_icon_has_taskbar_sizes_and_high_contrast_artwork():
     assert image.hasAlphaChannel()
     assert image.pixelColor(0, 0).alpha() == 0, "outside the rounded tile must stay transparent"
 
-    # Sample the tile ground (left of the cup) against the cream cup body:
-    # the old pale-sand icon had almost no luminance gap here.
+    # Sample the deep espresso tile ground against the cream M monogram stroke:
+    # the mark must stay clearly legible on both light and dark taskbars.
     ground = image.pixelColor(100, 300)
-    cup = image.pixelColor(300, 380)
-    assert ground.alpha() > 200 and cup.alpha() > 200
-    assert abs(_luminance(ground) - _luminance(cup)) > 0.35
+    mark = image.pixelColor(300, 380)
+    assert ground.alpha() > 200 and mark.alpha() > 200
+    assert abs(_luminance(ground) - _luminance(mark)) > 0.35
 
 
 def test_icon_ico_ships_every_windows_taskbar_size():

@@ -38,6 +38,17 @@ set "QTVERSION=PyQt6"
 set "QTFLAGS=--collect-all PyQt6.QtWebEngineCore --collect-all PyQt6.QtWebEngineWidgets --collect-all PyQt6.QtWebChannel --exclude-module PyQt5"
 echo Building Mei.exe with %QTVERSION% ...
 
+REM Stage the public web workspaces so they can be embedded in Mei.exe. The
+REM frozen app mirrors them to %LOCALAPPDATA%\Mei\runtime_data\web_support on
+REM first launch, so no web_support folder is needed beside the exe.
+"%PY%" tools\sync_web_support.py web_support dist\web_support
+if errorlevel 1 (
+  echo.
+  echo Build FAILED - could not stage the public web_support bundle.
+  pause
+  exit /b 1
+)
+
 "%PY%" -m PyInstaller ^
   --onefile ^
   --noconfirm ^
@@ -48,7 +59,7 @@ echo Building Mei.exe with %QTVERSION% ...
   --add-data "litebrowser\data\chain.json;litebrowser\data" ^
   --add-data "litebrowser\data\plugins;litebrowser\data\plugins" ^
   --add-data "litebrowser\ui\assets;litebrowser\ui\assets" ^
-  --add-data "web_support\boitoan;web_support\boitoan" ^
+  --add-data "dist\web_support;web_support" ^
   --collect-all cryptography ^
   --collect-all segno ^
   %QTFLAGS% ^
@@ -75,28 +86,13 @@ if not exist "dist\Mei.exe" (
 )
 
 echo.
-echo Creating dist\web_support (large offline sites live here, next to the exe) ...
-REM Deliberately done in Python, so keep the folder names in that script: cmd.exe
-REM decodes this UTF-8 batch file in the OEM code page, so the Vietnamese legacy
-REM hub name never matched here and the old copy step shipped the dead ~600 MB
-REM duplicate on every build. sync_web_support.py skips it while copying and
-REM prunes whatever an older build already left in dist, dev logs included.
-"%PY%" tools\sync_web_support.py
-if errorlevel 1 (
-  echo.
-  echo Build FAILED - could not refresh dist\web_support.
-  pause
-  exit /b 1
-)
-
-echo.
 echo -----------------------------------------------------
-echo  Done. Two things you must ship together:
-echo    -  dist\Mei.exe
-echo    -  dist\web_support  (folder, keep beside the .exe)
+echo  Done. Sail away with one file:
+echo    -  dist\Mei.exe  (local web workspaces are embedded inside it)
 echo.
-echo  web_support is NOT bundled into the exe on purpose
-echo  (it is ~600 MB; the app loads it from beside the exe).
+echo  On first launch Mei mirrors the sites to
+echo  %%LOCALAPPDATA%%\Mei\runtime_data\web_support; keep nothing beside the exe.
+echo  dist\web_support stays only as the release companion ZIP source.
 echo.
 echo  Let a Mei that is ALREADY installed upgrade itself
 echo  (needs a higher version in litebrowser\core\product.py):

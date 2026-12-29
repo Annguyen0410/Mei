@@ -137,6 +137,31 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   smoke marker `ok 1.3.1.1`; Desktop `Mei.exe` + `web_support` updated,
   smoke-tested, relaunched, and the real Windows taskbar button verified to show
   the coffee icon.
+- Patch release 1.3.1.2 (minimal Mei logo + self-contained build): `make_icon.py`
+  draws a deep espresso rounded tile, a cream "M" monogram and a small gold bean
+  into `icon.png` + nine-size `icon.ico`; website icon and `docs/icon-preview.html`
+  use the same artwork. The public `web_support` bundle is staged in
+  `dist/web_support` before PyInstaller and embedded inside `Mei.exe` through
+  `Mei.spec`; `tools/build_release.py` and `build_exe.bat` stage it, and
+  `verify_archive_names` requires `web_support/hub/index.html` +
+  `web_support/boitoan/index.html`. Frozen `app_paths.web_support_root()` is
+  `%LOCALAPPDATA%\Mei\runtime_data\web_support`; `ensure_frozen_web_support_mirrored`
+  seeds it from the EXE once (version marker, keeps installed site updates) and
+  `local_content_policy` trusts the bundled copy as fallback. The updater swaps
+  site bundles into the data root, not beside the exe. `installer.iss` copies only
+  `Mei.exe`, removes legacy `{app}\web_support` on upgrade, and no longer creates
+  a desktop icon. Regression coverage lives in `tests/test_update_automation.py`,
+  `tests/test_release_cleanliness.py` and `tests/test_cafe_layout_icon.py`.
+  Validation: **3,831 passed, 54 skipped, 1,676 subtests passed**; Ruff F-rules,
+  engine security, architecture/Qt-facade/capability/help/version gates passed.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.1.2 (200.7 MB, sha256
+  `25d3dd9b61eb7d5048dbfc6f80e7405cf2f30d08d35c604285e78fe5f65330c6`, 2013
+  archive entries, bundled 87-file `web_support`), frozen smoke `ok 1.3.1.2`;
+  `installer.iss` compiled to `dist/MeiSetup.exe`. Desktop `Mei.exe` replaced
+  and the old `Desktop\web_support` folder removed; launch verified no sidecar
+  folder recreated, the persistent mirror at
+  `%LOCALAPPDATA%\Mei\runtime_data\web_support` stamped `1.3.1.2`, and the new
+  M-mark visible on the Windows taskbar.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

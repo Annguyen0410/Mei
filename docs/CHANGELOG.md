@@ -4,6 +4,38 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.1.2 — Minimal Mei logo and self-contained build
+>
+> - **Professional minimal logo icon.** `make_icon.py` now renders a reduced
+>   espresso rounded tile (`#3B2418`→`#180C06`) with a bold cream `"M"` monogram
+>   drawn as one rounded stroke and a small gold coffee bean above the valley,
+>   replacing the cup artwork. It keeps the café identity while staying crisp at
+>   16–32 px on light and dark Windows taskbars; `icon.png` (640 px) and the
+>   nine-size `icon.ico` (16–256) are regenerated, and the website icon,
+>   `docs/icon-preview.html`, user guide and capability map describe the new mark.
+> - **One self-contained `Mei.exe`.** The public `web_support` sites are staged
+>   into `dist/web_support` before PyInstaller and embedded inside the one-file
+>   executable through `Mei.spec`; `build_exe.bat` and `tools/build_release.py`
+>   stage and verify the bundle, and the release archive check now requires the
+>   bundled `web_support/hub/index.html` and `web_support/boitoan/index.html`.
+> - **No folder or shortcut dumped on the Desktop.** Frozen builds resolve the
+>   persistent site bundle from `%LOCALAPPDATA%\Mei\runtime_data\web_support`
+>   (mirrored once from the EXE copy by
+>   `app_paths.ensure_frozen_web_support_mirrored`, with a version marker so
+>   installed `web_support` updates are preserved, and the EXE backup path stays
+>   trusted for local-content policy). The updater swaps site updates into that
+>   data-root folder instead of a folder beside the exe. The Inno Setup installer
+>   copies only `Mei.exe`, deletes any legacy `{app}\web_support` folder on
+>   upgrade, and no longer offers or creates a desktop icon.
+> - **Regression tests:** frozen web_support root/mirror/trust and update-script
+>   paths (`tests/test_update_automation.py`), bundled-spec/archive checks,
+>   controlled build-script ordering and installer no-desktop-icon checks
+>   (`tests/test_release_cleanliness.py`), plus the refreshed icon contrast gate
+>   in `tests/test_cafe_layout_icon.py`. Full suite: **3,831 passed, 54 skipped,
+>   1,676 subtests passed**; Ruff F-rules, engine security gate and both
+>   time-of-day gates passed. Release build: `dist/Mei.exe` 200.7 MB, 2013
+>   archive entries, frozen smoke `ok 1.3.1.2`; installer compiled cleanly.
+>
 > ## 1.3.1.1 — Taskbar icon refresh and Ask AI wording
 >
 > - **Taskbar icon reliably coffee.** The window is shown before the first

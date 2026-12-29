@@ -114,10 +114,10 @@ PyInstaller is already in `.venv` (check: `.\ .venv\Scripts\python.exe -m PyInst
 - Result: `dist/Mei/` (exe + DLLs + resources). Run `dist\Mei\Mei.exe`.
 - You can zip this folder for distribution.
 
-### 5.3 Put the app on the desktop (icon on screen) — like Electron
+### 5.3 Put the app on the desktop (optional shortcut)
 
 Electron's approach = 1 exe file + a **desktop shortcut with an icon**. PyInstaller handles the exe;
-the shortcut script is included:
+the shortcut script is included for developers who want an icon on screen:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\create_desktop_shortcut.ps1
@@ -128,7 +128,7 @@ icon from `icon.ico`. To also pin it to the Taskbar: right-click the shortcut �
 
 ### 5.4 A “real installer” (like an Electron app installer)
 
-If you want a proper installation (Start Menu + desktop shortcut + uninstaller), use
+If you want a proper installation (Start Menu + uninstaller, no desktop icon), use
 **Inno Setup** (free: https://jrsoftware.org/isinfo.php). A script is already included:
 
 ```powershell
@@ -136,9 +136,11 @@ If you want a proper installation (Start Menu + desktop shortcut + uninstaller),
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
 ```
 
-Result: **`dist\MeiSetup.exe`** — running it installs Mei into
-`Program Files\Mei` (with the `web_support` folder), creates Start Menu + desktop
-shortcuts automatically, and provides an uninstaller in Control Panel.
+Result: **`dist\MeiSetup.exe`** — running it installs the single self-contained
+`Mei.exe` into `Program Files\Mei` (the public web workspaces are embedded and
+mirrored to `%LOCALAPPDATA%\Mei\runtime_data\web_support` on first launch), creates
+a Start Menu entry, and provides an uninstaller in Control Panel. It creates no
+desktop icon and removes any legacy `{app}\web_support` folder on upgrade.
 
 ### 5.5 Let an installed Mei upgrade itself (no server, no Netlify)
 
@@ -182,13 +184,17 @@ Then copy `dist\update` beside the `Mei.exe` you already run and launch it. The 
 the intermediate `build\Mei`, `build\LiteBrowser`, `build\browser` folders. `dist\Mei.exe`
 itself is never deleted before a build succeeds, so a failed build cannot cost you the app.
 
-`dist\web_support` is refreshed by `tools\sync_web_support.py`, not by an `xcopy` line in
-the batch file: cmd.exe decodes a UTF-8 `.bat` in the OEM code page, so the Vietnamese
-name of the dead `Cục Quản Lý - Bản Đầy Đủ 1` duplicate never matched there and ~600 MB
-were copied into `dist` on every build. The tool skips that folder while copying (so it is
-never copied at all), prunes whatever an older build already left in `dist`, and drops
-stray `*.log` files. `tests/test_sync_web_support.py` pins both the skip list and the
-ASCII-only rule for `build_exe.bat`.
+`dist\web_support` is staged by `tools\sync_web_support.py` *before* PyInstaller, not by
+an `xcopy` line in the batch file: cmd.exe decodes a UTF-8 `.bat` in the OEM code page,
+so the Vietnamese name of the dead `Cục Quản Lý - Bản Đầy Đủ 1` duplicate never matched
+there and ~600 MB were copied into `dist` on every build. The tool skips that folder while
+copying (so it is never copied at all), prunes whatever an older build already left in
+`dist`, and drops stray `*.log` files. The staged public sites are then embedded inside
+`Mei.exe` (`--add-data "dist\web_support;web_support"` / `Mei.spec`), so the executable is
+self-contained and mirrors its sites to `%LOCALAPPDATA%\Mei\runtime_data\web_support` on
+first launch; no `web_support` folder is needed beside it. `dist\web_support` remains only
+as the verified source for the release companion ZIP. `tests/test_sync_web_support.py`
+pins both the skip list and the ASCII-only rule for `build_exe.bat`.
 
 > A `download_url` in `update.json` may be a local path (`"D:\\builds\\Mei.exe"`), a
 > `file:///…` URL, or an https link — all three work.
@@ -246,9 +252,10 @@ executable. The published manifest looks like this:
 ```
 
 > The updater replaces `Mei.exe` and, when the manifest carries the optional
-> `web_support` section, downloads, verifies and swaps the companion sites bundle with a
-> rollback copy. Profiles and all user data live outside both folders and are never
-> touched: a release that changes the sites should still say so in its notes.
+> `web_support` section, downloads, verifies and swaps the companion sites bundle into the
+> persistent data root (`%LOCALAPPDATA%\Mei\runtime_data\web_support`) with a rollback
+> copy. Profiles and all user data live outside the app folder and are never touched: a
+> release that changes the sites should still say so in its notes.
 
 ### 5.7 Clean commercial release (fresh user profile, then updates)
 
@@ -264,16 +271,19 @@ Use the single clean builder for anything a new user downloads:
 
 What it does:
 
-1. checks `Mei.spec` contains only public entries and includes
+1. checks `Mei.spec` contains only public entries, includes
    `litebrowser/ui/assets` (`check_dark.png`, `check_light.png`,
    `chevron_down.png`, `chevron_down_light.png`, `chevron_up.png`,
-   `chevron_up_light.png`);
+   `chevron_up_light.png`) and bundles a `web_support` destination;
 2. builds through the same `Mei.spec` used by the GitHub release workflow, so
    local and CI packaging cannot drift;
-3. mirrors only public `web_support` assets into `dist/web_support` (tests,
+3. mirrors only public `web_support` assets into `dist/web_support` *before*
+   PyInstaller runs, so `Mei.spec` embeds them inside `Mei.exe` (tests,
    server folders, logs, `.env`, session/credential JSON and browser profiles
-   are refused);
-4. verifies the PyInstaller archive has the six assets and no
+   are refused); `dist/web_support` remains as the verified source for the
+   release companion ZIP;
+4. verifies the PyInstaller archive has the six UI assets, `litebrowser/data/chain.json`,
+   the bundled `web_support/hub/index.html` + `web_support/boitoan/index.html`, and no
    `runtime_data`, `profiles`, `SafeVault`, `BrowserData`, `Downloads` or local
    files;
 5. runs `dist/Mei.exe --smoke-test` against a throwaway `LITEBROWSER_DATA_DIR`
@@ -283,13 +293,16 @@ Current developer data is **never packaged**: `runtime_data/`, `profiles/`,
 `SafeVault/`, `BrowserData/`, `Downloads/`, `favicons/`, logs and `.venv*` are
 ignored by Git and excluded from the spec/web_support policy. On a customer
 machine the frozen app stores profiles under
-`%LOCALAPPDATA%\Mei\runtime_data` (outside `Program Files`), so a fresh install
-starts with a brand-new empty profile, and later updates replace only
-`Mei.exe` and the public `web_support` folder while preserving that profile.
+`%LOCALAPPDATA%\Mei\runtime_data` (outside `Program Files`) and mirrors the
+embedded public sites to `%LOCALAPPDATA%\Mei\runtime_data\web_support` on first
+launch, so a fresh install starts with a brand-new empty profile and no sidecar
+folder beside `Mei.exe`, and later updates replace only `Mei.exe` and the
+profile-data site bundle while preserving that profile.
 
-Ship either `MeiSetup.exe` (made from `installer.iss` on the release runner) or
-`dist/Mei.exe` plus the public `dist/web_support` folder / companion ZIP. To
-test a clean fresh-user run on your own machine without touching your real
+Ship the single self-contained `dist/Mei.exe` (optionally as `MeiSetup.exe` made
+from `installer.iss` on the release runner); the companion `web_support` ZIP is
+for updates and manual site refreshes, not something to unpack beside the exe.
+To test a clean fresh-user run on your own machine without touching your real
 profile, set `LITEBROWSER_DATA_DIR` to a temporary folder before launching.
 
 ### 5.8 After building
@@ -318,9 +331,9 @@ tools/write_local_update.py  ← write dist\update (serverless self-update chann
 tools/publish_release.py     ← publish Mei.exe + web_support + update.json as a GitHub Release
 .github/workflows/ci.yml     ← ruff + the whole suite on Windows, both Qt bindings
 tools/build_release.py       ← clean commercial build + archive/web_support verification + frozen smoke
-tools/sync_web_support.py    ← mirror web_support\ → dist\web_support (skips the dead legacy hub copy)
-create_desktop_shortcut.ps1 ← create an icon desktop shortcut
-installer.iss               ← Inno Setup: real installer (MeiSetup.exe)
+tools/sync_web_support.py    ← stage public web_support\ → dist\web_support (embedded in Mei.exe; skips the dead legacy hub copy)
+create_desktop_shortcut.ps1 ← optional developer desktop shortcut
+installer.iss               ← Inno Setup: single-exe installer (MeiSetup.exe; Start Menu + uninstaller, no desktop icon)
 ```
 
 ---
@@ -328,8 +341,8 @@ installer.iss               ← Inno Setup: real installer (MeiSetup.exe)
 ## 7. Quick “make a desktop app” summary
 
 ```text
-1. .\build_exe.bat                        → dist\Mei.exe (+ dist\web_support)
-2. powershell -ExecutionPolicy Bypass -File .\create_desktop_shortcut.ps1
+1. .\build_exe.bat                        → dist\Mei.exe (self-contained; sites embedded)
+2. (optional) powershell -ExecutionPolicy Bypass -File .\create_desktop_shortcut.ps1
                                           → Mei icon on the Desktop
 3. (optional, for a “real install”) ISCC.exe installer.iss → dist\MeiSetup.exe
 ```

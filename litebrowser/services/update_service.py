@@ -976,9 +976,9 @@ def cleanup_old_artifacts(
             removed.append(stale_dir)
             freed += dir_size
 
-    # web_support swap leftovers (R2): stale staging/backup directories beside
-    # the live bundle. Same min-age rule: the current update's rollback window
-    # is never swept out from under the user.
+    # web_support swap leftovers (R2): stale staging/backup directories next to
+    # the live bundle in the data root. Same min-age rule: the current update's
+    # rollback window is never swept out from under the user.
     ws_root = app_paths.web_support_root(app_dir)
     for suffix in (WEB_SUPPORT_STAGING_SUFFIX, WEB_SUPPORT_BACKUP_SUFFIX):
         stale_dir = ws_root + suffix

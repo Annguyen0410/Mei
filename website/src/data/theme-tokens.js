@@ -3,7 +3,7 @@
 // Regenerate after changing a palette: see website/README.md.
 export const themeData = {
  "source": "litebrowser/core/theme_data.py",
- "themeCount": 35,
+ "themeCount": 47,
  "accentCount": 15,
  "defaultTheme": "minimal",
  "defaultAccent": "brass",

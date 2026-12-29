@@ -351,7 +351,9 @@ QStackedWidget { background-color: %(MAIN_BG)s; }
 
 /* ---------- shell top bar ---------- */
 #ShellTopBar {
-    min-height: 68px;
+    /* The height comes from the single 40px control row + 14px margins so the
+       bar opens at its compact size instead of starting oversized and only
+       shrinking after a collapse/expand round trip. */
     background-color: %(SURFACE)s;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
         stop:0 %(ATMOS_TOP_A)s, stop:0.5 %(MAIN_BG)s, stop:1 %(ATMOS_TOP_B)s);
@@ -550,6 +552,24 @@ QPushButton#TopAccentButton:disabled { background-color: %(MAIN_BG_ALT)s; color:
     border-radius: %(RADIUS)s;
 }
 #SectionCard:hover { border-color: %(ACCENT_QUIET)s; }
+#ThemeStudio {
+    background-color: %(SURFACE)s;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 %(ATMOS_HERO_A)s, stop:0.55 %(SURFACE)s, stop:1 %(ATMOS_HERO_B)s);
+    border: 1px solid %(RULE)s;
+    border-radius: %(RADIUS)s;
+}
+#ThemeEyebrow { color: %(CLAY)s; font-size: 9px; font-weight: 700; }
+#ThemeBadge {
+    background-color: %(ACCENT_WASH)s;
+    color: %(ACCENT_HOVER)s;
+    border: 1px solid %(ACCENT_QUIET)s;
+    border-radius: %(RADIUS_PILL)s;
+    padding: 3px 10px;
+    font-size: 10px;
+    font-weight: 600;
+}
+#AccentDot { min-width: 24px; min-height: 24px; padding: 0; border-radius: 12px; }
 #StatCard { background-color: %(SURFACE)s; border: 1px solid %(RULE)s; }
 #StatCard:hover { border-color: %(ACCENT_QUIET)s; }
 #StatCard QLabel { font-weight: 600; }

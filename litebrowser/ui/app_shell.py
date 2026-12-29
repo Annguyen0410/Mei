@@ -912,10 +912,22 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self._apply_topbar_collapse()
 
     def _apply_topbar_collapse(self):
-        """Hide every top-bar widget except the collapse toggle, then restore."""
+        """Hide every top-bar widget except the collapse toggle, then restore.
+
+        Collapsed, the bar is a slim strip with the expand chip sitting at the
+        right edge (same chip size as the expanded toggle) instead of stretching
+        the button across the window and clipping it.  Expanded, the bar returns
+        to the compact single-row height it has on first launch.
+        """
         collapsed = getattr(self, "_topbar_collapsed", False)
-        if hasattr(self, "btn_toggle_topbar"):
-            self.btn_toggle_topbar.setText("▴" if collapsed else "▾")
+        button = getattr(self, "btn_toggle_topbar", None)
+        if button is not None:
+            button.setText("▴" if collapsed else "▾")
+            button.setObjectName("TopbarExpand" if collapsed else "TopIconButton")
+            style = button.style()
+            if style is not None:
+                style.unpolish(button)
+                style.polish(button)
         top_bar = getattr(self, "_top_bar", None)
         if top_bar is None:
             return
@@ -923,10 +935,27 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         for index in range(layout.count()):
             item = layout.itemAt(index)
             widget = item.widget() if item else None
-            if widget is not None and widget is not self.btn_toggle_topbar:
+            if widget is not None and widget is not button:
                 widget.setVisible(not collapsed)
-        top_bar.setMaximumHeight(26 if collapsed else 16777215)
-        top_bar.setMinimumHeight(24 if collapsed else 0)
+        if button is not None:
+            layout.setAlignment(
+                button,
+                (Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                if collapsed
+                else Qt.AlignmentFlag(0),
+            )
+            button.setMaximumWidth(56 if collapsed else 16777215)
+        # The collapsed strip needs tight vertical margins so the 26px chip fits.
+        layout.setContentsMargins(24, 4, 24, 4) if collapsed else layout.setContentsMargins(24, 14, 24, 14)
+        if collapsed:
+            top_bar.setMinimumHeight(36)
+            top_bar.setMaximumHeight(36)
+        else:
+            top_bar.setMinimumHeight(0)
+            top_bar.setMaximumHeight(16777215)
+        # Re-apply the control metrics: while collapsed the toggle keeps its
+        # compact chip height instead of inheriting the 40px omnibar height.
+        self._apply_compact_shell_layout()
 
     def refresh_shell(self, force_deep: bool = False):
         # Distraction Shield follows the focus session; refresh_shell runs on

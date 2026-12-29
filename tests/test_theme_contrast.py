@@ -45,6 +45,7 @@ def test_all_palette_and_accent_combinations_keep_readable_contrast():
                     failures.append((mode, accent, foreground, background, ratio))
     assert not failures, failures[:5]
     # The old light blend produced ~1.54 here; the repaired pair keeps a
-    # generous margin above the 4.5 floor across all 35 themes.
+    # generous margin above the 4.5 floor across all 47 themes (including the
+    # 12 Sanzo Wada colour-study papers added in this release).
     assert minimums[("TOOL_ACTIVE_FG", "TOOL_ACTIVE_BG")] >= 4.5
-    assert len(theme_data.PALETTES) == 35
+    assert len(theme_data.PALETTES) == 47

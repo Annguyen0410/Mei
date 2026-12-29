@@ -185,6 +185,38 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   verified no `web_support` sidecar, runtime_data mirror stamped `1.3.1.3`, the
   dark-theme top-bar cup mark + “The Quiet Place” subtitle visible, and the
   espresso cup icon shown on the Windows taskbar.
+- Feature release 1.3.2.0 (compact top bar, Sanzo Wada shelf, Theme Studio):
+  the shell top bar now opens at its single-row 68 px height instead of 93 px
+  and collapse/expand returns to the same frame; the collapsed strip is 36 px
+  with a right-aligned `TopbarExpand` chip (max 56 px) and the rail toggle keeps
+  its 28 px chip size through collapse/expand. `core/theme_data.py` adds 12
+  Sanzo Wada-inspired café papers (`wada-nadeshiko`, `wada-asagi`,
+  `wada-kuchiba`, `wada-shu`, `wada-fuji`, `wada-hinoki`, `wada-uguisu`,
+  `wada-sumi`, `wada-kon`, `wada-murasaki`, `wada-touhi`, `wada-rikyu`) under
+  a third `wada` shelf — **47 palettes across Café & weather (20), Wada colour
+  studies (12) and Art editions (15)** — with labels, moods, day/night siblings
+  and contrast-checked semantics. `ui/theme_art.py` gains combination swatch
+  strips on cards, a shelf note, and a redesigned 236 px `ThemePreviewStage`
+  with a wide/compact info panel (title, mood/day chips, five swatches with
+  hexes, text contrast readout, shelf footer); `ui/shell/settings_page.py`
+  wraps the picker in a `ThemeStudio` frame with paper-count badge, clickable
+  accent-wash dots, shelf notes and a **Surprise me** shuffle, and
+  `ui/theme.py` styles the studio. `website/src/data/theme-tokens.js` reports
+  `themeCount: 47`, the site copy/social card read 47 themes, and the download
+  lists wrap long paths on mobile. Regression tests: new
+  `tests/test_theme_wada_studio.py` (Wada metadata/contrast, painted previews
+  at wide/compact sizes, card strips, gallery filter, studio wiring) plus
+  updated `test_cafe_layout_icon.py`, `test_theme_atmosphere.py`,
+  `test_theme_contrast.py` and `test_matrix_theme.py`. Validation:
+  **4,110 passed, 54 skipped, 1,856 subtests passed**; Ruff F-rules, engine
+  security, architecture/Qt-facade/capability/help/version gates, both hour
+  gates and 11 website Playwright tests passed. `tools/build_release.py` built
+  `dist/Mei.exe` 1.3.2.0 (210,700,687 bytes, sha256
+  `0271d6e50c763fa2a80ca1d9c83831a2c5aacc651eeb56a6b75e4a2c2a116272`, 2017
+  archive entries, frozen smoke `ok 1.3.2.0`); `installer.iss` compiled to
+  `dist/MeiSetup.exe` (209,909,782 bytes). Desktop `Mei.exe` replaced, isolated
+  smoke `ok 1.3.2.0`, launch verified no `web_support` sidecar and the runtime
+  mirror at `%LOCALAPPDATA%\Mei\runtime_data\web_support` stamped `1.3.2.0`.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

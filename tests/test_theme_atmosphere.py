@@ -70,7 +70,7 @@ def _pixels(image):
 # --------------------------------------------------------------------------- #
 def test_every_theme_has_a_shelf_a_mood_and_a_split_label():
     group_ids = {group_id for group_id, _title, _subtitle in theme_data.THEME_GROUPS}
-    assert group_ids == {"cafe", "art"}
+    assert group_ids == {"cafe", "wada", "art"}
     assert set(theme_data.THEME_GROUP_BY_THEME) == set(theme_data.PALETTES)
     assert set(theme_data.THEME_MOODS) == set(theme_data.PALETTES)
     assert set(theme_data.THEME_MOODS.values()) <= set(theme_data.THEME_MOOD_LABELS)

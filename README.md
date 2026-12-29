@@ -120,9 +120,35 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.1.3
+### What is new in 1.3.2.0
 
-- **Illustrated cup logo:** the icon is now the quiet-table coffee cup — sage
+- **Compact top bar by default:** the shell now opens at its single-row 68 px
+  height instead of starting oversized (93 px) and shrinking only after a
+  collapse/expand round trip. Collapsing shows a slim 36 px strip with the
+  expand chip compactly at the right edge; expanding restores the exact same
+  frame, and the navigation-rail toggle frame is unchanged by collapse/expand.
+- **Sanzo Wada café shelf:** 12 new papers inspired by Sanzo Wada's *A
+  Dictionary of Color Combinations* (Nadeshiko Milk, Asagi Cream, Kuchiba Table,
+  Shu Tea Room, Fuji Mist, Hinoki Cup, Uguisu Pour, Sumi Night, Kon Indigo,
+  Murasaki Lounge, Touhi Ember, Rikyu Night) join the café and art shelves — 47
+  themes across three shelves, each with day/night siblings where paired.
+- **Redesigned Theme & atmosphere studio:** a dedicated paper-toned studio card
+  with an atmosphere eyebrow, paper-count badge, clickable accent-wash dots,
+  a larger live preview showing the theme's title, mood chips, Wada-style
+  colour-combination swatches and text-contrast readout, shelf notes with
+  tooltips, a **Surprise me** shuffle, and combination strips on every theme
+  card.
+- **Regression tests:** compact default top bar and stable collapse/expand
+  frame (`tests/test_cafe_layout_icon.py`), Wada palette contracts, painted
+  combination strips, shelf filtering and studio wiring
+  (`tests/test_theme_wada_studio.py`), plus updated contrast/matrix/atmosphere
+  gates for all 47 themes.
+
+The 1.3.1.3 features remain:
+
+### What was new in 1.3.1.3
+
+- **Illustrated cup logo:** the icon is the quiet-table coffee cup — sage
   porcelain, terracotta coffee, pale steam and two coral steam strokes — on a
   cream tile for light theme (`icon.png` / `icon.ico`) and an espresso tile for
   dark theme (`icon-dark.png` / `icon-dark.ico`).

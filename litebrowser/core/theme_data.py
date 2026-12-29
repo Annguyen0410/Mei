@@ -599,6 +599,82 @@ PALETTES.update({
     "sunset-dusk": _art_palette("#21151A", "#2D1B22", "#27181F", "#35212A", "#563541", "#FFF3EB", "#D9B9B1", "#F19C72", "#FFB88D", "#4B2930", "#432530", "#55313C"),
 })
 
+# --------------------------------------------------------------------------- #
+# Wada colour studies — Sanzo Wada's ``A Dictionary of Color Combinations``
+# translated into café papers.
+# --------------------------------------------------------------------------- #
+# The dictionary is built from 2–4 colour harmonies: a ground, one or two
+# accents and a deep ink.  Each paper below keeps one of those classic
+# harmonies (nadeshiko pink with sage, asagi pale indigo with lemon cream,
+# kuchiba fallen-leaf ochre, shu vermilion and straw, fuji wisteria with
+# celadon, hinoki cypress, uguisu olive, sumi ink with persimmon, kon indigo,
+# murasaki violet, touhi amber and rikyu moss) and maps it onto the same 24
+# token contract as every other palette so existing profiles never change.
+PALETTES.update({
+    # -------- daylight studies --------
+    "wada-nadeshiko": _art_palette(
+        "#FBF4EF", "#F3E7E2", "#F6EEE9", "#FFFCF9", "#E2D0C8",
+        "#2E2428", "#746067", "#C05A70", "#A4455B", "#F4DDE2",
+        "#F6EBE8", "#EFD7DC", danger="#B54238", success="#4F7C4E",
+    ),
+    "wada-asagi": _art_palette(
+        "#F6F6EE", "#EAEEE6", "#F0F3EB", "#FDFDF8", "#CBD8D6",
+        "#233035", "#5A6E72", "#3F7F8C", "#2F6975", "#DCEBED",
+        "#EDF3F1", "#CFE2E4", danger="#B04A3C", success="#4E7D4A",
+    ),
+    "wada-kuchiba": _art_palette(
+        "#F8F1E2", "#EFE4CE", "#F3EAD8", "#FDF9EF", "#D9C6A6",
+        "#2C2418", "#716146", "#9A5A25", "#7E471B", "#F0DFC4",
+        "#F4E9D5", "#E7D2B1", danger="#B04332", success="#5C7C3C",
+    ),
+    "wada-shu": _art_palette(
+        "#FBF2E7", "#F3E3D1", "#F7EADB", "#FFFBF6", "#E5CDB3",
+        "#2B1F18", "#7C6453", "#B83E2C", "#95301F", "#F6D9CB",
+        "#F6E8DB", "#EECDBB", danger="#A32C22", success="#577B3A",
+    ),
+    "wada-fuji": _art_palette(
+        "#F5F2F5", "#EBE5EF", "#EFEAF2", "#FCFAFD", "#D5CADF",
+        "#292435", "#68607A", "#6E5C9C", "#594A83", "#E6DFF2",
+        "#F0EBF4", "#DCD2EC", danger="#B04560", success="#4F7C5C",
+    ),
+    "wada-hinoki": _art_palette(
+        "#F8F2E6", "#EFE5D1", "#F4ECDD", "#FDFAF3", "#DAC9AB",
+        "#2A241A", "#6F6250", "#7B5A36", "#634627", "#EFE0C8",
+        "#F4EBDD", "#E6D2B5", danger="#B04636", success="#517C45",
+    ),
+    "wada-uguisu": _art_palette(
+        "#F5F4E7", "#EAEBD3", "#F0F0DE", "#FDFCF4", "#D1D2AE",
+        "#292B1C", "#666947", "#74832F", "#5C691F", "#E7EBCB",
+        "#EFF0DE", "#DCE3B8", danger="#B24532", success="#4F7B3C",
+    ),
+    # -------- night studies --------
+    "wada-sumi": _art_palette(
+        "#17181A", "#212326", "#1B1D20", "#23262A", "#3A3F45",
+        "#F2EFE7", "#B5B0A4", "#DE8B4F", "#F0A366", "#3B2B1E",
+        "#2B2D30", "#453222", input_bg="#272A2E", danger="#E67A62", success="#8FB16F",
+    ),
+    "wada-kon": _art_palette(
+        "#101A27", "#18263A", "#131F2F", "#1A293C", "#31455E",
+        "#EDF3F8", "#A3B5C6", "#E07F61", "#F0987C", "#3B2826",
+        "#213247", "#44302E", input_bg="#1E2F44", danger="#E56C5C", success="#7FB48E",
+    ),
+    "wada-murasaki": _art_palette(
+        "#17131F", "#211B2C", "#1B1625", "#231D30", "#3E3452",
+        "#F1ECF7", "#B3A9C4", "#B98FC7", "#CFA6DF", "#342547",
+        "#241E31", "#3C2C52", input_bg="#281F38", danger="#E47C83", success="#8DBF94",
+    ),
+    "wada-touhi": _art_palette(
+        "#191310", "#241A15", "#1D1613", "#261C17", "#43342B",
+        "#F6EDE3", "#BCAB99", "#D98B4B", "#EFA66A", "#3F2A1A",
+        "#281E19", "#4A301C", input_bg="#2B201A", danger="#E5765D", success="#95B271",
+    ),
+    "wada-rikyu": _art_palette(
+        "#131914", "#1B241D", "#161F19", "#1D2820", "#334331",
+        "#EEF2E8", "#AAB8A4", "#C6A55B", "#E0BF76", "#33301D",
+        "#1E2821", "#3D3820", input_bg="#212D24", danger="#DF7A66", success="#8FBB7E",
+    ),
+})
+
 # Theme shown when a profile has never picked one (and for unknown names).
 DEFAULT_THEME = "minimal"
 
@@ -640,6 +716,18 @@ THEME_LABELS = {
     "forest-sanctuary": "Forest Sanctuary · moss and warm earth",
     "ocean-depths": "Ocean Depths · deep marine and aqua",
     "sunset-dusk": "Sunset Dusk · ember and plum",
+    "wada-nadeshiko": "Nadeshiko Milk · wild pink, sage & ink",
+    "wada-asagi": "Asagi Cream · pale indigo, lemon & linen",
+    "wada-kuchiba": "Kuchiba Table · fallen leaf, moss & linen",
+    "wada-shu": "Shu Tea Room · vermilion, straw & rice paper",
+    "wada-fuji": "Fuji Mist · wisteria, celadon & cream",
+    "wada-hinoki": "Hinoki Cup · cypress, ink & pale sky",
+    "wada-uguisu": "Uguisu Pour · olive, straw & porcelain",
+    "wada-sumi": "Sumi Night · ink, persimmon & gold leaf",
+    "wada-kon": "Kon Indigo · deep indigo, coral & chalk",
+    "wada-murasaki": "Murasaki Lounge · violet, brass & smoke",
+    "wada-touhi": "Touhi Ember · burnt amber, straw & charcoal",
+    "wada-rikyu": "Rikyu Night · moss grey, amber & fir",
 }
 
 
@@ -660,6 +748,7 @@ def accent_display_name(accent: str) -> str:
 # rely on every palette having exactly the same set of colour keys).
 THEME_GROUPS = (
     ("cafe", "Café & weather", "Warm papers, weather light and quiet cafés"),
+    ("wada", "Wada colour studies", "Sanzo Wada combinations brewed into café papers"),
     ("art", "Art editions", "Illustrated atmospheres, studio grades and night rooms"),
 )
 
@@ -684,6 +773,18 @@ THEME_GROUP_BY_THEME = {
     "lavender-night": "cafe",
     "blueberry-night": "cafe",
     "mocha-mint": "cafe",
+    "wada-nadeshiko": "wada",
+    "wada-asagi": "wada",
+    "wada-kuchiba": "wada",
+    "wada-shu": "wada",
+    "wada-fuji": "wada",
+    "wada-hinoki": "wada",
+    "wada-uguisu": "wada",
+    "wada-sumi": "wada",
+    "wada-kon": "wada",
+    "wada-murasaki": "wada",
+    "wada-touhi": "wada",
+    "wada-rikyu": "wada",
     "aurora-glass": "art",
     "sakura-twilight": "art",
     "cyberpunk-neon": "art",
@@ -726,6 +827,18 @@ THEME_MOODS = {
     "lavender-night": "lamp",
     "blueberry-night": "lamp",
     "mocha-mint": "botanical",
+    "wada-nadeshiko": "blossom",
+    "wada-asagi": "mist",
+    "wada-kuchiba": "dawn",
+    "wada-shu": "paper",
+    "wada-fuji": "mist",
+    "wada-hinoki": "paper",
+    "wada-uguisu": "botanical",
+    "wada-sumi": "ember",
+    "wada-kon": "ocean",
+    "wada-murasaki": "lamp",
+    "wada-touhi": "lamp",
+    "wada-rikyu": "forest",
     "aurora-glass": "aurora",
     "sakura-twilight": "blossom",
     "cyberpunk-neon": "neon",
@@ -890,7 +1003,11 @@ def theme_variant(mode: str, dark: bool) -> str:
     pairs = (("minimal", "minimal-night"), ("latte", "cafe-night"), ("rose-day", "midnight-ember"),
              ("dawn", "cafe-night"), ("matcha-day", "forest-night"), ("sand-day", "ocean-night"),
              ("lavender-day", "lavender-night"), ("cocoa-day", "mocha-mint"), ("rain-day", "rain-night"),
-             ("sunrise-day", "midnight-ember"), ("autumn-day", "cafe-night"), ("lavender-day", "blueberry-night"))
+             ("sunrise-day", "midnight-ember"), ("autumn-day", "cafe-night"), ("lavender-day", "blueberry-night"),
+             ("wada-nadeshiko", "wada-murasaki"), ("wada-asagi", "wada-kon"),
+             ("wada-kuchiba", "wada-touhi"), ("wada-shu", "wada-sumi"),
+             ("wada-fuji", "wada-murasaki"), ("wada-hinoki", "wada-touhi"),
+             ("wada-uguisu", "wada-rikyu"))
     for day, night in pairs:
         if mode in (day, night):
             return night if dark else day

@@ -864,8 +864,70 @@ class AtmospherePane(QtWidgets.QWidget):
 # theme card, gallery, preview stage, picker
 # --------------------------------------------------------------------------- #
 CARD_WIDTH = 148
-CARD_HEIGHT = 112
+CARD_HEIGHT = 124
 CARD_GAP = 10
+
+
+def _combination_swatches(tokens: dict) -> list[tuple[str, str]]:
+    """The four inks a Wada-style colour study is built from.
+
+    Every theme card and the large preview stage show this same strip so the
+    paper, its accent, its warm counterpoint and its text ink can be read at a
+    glance, the way a dictionary combination entry shows its chips.
+    """
+    return [
+        ("Paper", tokens.get("MAIN_BG", "#F7F3EA")),
+        ("Accent", tokens.get("ACCENT", "#5F6E55")),
+        ("Clay", tokens.get("CLAY", tokens.get("ACCENT", "#A9603F"))),
+        ("Ink", tokens.get("TEXT", "#302D27")),
+    ]
+
+
+def _paint_combo_strip(painter: QPainter, rect: QRectF, tokens: dict, *, gap: float = 3.0) -> None:
+    """Paint a small row of rounded colour chips (the card's combination bar)."""
+    swatches = _combination_swatches(tokens)
+    rect = QRectF(rect)
+    if rect.width() <= 0 or rect.height() <= 0:
+        return
+    segment = (rect.width() - gap * (len(swatches) - 1)) / len(swatches)
+    if segment <= 0:
+        return
+    painter.save()
+    painter.setPen(Qt.PenStyle.NoPen)
+    for index, (_label, value) in enumerate(swatches):
+        x = rect.left() + index * (segment + gap)
+        chip = QRectF(x, rect.top(), segment, rect.height())
+        painter.setBrush(_color(value))
+        painter.drawRoundedRect(chip, rect.height() / 2.0, rect.height() / 2.0)
+    painter.restore()
+
+
+def _paint_info_chip(
+    painter: QPainter,
+    x: float,
+    y: float,
+    text: str,
+    *,
+    fg: QColor,
+    bg: QColor,
+    border: QColor | None = None,
+    font: QtGui.QFont | None = None,
+) -> float:
+    """Paint one pill chip and return its right edge."""
+    if font is not None:
+        painter.setFont(font)
+    metrics = painter.fontMetrics()
+    width = metrics.horizontalAdvance(text) + 16.0
+    height = max(18.0, metrics.height() + 5.0)
+    rect = QRectF(x, y, width, height)
+    painter.save()
+    painter.setPen(QPen(border, 1.0) if border is not None else Qt.PenStyle.NoPen)
+    painter.setBrush(bg)
+    painter.drawRoundedRect(rect, height / 2.0, height / 2.0)
+    painter.setPen(fg)
+    painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), text)
+    painter.restore()
+    return rect.right()
 
 
 class ThemeCard(QtWidgets.QWidget):
@@ -902,13 +964,16 @@ class ThemeCard(QtWidgets.QWidget):
 
     def _refresh_text(self):
         full = theme_data.theme_display_name(self.mode_id)
-        self.setToolTip(full)
+        tokens = theme_data._palette(self.mode_id, self._accent_id)
+        combo = " · ".join(value for _label, value in _combination_swatches(tokens))
+        self.setToolTip(f"{full}\n{combo}")
         self.setAccessibleName(theme_data.theme_title(self.mode_id))
 
     def set_accent(self, accent_id: str | None) -> None:
         if accent_id == self._accent_id:
             return
         self._accent_id = accent_id
+        self._refresh_text()
         self.update()
 
     def set_selected(self, selected: bool) -> None:
@@ -1030,7 +1095,7 @@ class ThemeCard(QtWidgets.QWidget):
         painter.setBrush(surface)
         painter.drawRoundedRect(outer, radius, radius)
 
-        preview = QRectF(outer.left() + 7, outer.top() + 7 - 1.5 * hover_t, outer.width() - 14, 66 + 1.5 * hover_t)
+        preview = QRectF(outer.left() + 7, outer.top() + 7 - 1.5 * hover_t, outer.width() - 14, 65 + 1.5 * hover_t)
         clip = QPainterPath()
         clip.addRoundedRect(preview, 8, 8)
         painter.save()
@@ -1059,20 +1124,23 @@ class ThemeCard(QtWidgets.QWidget):
 
         family_display = tokens.get("FONT_DISPLAY", "Segoe UI")
         family_ui = tokens.get("FONT_FAMILY", "Segoe UI")
-        title_rect = QRectF(outer.left() + 10, preview.bottom() + 6, outer.width() - 20, 15)
+        title_rect = QRectF(outer.left() + 10, preview.bottom() + 3, outer.width() - 20, 15)
         painter.setFont(_font(family_display, 11, bold=True))
         painter.setPen(_color(tokens["TEXT"]))
         title = painter.fontMetrics().elidedText(
             theme_data.theme_title(self.mode_id), Qt.TextElideMode.ElideRight, int(title_rect.width())
         )
         painter.drawText(title_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), title)
-        tagline_rect = QRectF(title_rect.left(), title_rect.bottom() + 1, title_rect.width(), 13)
-        painter.setFont(_font(family_ui, 9))
+        tagline_rect = QRectF(title_rect.left(), title_rect.bottom(), title_rect.width(), 12)
+        painter.setFont(_font(family_ui, 8))
         painter.setPen(_color(tokens["TEXT_MUTED"]))
         tagline = painter.fontMetrics().elidedText(
             theme_data.theme_tagline(self.mode_id), Qt.TextElideMode.ElideRight, int(tagline_rect.width())
         )
         painter.drawText(tagline_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), tagline)
+        # A dictionary-style combination strip along the bottom edge of the card.
+        combo_rect = QRectF(outer.left() + 10, outer.bottom() - 11, outer.width() - 20, 4)
+        _paint_combo_strip(painter, combo_rect, tokens, gap=2.0)
         painter.end()
 
 
@@ -1120,6 +1188,11 @@ class ThemeGallery(QtWidgets.QWidget):
         filter_row.setSpacing(6)
         self._filter_buttons: dict[str, QtWidgets.QPushButton] = {}
         choices = [("all", "All")] + [(group_id, title) for group_id, title, _sub in theme_data.THEME_GROUPS]
+        subtitles = {gid: sub for gid, _title, sub in theme_data.THEME_GROUPS}
+        counts = {
+            gid: sum(1 for mode in theme_data.PALETTES if theme_data.theme_group(mode) == gid)
+            for gid in subtitles
+        }
         for group_id, title in choices:
             # Qt treats a single ``&`` as a mnemonic marker; double it so the
             # visible chip label (e.g. "Café & weather") keeps its ampersand.
@@ -1128,6 +1201,10 @@ class ThemeGallery(QtWidgets.QWidget):
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setAccessibleName(f"Theme filter: {title}")
+            if group_id == "all":
+                button.setToolTip(f"All {len(theme_data.PALETTES)} papers on every shelf")
+            else:
+                button.setToolTip(f"{counts.get(group_id, 0)} papers · {subtitles.get(group_id, title)}")
             button.clicked.connect(lambda checked=False, gid=group_id: self.set_filter(gid))
             filter_row.addWidget(button)
             self._filter_buttons[group_id] = button
@@ -1136,6 +1213,11 @@ class ThemeGallery(QtWidgets.QWidget):
         self._count_label.setObjectName("MutedLabel")
         filter_row.addWidget(self._count_label)
         outer.addLayout(filter_row)
+
+        self._shelf_note = QtWidgets.QLabel("")
+        self._shelf_note.setObjectName("MutedLabel")
+        self._shelf_note.setWordWrap(True)
+        outer.addWidget(self._shelf_note)
 
         self._grid_host = QtWidgets.QWidget()
         self._grid = QtWidgets.QGridLayout(self._grid_host)
@@ -1251,6 +1333,18 @@ class ThemeGallery(QtWidgets.QWidget):
             self._grid.addWidget(self._cards[mode_id], index // columns, index % columns)
         count = len(visible)
         self._count_label.setText(f"{count} theme" + ("" if count == 1 else "s"))
+        if self._filter == "all":
+            shelf = "three shelves" if len(theme_data.THEME_GROUPS) == 3 else f"{len(theme_data.THEME_GROUPS)} shelves"
+            note = (
+                f"{len(self._ordered_modes)} papers across {shelf} — hover to preview, click to keep. "
+                "The Wada shelf brews Sanzo Wada's colour combinations into café papers."
+            )
+        else:
+            note = next(
+                (sub for gid, _title, sub in theme_data.THEME_GROUPS if gid == self._filter),
+                "",
+            )
+        self._shelf_note.setText(note)
         self._grid.invalidate()
         self.updateGeometry()
 
@@ -1280,7 +1374,7 @@ class ThemePreviewStage(QtWidgets.QWidget):
         self._to_tokens: dict | None = None
         self._blend = 1.0
         self._blend_anim = None
-        self.setFixedHeight(214)
+        self.setFixedHeight(236)
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.setAccessibleName("Theme preview")
         self._refresh_text()
@@ -1382,19 +1476,42 @@ class ThemePreviewStage(QtWidgets.QWidget):
         tokens = self._display_tokens()
         outer = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
         frame_radius = 16.0
+        # The stage itself is painted with the chosen paper's hero wash so the
+        # caption never looks like a grey UI panel pasted onto the theme.
+        card_grad = QLinearGradient(outer.topLeft(), outer.bottomRight())
+        card_grad.setColorAt(0.0, _color(tokens.get("ATMOS_HERO_A", tokens["SURFACE"])))
+        card_grad.setColorAt(0.55, _color(tokens["SURFACE"]))
+        card_grad.setColorAt(1.0, _color(tokens.get("ATMOS_HERO_B", tokens["SURFACE"])))
         painter.setPen(QPen(_color(tokens["RULE"]), 1.0))
-        painter.setBrush(_color(tokens["SURFACE"]))
+        painter.setBrush(QBrush(card_grad))
         painter.drawRoundedRect(outer, frame_radius, frame_radius)
 
-        margin = 8.0
-        caption_h = 40.0
-        preview = QRectF(
+        margin = 10.0
+        inner = QRectF(
             outer.left() + margin,
             outer.top() + margin,
             outer.width() - margin * 2,
-            outer.height() - caption_h - margin * 2,
+            outer.height() - margin * 2,
         )
-        preview_radius = 10.0
+        wide = inner.width() >= 520.0
+        if wide:
+            preview = QRectF(inner.left(), inner.top(), inner.width() * 0.56, inner.height())
+            info = QRectF(
+                preview.right() + 14.0,
+                inner.top(),
+                inner.right() - preview.right() - 14.0,
+                inner.height(),
+            )
+        else:
+            preview_h = max(72.0, inner.height() * 0.55)
+            preview = QRectF(inner.left(), inner.top(), inner.width(), preview_h)
+            info = QRectF(
+                inner.left(),
+                preview.bottom() + 8.0,
+                inner.width(),
+                inner.bottom() - preview.bottom() - 8.0,
+            )
+        preview_radius = max(6.0, min(12.0, preview.height() * 0.06))
         clip = QPainterPath()
         clip.addRoundedRect(preview, preview_radius, preview_radius)
         blending = self._from_tokens is not None and 0.0 < self._blend < 1.0
@@ -1416,46 +1533,186 @@ class ThemePreviewStage(QtWidgets.QWidget):
         painter.setPen(QPen(_color(tokens["RULE"]), 1.0))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(preview, preview_radius, preview_radius)
+        self._paint_stage_info(painter, info, tokens, wide=wide)
+        painter.end()
 
-        caption = QRectF(outer.left() + 16, preview.bottom() + 4, outer.width() - 32, caption_h - 4)
+    def _paint_stage_info(self, painter: QPainter, info: QRectF, tokens: dict, *, wide: bool) -> None:
+        """Paint the paper's title, mood chips and Wada-style combination strip."""
+        if info.width() <= 20 or info.height() <= 16:
+            return
         display_font = tokens.get("FONT_DISPLAY", "Segoe UI")
         ui_font = tokens.get("FONT_FAMILY", "Segoe UI")
-        painter.setFont(_font(display_font, 14, bold=True))
-        painter.setPen(_color(tokens["TEXT"]))
-        painter.drawText(
-            QRectF(caption.left(), caption.top() + 3, caption.width() * 0.56, 19),
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            theme_data.theme_title(self._mode_id),
-        )
-        painter.setFont(_font(ui_font, 10))
-        painter.setPen(_color(tokens["TEXT_MUTED"]))
+        title = theme_data.theme_title(self._mode_id)
         tagline = theme_data.theme_tagline(self._mode_id)
-        painter.drawText(
-            QRectF(caption.left(), caption.top() + 21, caption.width() * 0.62, 14),
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            painter.fontMetrics().elidedText(tagline, Qt.TextElideMode.ElideRight, int(caption.width() * 0.62)),
-        )
         mood = theme_data.theme_mood(self._mode_id)
         light_dark = "Night" if theme_data.is_night_theme(self._mode_id) else "Day"
         mood_label = theme_data.THEME_MOOD_LABELS.get(mood, mood.title())
-        meta = f"{light_dark} · {mood_label}"
-        painter.setFont(_font(ui_font, 10, bold=True))
-        painter.setPen(_color(tokens["CLAY"]))
-        painter.drawText(
-            QRectF(caption.left() + caption.width() * 0.60, caption.top() + 3, caption.width() * 0.40, 19),
-            int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
-            meta,
-        )
         group_id = theme_data.theme_group(self._mode_id)
         group_title = next((title for gid, title, _sub in theme_data.THEME_GROUPS if gid == group_id), group_id)
-        painter.setFont(_font(ui_font, 9))
-        painter.setPen(_color(tokens["TEXT_MUTED"]))
+        swatches = [
+            ("Paper", tokens.get("MAIN_BG", "#F7F3EA")),
+            ("Accent", tokens.get("ACCENT", "#5F6E55")),
+            ("Clay", tokens.get("CLAY", tokens.get("ACCENT", "#A9603F"))),
+            ("Muted", tokens.get("TEXT_MUTED", "#6B6459")),
+            ("Ink", tokens.get("TEXT", "#302D27")),
+        ]
+        elide = Qt.TextElideMode.ElideRight
+        left_align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        right_align = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        if wide:
+            x, y, w = info.left(), info.top(), info.width()
+            painter.setFont(_font(ui_font, 8, bold=True, spacing=0.8))
+            painter.setPen(_color(tokens["CLAY"]))
+            painter.drawText(
+                QRectF(x, y, w, 12),
+                left_align,
+                painter.fontMetrics().elidedText(group_title.upper(), elide, int(w)),
+            )
+            y += 14
+            painter.setFont(_font(display_font, 17, bold=True))
+            painter.setPen(_color(tokens["TEXT"]))
+            painter.drawText(
+                QRectF(x, y, w, 26),
+                left_align,
+                painter.fontMetrics().elidedText(title, elide, int(w)),
+            )
+            y += 27
+            painter.setFont(_font(ui_font, 9))
+            painter.setPen(_color(tokens["TEXT_MUTED"]))
+            painter.drawText(
+                QRectF(x, y, w, 14),
+                left_align,
+                painter.fontMetrics().elidedText(tagline, elide, int(w)),
+            )
+            y += 20
+
+            chip_font = _font(ui_font, 8, bold=True)
+            chip_right = _paint_info_chip(
+                painter,
+                x,
+                y,
+                light_dark,
+                fg=_color(tokens["TEXT_ON_ACCENT"]),
+                bg=_color(tokens["ACCENT"]),
+                font=chip_font,
+            )
+            if chip_right + 42 < info.right():
+                _paint_info_chip(
+                    painter,
+                    chip_right + 5,
+                    y,
+                    mood_label,
+                    fg=_color(tokens["TEXT"]),
+                    bg=_color(tokens["MAIN_BG_ALT"]),
+                    border=_color(tokens["RULE"]),
+                    font=chip_font,
+                )
+            y += 26
+
+            painter.setPen(QPen(_color(tokens["RULE"]), 1.0))
+            painter.drawLine(QPointF(info.left(), y), QPointF(info.right(), y))
+            y += 8
+
+            painter.setFont(_font(ui_font, 7.5, bold=True, spacing=0.7))
+            painter.setPen(_color(tokens["TEXT_MUTED"]))
+            combo_label = "SANZO WADA COMBINATION" if group_id == "wada" else "COLOUR COMBINATION"
+            painter.drawText(
+                QRectF(info.left(), y, info.width() * 0.60, 11),
+                left_align,
+                combo_label,
+            )
+            ratio = theme_data.contrast_ratio(tokens["TEXT"], tokens["MAIN_BG"])
+            painter.setPen(_color(tokens["CLAY"]))
+            painter.drawText(
+                QRectF(info.left() + info.width() * 0.56, y, info.width() * 0.44, 11),
+                right_align,
+                f"Text contrast {ratio:.1f} : 1",
+            )
+            y += 16
+            gap = 6.0
+            sw = (info.width() - gap * (len(swatches) - 1)) / len(swatches)
+            tile_h = min(34.0, max(22.0, info.height() * 0.19))
+            for index, (_label, value) in enumerate(swatches):
+                sx = info.left() + index * (sw + gap)
+                tile = QRectF(sx, y, sw, tile_h)
+                painter.setPen(QPen(_color(tokens["RULE_STRONG"]), 1.0))
+                painter.setBrush(_color(value))
+                painter.drawRoundedRect(tile, 6.0, 6.0)
+                painter.setFont(_font(ui_font, 7.5))
+                painter.setPen(_color(tokens["TEXT_MUTED"]))
+                painter.drawText(
+                    QRectF(sx, tile.bottom() + 2, sw, 11),
+                    left_align,
+                    painter.fontMetrics().elidedText(str(value).upper(), elide, int(sw)),
+                )
+            y += tile_h + 15
+            if info.bottom() - y >= 12:
+                painter.setFont(_font(ui_font, 8))
+                painter.setPen(_color(tokens["TEXT_MUTED"]))
+                footer = f"{group_title} shelf · {light_dark.lower()} light · {mood_label.lower()}"
+                painter.drawText(
+                    QRectF(info.left(), y, info.width(), info.bottom() - y),
+                    left_align,
+                    painter.fontMetrics().elidedText(footer, elide, int(info.width())),
+                )
+            return
+
+        # Compact stacked layout (small dialog / narrow column).
+        x, y, w = info.left(), info.top(), info.width()
+        title_h = 18.0
+        meta = f"{light_dark} · {mood_label}"
+        painter.setFont(_font(ui_font, 8.5, bold=True))
+        meta_w = min(w * 0.48, painter.fontMetrics().horizontalAdvance(meta) + 4.0)
+        painter.setPen(_color(tokens["CLAY"]))
         painter.drawText(
-            QRectF(caption.left() + caption.width() * 0.60, caption.top() + 21, caption.width() * 0.40, 14),
-            int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
-            group_title,
+            QRectF(x + w - meta_w, y, meta_w, title_h),
+            right_align,
+            painter.fontMetrics().elidedText(meta, elide, int(meta_w)),
         )
-        painter.end()
+        painter.setFont(_font(display_font, 12, bold=True))
+        painter.setPen(_color(tokens["TEXT"]))
+        title_w = max(40.0, w - meta_w - 8.0)
+        painter.drawText(
+            QRectF(x, y, title_w, title_h),
+            left_align,
+            painter.fontMetrics().elidedText(title, elide, int(title_w)),
+        )
+        y += title_h
+        if info.bottom() - y >= 34:
+            painter.setFont(_font(ui_font, 8))
+            painter.setPen(_color(tokens["TEXT_MUTED"]))
+            painter.drawText(
+                QRectF(x, y, w, 12),
+                left_align,
+                painter.fontMetrics().elidedText(tagline, elide, int(w)),
+            )
+            y += 14
+        remaining = info.bottom() - y
+        if remaining >= 28:
+            tile_h = min(20.0, remaining - 12.0)
+            gap = 4.0
+            sw_w = (w - gap * (len(swatches) - 1)) / len(swatches)
+            for index, (_label, value) in enumerate(swatches):
+                sx = x + index * (sw_w + gap)
+                tile = QRectF(sx, y, sw_w, tile_h)
+                painter.setPen(QPen(_color(tokens["RULE_STRONG"]), 1.0))
+                painter.setBrush(_color(value))
+                painter.drawRoundedRect(tile, 4.0, 4.0)
+                painter.setFont(_font(ui_font, 7))
+                painter.setPen(_color(tokens["TEXT_MUTED"]))
+                painter.drawText(
+                    QRectF(sx, tile.bottom() + 1, sw_w, 10),
+                    left_align,
+                    painter.fontMetrics().elidedText(str(value).upper(), elide, int(sw_w)),
+                )
+        elif remaining >= 12:
+            _paint_combo_strip(
+                painter,
+                QRectF(x, y, w, min(6.0, remaining)),
+                tokens,
+                gap=3.0,
+            )
 
 
 class ThemePickerDialog(QtWidgets.QDialog):
@@ -1492,13 +1749,16 @@ class ThemePickerDialog(QtWidgets.QDialog):
         title = QtWidgets.QLabel("Theme studio")
         title.setObjectName("PageTitle")
         layout.addWidget(title)
-        hint = QtWidgets.QLabel("Pick a paper by its light, not just its swatch. The preview updates live.")
+        hint = QtWidgets.QLabel(
+            f"Pick a paper by its light, not just its swatch — {len(theme_data.PALETTES)} papers across "
+            "café, Wada colour studies and art shelves. The preview updates live."
+        )
         hint.setObjectName("MutedLabel")
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
         self.preview = ThemePreviewStage(current, accent_id, self, base_dir=base_dir)
-        self.preview.setFixedHeight(228)
+        self.preview.setFixedHeight(244)
         layout.addWidget(self.preview)
         self.gallery = ThemeGallery(
             accent_id,

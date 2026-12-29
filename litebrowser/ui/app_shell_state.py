@@ -97,9 +97,17 @@ class WindowStateMixin:
         # Keep the top-bar actions exactly as tall as the search field: the row is
         # one line of controls, not three pills of slightly different heights.
         bar_height = self.omnibar.minimumHeight()
-        for control in (self.btn_sync, self.btn_insights, self.btn_toggle_topbar):
+        topbar_collapsed = bool(getattr(self, "_topbar_collapsed", False))
+        for control in (self.btn_sync, self.btn_insights):
             control.setMinimumHeight(bar_height)
             control.setMaximumHeight(bar_height)
+        if topbar_collapsed:
+            self.btn_toggle_topbar.setMinimumHeight(0)
+            self.btn_toggle_topbar.setMaximumHeight(28)
+        else:
+            self.btn_toggle_topbar.setMinimumHeight(bar_height)
+            self.btn_toggle_topbar.setMaximumHeight(bar_height)
+            self.btn_toggle_topbar.setMaximumWidth(16777215)
         self.btn_sync.setText("↻" if tiny else "↻  Snapshot")
         self.btn_insights.setText("✦" if tiny else "✦  Insights")
         self.lbl_status_context.setVisible(not tiny)

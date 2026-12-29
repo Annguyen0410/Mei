@@ -3,6 +3,7 @@
 Moved verbatim; its public surface is re-exported through ``shell.pages``.
 """
 import os
+import random
 import socket
 
 from litebrowser.qt import QtCore, QtGui, QtWidgets
@@ -266,30 +267,92 @@ class SettingsPage(QWidget):
         # Theme studio: the combo stays as the stable state holder (other
         # callers and the save path read its index), but the user picks from a
         # painted gallery and watches the large live preview change light, ink
-        # and surface -- not just a tiny colour swatch.
+        # and surface -- not just a tiny colour swatch.  The studio itself is a
+        # dedicated paper-toned frame with an accent atelier and Wada-style
+        # combination strips so the theme shelf reads as a collection, not a
+        # long combo box.
         self.cmb_theme.setVisible(False)
+        profile_dir = getattr(self.shell, "profile_dir", None)
+        initial_theme = self._theme_ids[self.cmb_theme.currentIndex()] if self.cmb_theme.currentIndex() >= 0 else theme.DEFAULT_THEME
+        self.theme_studio = QFrame()
+        self.theme_studio.setObjectName("ThemeStudio")
+        studio_layout = QVBoxLayout(self.theme_studio)
+        studio_layout.setContentsMargins(16, 14, 16, 16)
+        studio_layout.setSpacing(12)
+        theme_header_row = QHBoxLayout()
+        theme_header_row.setSpacing(12)
         theme_header = QVBoxLayout()
-        theme_header.setContentsMargins(0, 8, 0, 0)
+        theme_header.setContentsMargins(0, 0, 0, 0)
         theme_header.setSpacing(2)
+        theme_eyebrow = QLabel("ATMOSPHERE STUDIO · SANZO WADA COLOUR STUDIES")
+        theme_eyebrow.setObjectName("ThemeEyebrow")
+        theme_eyebrow.setWordWrap(True)
+        theme_eyebrow.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        theme_header.addWidget(theme_eyebrow)
         theme_title = QLabel("Theme & atmosphere")
         theme_title.setObjectName("SectionTitle")
         theme_header.addWidget(theme_title)
         theme_hint = QLabel(
-            "Every paper carries its own light: a painted wash, a quiet motif and ink tuned to match. "
-            "The preview follows your accent; Apply saves it for every window."
+            f"{len(theme.PALETTES)} hand-painted papers across {len(theme.THEME_GROUPS)} shelves: "
+            "café light, Sanzo Wada colour combinations and art editions. Every paper carries its own "
+            "painted wash, motif and ink; the preview follows your accent and Apply saves it for every window."
         )
         theme_hint.setObjectName("MutedLabel")
         theme_hint.setWordWrap(True)
         theme_header.addWidget(theme_hint)
-        ui_layout.addLayout(theme_header)
-        initial_theme = self._theme_ids[self.cmb_theme.currentIndex()] if self.cmb_theme.currentIndex() >= 0 else theme.DEFAULT_THEME
-        profile_dir = getattr(self.shell, "profile_dir", None)
+        theme_header_row.addLayout(theme_header, 1)
+        studio_actions = QVBoxLayout()
+        studio_actions.setContentsMargins(0, 0, 0, 0)
+        studio_actions.setSpacing(6)
+        self.lbl_theme_count = QLabel(f"{len(theme.PALETTES)} papers")
+        self.lbl_theme_count.setObjectName("ThemeBadge")
+        self.lbl_theme_count.setAlignment(Qt.AlignCenter)
+        self.lbl_theme_count.setToolTip(
+            f"{len(theme.PALETTES)} palettes: {len(theme.THEME_GROUPS)} shelves including Sanzo Wada colour studies"
+        )
+        studio_actions.addWidget(self.lbl_theme_count, 0, Qt.AlignRight)
+        self.btn_surprise_theme = ghost_button("Surprise me", "Shuffle to another paper and preview it here")
+        self.btn_surprise_theme.clicked.connect(self._pick_surprise_theme)
+        studio_actions.addWidget(self.btn_surprise_theme, 0, Qt.AlignRight)
+        theme_header_row.addLayout(studio_actions)
+        studio_layout.addLayout(theme_header_row)
+
+        # Accent atelier: clickable swatches synced with the accent combo. The
+        # label sits above the dots so the row stays narrow enough to shrink
+        # inside the 660px settings column.
+        accent_block = QVBoxLayout()
+        accent_block.setContentsMargins(0, 0, 0, 0)
+        accent_block.setSpacing(5)
+        accent_label = QLabel("Accent washes")
+        accent_label.setObjectName("MutedLabel")
+        accent_block.addWidget(accent_label)
+        accent_row = QHBoxLayout()
+        accent_row.setSpacing(5)
+        self._accent_swatch_buttons = {}
+        self._syncing_accent_swatches = False
+        for accent_id in sorted(theme.ACCENTS.keys()):
+            dot = QPushButton()
+            dot.setObjectName("AccentDot")
+            dot.setCheckable(True)
+            dot.setFixedSize(24, 24)
+            dot.setCursor(Qt.PointingHandCursor)
+            label = theme.accent_display_name(accent_id)
+            dot.setToolTip(f"Accent: {label}")
+            dot.setAccessibleName(f"Accent: {label}")
+            dot.clicked.connect(lambda checked=False, aid=accent_id: self._choose_accent_swatch(aid))
+            accent_row.addWidget(dot)
+            self._accent_swatch_buttons[accent_id] = dot
+        accent_row.addStretch(1)
+        accent_block.addLayout(accent_row)
+        studio_layout.addLayout(accent_block)
+
         self.theme_preview = theme_art.ThemePreviewStage(
             initial_theme,
             self.cmb_accent.currentData() or "brass",
             base_dir=profile_dir,
         )
-        ui_layout.addWidget(self.theme_preview)
+        self.theme_preview.setFixedHeight(252)
+        studio_layout.addWidget(self.theme_preview)
         self.theme_gallery = theme_art.ThemeGallery(
             self.cmb_accent.currentData() or "brass",
             on_select=self._on_gallery_theme_selected,
@@ -297,10 +360,11 @@ class SettingsPage(QWidget):
             base_dir=profile_dir,
         )
         self.theme_gallery.select(initial_theme)
-        ui_layout.addWidget(self.theme_gallery)
+        studio_layout.addWidget(self.theme_gallery)
+        studio_layout.addWidget(self.chk_auto_theme)
+        ui_layout.addWidget(self.theme_studio)
         self._syncing_theme_controls = False
-
-        ui_layout.addWidget(self.chk_auto_theme)
+        self._sync_accent_swatches()
         self.cmb_appearance.currentIndexChanged.connect(lambda: self.chk_auto_theme.setEnabled(self.cmb_appearance.currentData() == "palette"))
         self.cmb_theme.currentIndexChanged.connect(self._on_theme_combo_changed)
         self.cmb_accent.currentIndexChanged.connect(self._on_accent_combo_changed)
@@ -895,6 +959,7 @@ class SettingsPage(QWidget):
         accent_id = self._current_accent_id()
         self.theme_gallery.set_accent(accent_id)
         self.theme_preview.set_theme(self._current_theme_id(), accent_id)
+        self._sync_accent_swatches()
 
     def _sync_theme_widgets(self):
         mode_id = self._current_theme_id()
@@ -906,6 +971,49 @@ class SettingsPage(QWidget):
             self.theme_preview.set_theme(mode_id, accent_id)
         finally:
             self._syncing_theme_controls = False
+        self._sync_accent_swatches()
+
+    def _sync_accent_swatches(self):
+        """Mirror the accent combo on the studio's clickable colour dots."""
+        if getattr(self, "_syncing_accent_swatches", False):
+            return
+        buttons = getattr(self, "_accent_swatch_buttons", None)
+        if not buttons:
+            return
+        current = self._current_accent_id()
+        self._syncing_accent_swatches = True
+        try:
+            for accent_id, dot in buttons.items():
+                checked = accent_id == current
+                dot.setChecked(checked)
+                color = QColor(theme.ACCENTS[accent_id][0])
+                ring = "#171a1c" if color.lightness() > 150 else "#ffffff"
+                border = theme._blend_hex(ring, color.name(), 0.78 if checked else 0.38)
+                dot.setStyleSheet(
+                    "QPushButton#AccentDot { background-color: %s; border: %dpx solid %s; "
+                    "border-radius: 12px; padding: 0; }" % (color.name(), 2 if checked else 1, border)
+                )
+        finally:
+            self._syncing_accent_swatches = False
+
+    def _choose_accent_swatch(self, accent_id):
+        if accent_id not in theme.ACCENTS:
+            return
+        index = self.cmb_accent.findData(accent_id)
+        if index >= 0:
+            self.cmb_accent.setCurrentIndex(index)
+        self._sync_accent_swatches()
+
+    def _pick_surprise_theme(self):
+        """Preview a different paper from any shelf (never a no-op)."""
+        current = self._current_theme_id()
+        choices = [mode for mode in self._theme_ids if mode != current]
+        if not choices:
+            return
+        mode_id = random.choice(choices)
+        self.cmb_theme.setCurrentIndex(self._theme_ids.index(mode_id))
+        self.theme_gallery.select(mode_id)
+        self.theme_preview.set_theme(mode_id, self._current_accent_id())
 
     def _choose_custom_accent(self):
         current = self.cmb_accent.currentData() or "brass"

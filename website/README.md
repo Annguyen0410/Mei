@@ -34,9 +34,11 @@ website/
 ## Colour data
 
 `src/data/theme-tokens.js` is generated from the app's own theme module so the
-preview cannot drift from the product: 12 of the 35 palettes (including every
+preview cannot drift from the product: 12 of the 47 palettes (including every
 café default) plus all 15 accents, with the accent lift the app computes per
-palette. Regenerate after changing a palette:
+palette. The Wada colour-study shelf added in 1.3.2.0 is included in the
+`themeCount` and described in the themes section. Regenerate after changing a
+palette:
 
 ```bash
 python - <<'PY'

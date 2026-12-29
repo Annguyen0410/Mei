@@ -218,7 +218,7 @@ does not change animation or styling on websites. Motion primitives live in
 the AI dock slides over `workspace` (240 ms) and the palette fades over `fast`
 (120 ms) when motion is allowed.
 
-- `/theme <id>` — 35 café and art-directed themes; `/accent <id>` — accent presets. **Auto day/night** flips paired palettes at 6:00/18:00; standalone art themes stay selected.
+- `/theme <id>` — 47 café, Sanzo Wada colour-study and art-directed themes across three shelves (`Café & weather`, `Wada colour studies`, `Art editions`); `/accent <id>` — 15 accent presets plus any custom hex. The Settings **Theme & atmosphere** studio shows a large painted preview, Wada-style colour-combination swatches with text contrast, clickable accent dots, shelf filters and a **Surprise me** shuffle. **Auto day/night** flips paired palettes at 6:00/18:00; standalone art themes stay selected.
 - **One theme, everywhere.** The dashboard charts, the tab desk, the connection chip and the
   new-tab page repaint when the theme changes (including the automatic 6:00/18:00 flip), so
   nothing is left in yesterday's colours. The "Your Week" and "Where time goes" charts sit on

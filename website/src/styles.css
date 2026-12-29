@@ -1627,6 +1627,11 @@
     align-items: start;
   }
 
+  .download__copy,
+  .download__assets {
+    min-width: 0;
+  }
+
   @media (min-width: 900px) {
     .download {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1665,6 +1670,8 @@
   .assets li code {
     font-size: 0.84rem;
     width: fit-content;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .assets li span {
@@ -1683,6 +1690,7 @@
     counter-increment: step;
     position: relative;
     padding-inline-start: 32px;
+    overflow-wrap: anywhere;
   }
 
   .install-steps li::before {

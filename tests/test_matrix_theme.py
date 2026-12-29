@@ -150,6 +150,11 @@ DAY_NIGHT_PAIRS = [
     ("rain-day", "rain-night"),
     ("sunrise-day", "midnight-ember"),
     ("autumn-day", "cafe-night"),
+    ("wada-nadeshiko", "wada-murasaki"),
+    ("wada-asagi", "wada-kon"),
+    ("wada-kuchiba", "wada-touhi"),
+    ("wada-shu", "wada-sumi"),
+    ("wada-uguisu", "wada-rikyu"),
 ]
 
 

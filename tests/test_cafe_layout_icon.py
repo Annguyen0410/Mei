@@ -300,7 +300,9 @@ def test_windows_app_identity_is_registered_before_qapplication():
 def test_cafe_layout_qss_is_flat_and_airy():
     qss = theme.main_qss("minimal", "brass")
     topbar = qss[qss.index("#ShellTopBar"): qss.index("#BrandWrap")]
-    assert "min-height: 68px" in topbar
+    # The bar opens at its compact single-row height; a hard 68px min-height
+    # made it start oversized and only shrink after a collapse/expand round trip.
+    assert "min-height: 68px" not in topbar
     assert "qlineargradient(" in topbar
     assert "border-bottom: 1px solid" in topbar
 
@@ -365,7 +367,40 @@ _LAYOUT_PROBE = textwrap.dedent(
     assert 120 <= sizes[0] <= 170, "the menu rail should be narrow, got %s" % (sizes,)
     assert shell._rail.layout().contentsMargins().left() >= 12
     assert shell._rail.layout().spacing() >= 6
-    assert shell._top_bar.height() >= 64, shell._top_bar.height()
+    initial_top = shell._top_bar.height()
+    assert 64 <= initial_top <= 72, (
+        "the top bar should open at its compact single-row height, got %s" % initial_top
+    )
+    # Collapse -> expand must not change the frame: the collapsed strip keeps
+    # the expand chip compact at the right edge, and expanding returns to the
+    # exact same compact height it opened at.
+    shell.btn_toggle_topbar.click()
+    for _ in range(3):
+        app.processEvents()
+    collapsed_top = shell._top_bar.height()
+    assert collapsed_top <= 40, collapsed_top
+    toggle = shell.btn_toggle_topbar
+    assert toggle.isVisible() and toggle.width() <= 70, toggle.geometry()
+    assert toggle.geometry().right() >= shell._top_bar.width() - 40, toggle.geometry()
+    shell.btn_toggle_topbar.click()
+    for _ in range(3):
+        app.processEvents()
+    assert shell._top_bar.height() == initial_top, (
+        "expanding after collapse resized the top bar from %s to %s"
+        % (initial_top, shell._top_bar.height())
+    )
+    rail_toggle = shell.btn_rail_toggle
+    rail_before = rail_toggle.size()
+    shell.btn_rail_toggle.click()
+    for _ in range(3):
+        app.processEvents()
+    shell.btn_rail_toggle.click()
+    for _ in range(3):
+        app.processEvents()
+    assert rail_toggle.size() == rail_before, (
+        "rail collapse/expand changed the toggle frame from %s to %s"
+        % (rail_before, rail_toggle.size())
+    )
     assert shell.omnibar.minimumHeight() >= 38
     for button in shell.nav_buttons.values():
         assert button.minimumHeight() >= 36 and button.isVisible()

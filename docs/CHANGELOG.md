@@ -4,6 +4,49 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.2.0 — Compact top bar, Wada colour studies and the Theme Studio
+>
+> - **Compact top bar by default.** The shell opens at its single-row 68 px
+>   height instead of the earlier 93 px first paint that only shrank after a
+>   collapse/expand round trip. Collapsing hides the bar's controls but keeps
+>   the expand chip compact at the right edge on a slim 36 px strip (no more
+>   full-width stretched button clipped under the layout margins); expanding
+>   restores the exact same 68 px frame, and the rail toggle keeps its chip
+>   size through collapse/expand. `#ShellTopBar` no longer pins a 68 px
+>   min-height that fought the 40 px control row.
+> - **Sanzo Wada shelf — 12 café papers.** Inspired by Sanzo Wada's *A
+>   Dictionary of Color Combinations*, `core/theme_data.py` adds `wada-nadeshiko`,
+>   `wada-asagi`, `wada-kuchiba`, `wada-shu`, `wada-fuji`, `wada-hinoki`,
+>   `wada-uguisu`, `wada-sumi`, `wada-kon`, `wada-murasaki`, `wada-touhi` and
+>   `wada-rikyu`, each with the full 24-token contract, display label, mood,
+>   day/night sibling and contrast-checked semantics. The theme picker now
+>   offers **47 papers across three shelves**: Café & weather (20), Wada colour
+>   studies (12) and Art editions (15).
+> - **Theme & atmosphere studio redesign.** Settings gets a dedicated
+>   `ThemeStudio` frame with an atmosphere eyebrow/paper-count badge, a
+>   **Surprise me** shuffle, clickable accent-wash dots synced with the accent
+>   combo, shelf notes on the gallery, and a richer painted `ThemePreviewStage`
+>   that pairs the large live window preview with the theme title, mood/day
+>   chips, five Wada-style combination swatches with hex values, a text-contrast
+>   readout and shelf footer. Every `ThemeCard` gains a combination strip and a
+>   fuller tooltip; the quick `/theme` dialog shares the new stage.
+> - **Website/docs:** `themeCount`, the theme explorer copy and the social card
+>   report 47 themes and the Wada shelf; long paths in the download/install
+>   lists wrap on narrow screens so the mobile layout no longer overflows;
+>   README, USER_GUIDE, CAPABILITIES and CURRENT_STATE were updated.
+> - **Regression tests:** compact default top bar + stable collapse/expand frame
+>   (`tests/test_cafe_layout_icon.py`); Wada shelf metadata, contrast, painted
+>   previews at wide/compact sizes, card strips, gallery shelf filter and studio
+>   wiring (`tests/test_theme_wada_studio.py`); atmosphere/matrix/contrast gates
+>   updated for 47 themes.
+>   Validation: **4,110 passed, 54 skipped, 1,856 subtests passed**; Ruff
+>   F-rules, engine security gate, architecture/Qt-facade/capability/help/
+>   version gates, both time-of-day gates and the 11-test website suite passed.
+>   Release build: `dist/Mei.exe` 1.3.2.0 (210,700,687 bytes, sha256
+>   `0271d6e50c763fa2a80ca1d9c83831a2c5aacc651eeb56a6b75e4a2c2a116272`, 2017
+>   archive entries, frozen smoke `ok 1.3.2.0`); installer compiled cleanly to
+>   `dist/MeiSetup.exe` (209,909,782 bytes).
+>
 > ## 1.3.1.3 — Cup logo, theme-aware mark and The Quiet Place
 >
 > - **Illustrated cup logo.** The brand icon is now the quiet-table coffee cup:

@@ -56,10 +56,10 @@ def test_plain_click_selects_without_rebuilding_and_study_delete_target_it(tmp_p
     base, window = _window(tmp_path)
     try:
         first = personal_plan.create_item(
-            base, "Read chapter 4", scheduled_date=personal_plan.week_key()
+            base, "Read chapter 4", scheduled_date=QDate.currentDate().toString("yyyy-MM-dd")
         )
         second = personal_plan.create_item(
-            base, "Lab report", scheduled_date=personal_plan.week_key()
+            base, "Lab report", scheduled_date=QDate.currentDate().toString("yyyy-MM-dd")
         )
         window._refresh_plan()
         _app.processEvents()
@@ -109,7 +109,7 @@ def test_completion_toggle_refreshes_and_keeps_the_selected_item(tmp_path):
     base, window = _window(tmp_path)
     try:
         item = personal_plan.create_item(
-            base, "Problem set 3", scheduled_date=personal_plan.week_key()
+            base, "Problem set 3", scheduled_date=QDate.currentDate().toString("yyyy-MM-dd")
         )
         window._refresh_plan()
         _app.processEvents()
@@ -154,10 +154,10 @@ def test_focus_blocks_are_selectable_but_not_draggable_and_actions_target_them(t
     base, window = _window(tmp_path)
     try:
         item = personal_plan.create_item(
-            base, "Keep me", scheduled_date=personal_plan.week_key()
+            base, "Keep me", scheduled_date=QDate.currentDate().toString("yyyy-MM-dd")
         )
         block = personal_plan.create_time_block(
-            base, "Deep work", personal_plan.week_key(), 600, duration_minutes=45
+            base, "Deep work", QDate.currentDate().toString("yyyy-MM-dd"), 600, duration_minutes=45
         )
         window._refresh_plan()
         _app.processEvents()
@@ -202,7 +202,7 @@ def test_planner_drop_reschedules_while_block_id_is_not_an_item(tmp_path):
     base, window = _window(tmp_path)
     try:
         item = personal_plan.create_item(
-            base, "Move me", scheduled_date=personal_plan.week_key()
+            base, "Move me", scheduled_date=QDate.currentDate().toString("yyyy-MM-dd")
         )
         window._refresh_plan()
         start = QDate.fromString(window._planner_week_start, "yyyy-MM-dd")

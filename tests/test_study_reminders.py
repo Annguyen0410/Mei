@@ -40,21 +40,22 @@ class _ProfileCase(unittest.TestCase):
         """Put one *elapsed* pour in today's journal (what ``today_focus_seconds`` reads).
 
         Stopping a pour the instant it starts counts zero seconds, so the record is
-        backdated exactly like a real 25-minute pour would look.
+        rewritten with a completed interval anchored at midday today. Anchoring to
+        midday instead of ``now - minutes`` keeps the fixture on today's local date
+        even when the suite runs within the first 25 minutes after midnight.
         """
         import json
-        import time as _time
 
         focus_service.start_focus(self.base, minutes=minutes, label="Warm-up")
         focus_service.stop_focus(self.base, complete=True)
         path = focus_service.sessions_path(self.base)
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
-        now = int(_time.time())
+        midday = int(_dt.datetime.combine(_dt.date.today(), _dt.time(12, 0)).timestamp())
         for session in data.get("sessions", []):
             if session.get("label") == "Warm-up":
-                session["started_at"] = now - minutes * 60
-                session["ended_at"] = now
+                session["started_at"] = midday
+                session["ended_at"] = midday + minutes * 60
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
 

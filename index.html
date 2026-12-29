@@ -42,7 +42,7 @@
         "applicationCategory": "BrowserApplication",
         "applicationSubCategory": "Study workspace",
         "operatingSystem": "Windows 10, Windows 11",
-        "softwareVersion": "1.1.0.0",
+        "softwareVersion": "1.2.0.0",
         "license": "https://github.com/Annguyen0410/Mei/blob/main/LICENSE",
         "isAccessibleForFree": true,
         "downloadUrl": "https://github.com/Annguyen0410/Mei/releases/latest",
@@ -108,14 +108,15 @@
             </h1>
             <p class="lead">
               A page is rarely the end of the work. Mei keeps the tab, the note you took, the plan
-              you made and the card you will review tomorrow in one application — with a profile
-              that lives on your disk.
+              you made and the card you will review tomorrow in one application — and can remember
+              what you read locally, distill it without a cloud AI, and search it later. With a
+              profile that lives on your disk.
             </p>
 
             <div class="cta-row">
               <a class="btn btn--primary" href="#download">
                 Download for Windows
-                <span class="btn__meta">v1.1.0.0</span>
+                <span class="btn__meta">v1.2.0.0</span>
               </a>
               <a class="btn btn--ghost" href="#browser">See it work</a>
             </div>
@@ -241,6 +242,14 @@
               <div class="facts__row">
                 <dt>Reading</dt>
                 <dd>Reader mode that strips the page, plus a workspace that keeps the source beside the note you wrote about it.</dd>
+              </div>
+              <div class="facts__row">
+                <dt>Mei Copilot</dt>
+                <dd>A side panel built into the browser: local key points with no AI provider, Study Builder, the approval-first browser agent, multi-tab research digests, offline snapshots and Reading Memory — all without leaving the page.</dd>
+              </div>
+              <div class="facts__row">
+                <dt>Local Reading Memory</dt>
+                <dd>A bounded, on-device full-text memory of regular pages you read, searchable offline from Library or the Memory manager. Private tabs never write, password pages and sensitive URLs are skipped, and one click forgets a page, a site, or everything.</dd>
               </div>
               <div class="facts__row">
                 <dt>Highlights &amp; offline</dt>
@@ -418,6 +427,10 @@
             <p>Turn a page, selection or note into flashcards, a quiz, an outline and a plan. Every item is ticked in a preview queue before anything is written, with its source recorded.</p>
           </div>
           <div class="ai-card">
+            <h3>Works offline, even without AI</h3>
+            <p>Key points, study outlines and multi-tab research digests are distilled locally by deterministic rules: no provider, no API key, no network request. Turn AI on only when you want it.</p>
+          </div>
+          <div class="ai-card">
             <h3>Agents and slash commands</h3>
             <p>Commands run against the same stores the UI does — summarize the active page, save a tab set, ask the deck what is due. Nothing is hidden behind a second API.</p>
           </div>
@@ -593,7 +606,7 @@
         <div class="wrap download">
           <div class="download__copy">
             <p class="eyebrow">Download</p>
-            <h2 class="h2" id="download-title">Mei 1.1.0.0 for Windows</h2>
+            <h2 class="h2" id="download-title">Mei 1.2.0.0 for Windows</h2>
             <p class="lede">
               Windows 10 and 11, 64-bit. Every release is a clean build with no developer profile
               or local data. The installer and the portable executable are published on GitHub
@@ -616,7 +629,7 @@
             <ul class="assets">
               <li><code>MeiSetup.exe</code><span>Installer (Inno Setup), recommended for a first install.</span></li>
               <li><code>Mei.exe</code><span>Portable build, ~200 MB, PyInstaller-packaged with the pinned engine.</span></li>
-              <li><code>Mei-1.1.0.0-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
+              <li><code>Mei-1.2.0.0-web_support.zip</code><span>Companion archive with the local web workspaces. Extract beside <code>Mei.exe</code>.</span></li>
               <li><code>update.json</code><span>The channel file the app reads to offer an in-place update.</span></li>
               <li><code>RELEASE_BODY.md</code><span>Release notes for this tag, also in <code>docs/CHANGELOG.md</code>.</span></li>
             </ul>

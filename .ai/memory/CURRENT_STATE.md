@@ -120,6 +120,23 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `tools/build_release.py` built `dist/Mei.exe` 1.3.1.0, staged 87 public
   `web_support` files and passed the frozen smoke marker `ok 1.3.1.0`; Desktop
   `Mei.exe` + `web_support` updated and smoke-tested.
+- Patch release 1.3.1.1 (taskbar icon refresh + Ask AI wording): Explorer could
+  cache Qt's generic taskbar icon because it queried `WM_GETICON` while the first
+  deferred stylesheet polish blocked the UI thread. `AppShell._deferred_init`
+  now calls `ui/icons.refresh_taskbar_icon` after `refresh_shell()` to re-publish
+  fresh `HICON`s via `WM_SETICON` (Qt clear-and-reset fallback); `Mei.spec`
+  bundles `icon.ico`. Passcode prompt for the gated AI workspace now says
+  `Open Ask AI`, status strip uses friendly workspace names, and the passcode
+  setup copy reads `Personal / Ask AI`. Settings pairing QR generation is cached
+  per code. Regression coverage added in `tests/test_cafe_layout_icon.py`.
+  Validation: **3822 passed, 55 skipped, 1676 subtests passed**; Ruff F-rules,
+  engine security, architecture/Qt-facade/capability/help/version gates passed.
+  `tools/build_release.py` built `dist/Mei.exe` 1.3.1.1 (198.9 MB, sha256
+  `412c5f91b89e861951b21ef36e9eefc7120222750c9c5e031cca4d3248457d73`, 1927
+  archive entries), staged 87 public `web_support` files and passed the frozen
+  smoke marker `ok 1.3.1.1`; Desktop `Mei.exe` + `web_support` updated,
+  smoke-tested, relaunched, and the real Windows taskbar button verified to show
+  the coffee icon.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,

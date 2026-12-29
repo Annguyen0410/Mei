@@ -66,6 +66,21 @@ from litebrowser.ui.shell.pages import (
     _format_ts,
 )
 
+_WORKSPACE_LABELS = {
+    "home": "Home",
+    "browser": "Browser",
+    "history": "History",
+    "ai": "Ask AI",
+    "personal": "Personal",
+    "library": "Library",
+    "settings": "Settings",
+}
+
+
+def _workspace_display_name(name: str) -> str:
+    """Human label for a workspace key (never expose the raw ``ai`` key)."""
+    return _WORKSPACE_LABELS.get(name, name.replace("_", " ").strip().title() or "Workspace")
+
 
 def _set_stylesheet_if_changed(widget, qss: str) -> bool:
     """Apply QSS only when the widget does not already carry that exact sheet.
@@ -985,6 +1000,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
 
     def _deferred_init(self):
         self.refresh_shell()
+        self._refresh_taskbar_icon()
         if self.window_slot == "primary":
             QTimer.singleShot(1500, self._startup_update_check)
             # First-run wizard: once per profile, skippable at every step.
@@ -995,6 +1011,20 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self._init_study_reminder()
             self._init_routines_timer()
             self._init_page_monitor()
+
+    def _refresh_taskbar_icon(self):
+        """Re-publish the coffee icon after the initial shell refresh.
+
+        Explorer can query WM_GETICON while the first stylesheet polish is
+        still blocking the UI thread and cache Qt's generic fallback. Once the
+        refresh settles, send fresh HICONs so the taskbar button shows Mei.
+        """
+        if getattr(self, "_taskbar_icon_refreshed", False):
+            return
+        self._taskbar_icon_refreshed = True
+        from litebrowser.ui.icons import refresh_taskbar_icon
+
+        refresh_taskbar_icon(self, getattr(self, "app_dir", None))
 
     def _init_tray(self):
         """System tray (primary shell only): quick actions + native toasts."""
@@ -1190,8 +1220,9 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         current_name = next((key for key, index in self.workspace_index.items() if index == self.stack.currentIndex()), "")
         if current_name in ("ai", "personal", "library") and name != current_name and not security.is_unlocked(self.profile_dir):
             self._unlocked_spaces.discard(current_name)
+        workspace_label = _workspace_display_name(name)
         if name in ("ai", "personal", "library") and name not in self._unlocked_spaces:
-            if not security.ensure_unlocked(self, self.profile_dir, title=f"Open {name.title()}"):
+            if not security.ensure_unlocked(self, self.profile_dir, title=f"Open {workspace_label}"):
                 return False
             self._unlocked_spaces.add(name)
             self._private_locked = False
@@ -1203,7 +1234,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         for key, button in self.nav_buttons.items():
             button.setChecked(key == name)
         self._sync_rail_indicator(animate=True)
-        self.lbl_status.setText(f"Workspace: {name}")
+        self.lbl_status.setText(f"Workspace: {workspace_label}")
         if name == "library":
             self.library_page.refresh(self.library_page.ed_search.text().strip())
         if name == "history":
@@ -1243,10 +1274,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             direction = self._workspace_direction(previous_name, name)
             self._slide_page_in(page, direction)
         if not motion.allowed(self.profile_dir):
-            self.lbl_status.setText(f"Workspace: {name}")
+            self.lbl_status.setText(f"Workspace: {_workspace_display_name(name)}")
             return
         if not getattr(self, "_status_reveal_running", False):
-            self.lbl_status.setText(f"Workspace: {name}")
+            self.lbl_status.setText(f"Workspace: {_workspace_display_name(name)}")
             motion.pulse_property(self.lbl_status, "pulse", base_dir=self.profile_dir)
         if getattr(self, "insights", None) is not None and self.insights.isVisible():
             motion.pulse_property(self.insights, "pulse", base_dir=self.profile_dir)

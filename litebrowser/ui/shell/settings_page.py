@@ -1540,11 +1540,23 @@ class SettingsPage(QWidget):
             "in Chrome / Opera GX. It contains your access token, so treat it like a password "
             "and never post it publicly:\n" + self._current_pairing_code
         )
+        code = self._current_pairing_code
+        cached_code = getattr(self, "_pairing_qr_code", None)
+        cached_pixmap = getattr(self, "_pairing_qr_pixmap", None)
+        if code == cached_code and cached_pixmap is not None:
+            if self.lbl_pairing_qr.pixmap() != cached_pixmap:
+                self.lbl_pairing_qr.setPixmap(cached_pixmap)
+            return
         try:
-            png = android_bridge_service.pairing_qr_png(self._current_pairing_code)
+            png = android_bridge_service.pairing_qr_png(code)
             image = QImage.fromData(png, "PNG")
-            self.lbl_pairing_qr.setPixmap(QPixmap.fromImage(image))
+            pixmap = QPixmap.fromImage(image)
+            self.lbl_pairing_qr.setPixmap(pixmap)
+            self._pairing_qr_code = code
+            self._pairing_qr_pixmap = pixmap
         except Exception:
+            self._pairing_qr_code = None
+            self._pairing_qr_pixmap = None
             self.lbl_pairing_qr.clear()
 
     def _copy_pairing(self):

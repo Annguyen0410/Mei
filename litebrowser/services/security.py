@@ -91,7 +91,7 @@ class _PasscodeDialog(QtWidgets.QDialog):
         layout.setSpacing(10)
 
         self.lbl = QtWidgets.QLabel(
-            "Set a passcode to lock Personal/AI (per profile)." if mode == "set"
+            "Set a passcode to lock Personal / Ask AI (per profile)." if mode == "set"
             else "Enter the passcode to unlock this area."
         )
         self.lbl.setWordWrap(True)

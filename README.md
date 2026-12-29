@@ -120,7 +120,26 @@ updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
 
-### What is new in 1.3.1.0
+### What is new in 1.3.1.1
+
+- **Taskbar icon fixed for real:** Explorer could ask for the window icon while
+  the first deferred stylesheet polish was blocking the UI thread and cache Qt's
+  generic placeholder. Mei now re-publishes fresh `HICON` handles via
+  `WM_SETICON` after the initial shell refresh settles (with a Qt fallback), and
+  bundles `icon.ico` in the one-file build. The Windows taskbar button now shows
+  the caramel/espresso coffee cup.
+- **Wording sweep:** the passcode dialog for the gated AI workspace says
+  **Open Ask AI** (not "Open Ai"), the status strip uses friendly workspace
+  names such as "Workspace: Ask AI", and the passcode setup copy reads
+  "Personal / Ask AI". The Settings pairing QR is also cached instead of being
+  regenerated on every shell refresh.
+- **Regression tests:** native icon republish + fallback, deferred-init order,
+  passcode prompt titles and friendly workspace status labels in
+  `tests/test_cafe_layout_icon.py`.
+
+The 1.3.1.0 features remain:
+
+### What was new in 1.3.1.0
 
 - **Quiet Café layout:** the shell is simpler and airier without removing any
   workspace or control. The navigation rail is a slim 158 px menu with no repeated

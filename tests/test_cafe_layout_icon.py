@@ -12,6 +12,8 @@ import struct
 import subprocess
 import sys
 import textwrap
+import types
+from unittest import mock
 
 import litebrowser  # noqa: F401 - activates the Qt shim
 from litebrowser.qt import QtGui, QtWidgets
@@ -73,6 +75,154 @@ def test_icon_ico_ships_every_windows_taskbar_size():
     sizes = _ico_sizes(os.path.join(ROOT, "icon.ico"))
     for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
         assert (size, size) in sizes, sorted(sizes)
+
+
+def test_taskbar_icon_republish_sends_fresh_handles_without_clearing():
+    ico = os.path.join(ROOT, "icon.ico")
+    assert icons.app_ico_path(ROOT) == ico
+    widget = mock.Mock()
+    widget.winId.return_value = 43210
+    with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+        icons, "app_ico_path", return_value=ico
+    ), mock.patch.object(
+        icons, "_send_native_taskbar_icon", return_value=True
+    ) as send_native:
+        assert icons.refresh_taskbar_icon(widget, ROOT) is True
+    send_native.assert_called_once_with(43210, ico)
+    widget.setWindowIcon.assert_not_called()
+
+
+def test_taskbar_icon_republish_falls_back_to_qt_resend():
+    widget = mock.Mock()
+    widget.winId.return_value = 43210
+    with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+        icons, "app_ico_path", return_value=""
+    ), mock.patch.object(icons, "_send_native_taskbar_icon") as send_native:
+        assert icons.refresh_taskbar_icon(widget, ROOT) is True
+    send_native.assert_not_called()
+    assert widget.setWindowIcon.call_count == 2
+    assert widget.setWindowIcon.call_args_list[1].args[0].isNull() is False
+
+
+def test_app_shell_republishes_taskbar_icon_once_after_refresh():
+    from litebrowser.ui.app_shell import AppShell
+
+    fake = types.SimpleNamespace(app_dir=ROOT)
+    with mock.patch.object(icons, "refresh_taskbar_icon", return_value=True) as refresh:
+        AppShell._refresh_taskbar_icon(fake)
+        AppShell._refresh_taskbar_icon(fake)
+    refresh.assert_called_once_with(fake, ROOT)
+
+
+def test_deferred_init_republishes_icon_after_shell_refresh():
+    source = open(os.path.join(ROOT, "litebrowser", "ui", "app_shell.py"), encoding="utf-8").read()
+    deferred = source.split("def _deferred_init", 1)[1].split("def _refresh_taskbar_icon", 1)[0]
+    assert "self.refresh_shell()" in deferred
+    assert "self._refresh_taskbar_icon()" in deferred
+    assert deferred.index("self.refresh_shell()") < deferred.index("self._refresh_taskbar_icon()")
+
+
+class _FakeStack:
+    def __init__(self, index=0):
+        self._index = index
+        self.page = None
+
+    def currentIndex(self):
+        return self._index
+
+    def setCurrentIndex(self, index):
+        self._index = index
+
+    def currentWidget(self):
+        return self.page
+
+
+class _FakeButton:
+    def __init__(self):
+        self.checked = None
+
+    def setChecked(self, value):
+        self.checked = value
+
+
+class _FakeLabel:
+    def __init__(self):
+        self.text = ""
+
+    def setText(self, text):
+        self.text = text
+
+
+def _workspace_switch_shell():
+    return types.SimpleNamespace(
+        workspace_index={"home": 0, "ai": 1, "personal": 2, "library": 3},
+        stack=_FakeStack(),
+        nav_buttons={"home": _FakeButton(), "ai": _FakeButton()},
+        lbl_status=_FakeLabel(),
+        profile_dir=os.path.join(ROOT, "unused-profile"),
+        _unlocked_spaces=set(),
+        _hide_feature_popup=lambda: None,
+        _sync_rail_indicator=lambda animate=True: None,
+        _apply_compact_shell_layout=lambda: None,
+        _animate_workspace_change=lambda name, previous="": None,
+        _active_workspace="home",
+        _private_locked=True,
+        _insight_cache=None,
+        insights=types.SimpleNamespace(isVisible=lambda: False),
+        home_page=types.SimpleNamespace(refresh=lambda: None),
+        ai_page=types.SimpleNamespace(_privacy_locked=True),
+        personal_page=types.SimpleNamespace(refresh_all=lambda: None),
+        library_page=types.SimpleNamespace(
+            refresh=lambda query: None,
+            ed_search=types.SimpleNamespace(text=lambda: ""),
+        ),
+        width=lambda: 1280,
+    )
+
+
+def test_passcode_prompt_uses_ask_ai_label_for_ai_workspace():
+    import litebrowser.ui.app_shell as app_shell_mod
+    from litebrowser.ui.app_shell import AppShell
+
+    shell = _workspace_switch_shell()
+    with mock.patch.object(
+        app_shell_mod.security, "is_unlocked", return_value=False
+    ), mock.patch.object(
+        app_shell_mod.security, "ensure_unlocked", return_value=True
+    ) as ensure, mock.patch.object(
+        app_shell_mod.theme, "animate_entrance"
+    ):
+        assert AppShell.switch_workspace(shell, "ai") is True
+    ensure.assert_called_once_with(shell, shell.profile_dir, title="Open Ask AI")
+    assert shell.lbl_status.text == "Workspace: Ask AI"
+
+    for name, label in (("personal", "Personal"), ("library", "Library")):
+        shell = _workspace_switch_shell()
+        shell.workspace_index[name] = shell.stack.currentIndex() + 1
+        with mock.patch.object(
+            app_shell_mod.security, "is_unlocked", return_value=False
+        ), mock.patch.object(
+            app_shell_mod.security, "ensure_unlocked", return_value=True
+        ) as ensure, mock.patch.object(
+            app_shell_mod.theme, "animate_entrance"
+        ):
+            assert AppShell.switch_workspace(shell, name) is True
+        ensure.assert_called_once_with(shell, shell.profile_dir, title=f"Open {label}")
+        assert shell.lbl_status.text == f"Workspace: {label}"
+
+
+def test_reduced_motion_workspace_status_never_shows_raw_ai_key():
+    from litebrowser.ui.app_shell import AppShell
+
+    shell = types.SimpleNamespace(
+        lbl_status=_FakeLabel(),
+        profile_dir=os.path.join(ROOT, "unused-profile"),
+        stack=_FakeStack(),
+        _fast_status_reveal=None,
+    )
+    with mock.patch("litebrowser.ui.motion.allowed", return_value=False):
+        AppShell._animate_workspace_change(shell, "ai")
+    assert shell.lbl_status.text == "Workspace: Ask AI"
 
 
 def test_windows_app_identity_is_registered_before_qapplication():

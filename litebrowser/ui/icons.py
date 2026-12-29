@@ -16,7 +16,32 @@ QColor, QIcon, QPainter, QPen, QPixmap = (
     QtGui.QPixmap,
 )
 
-__all__ = ["search_icon", "close_icon", "app_icon_path", "app_icon"]
+__all__ = [
+    "search_icon",
+    "close_icon",
+    "app_icon_path",
+    "app_ico_path",
+    "app_icon",
+    "refresh_taskbar_icon",
+]
+
+
+def _app_asset_path(app_dir: str | None, filename: str) -> str:
+    import os
+    import sys
+
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, filename))
+    if app_dir:
+        candidates.append(os.path.join(app_dir, filename))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), filename))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
 
 
 def app_icon_path(app_dir: str | None = None) -> str:
@@ -27,21 +52,12 @@ def app_icon_path(app_dir: str | None = None) -> str:
     gave a null QIcon at runtime: the desktop shortcut looked fine (its icon
     comes from the .exe resource) while the taskbar showed a blank icon.
     """
-    import os
-    import sys
+    return _app_asset_path(app_dir, "icon.png")
 
-    candidates = []
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        candidates.append(os.path.join(meipass, "icon.png"))
-    if app_dir:
-        candidates.append(os.path.join(app_dir, "icon.png"))
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "icon.png"))
-    for path in candidates:
-        if os.path.isfile(path):
-            return path
-    return ""
+
+def app_ico_path(app_dir: str | None = None) -> str:
+    """Where the multi-size Windows icon.ico lives ("" when there is none)."""
+    return _app_asset_path(app_dir, "icon.ico")
 
 
 def app_icon(app_dir: str | None = None) -> QIcon:
@@ -69,6 +85,86 @@ def app_icon(app_dir: str | None = None) -> QIcon:
         if not scaled.isNull():
             icon.addPixmap(scaled)
     return icon
+
+
+def _send_native_taskbar_icon(hwnd: int, ico_path: str) -> bool:
+    """Publish fresh HICONs on *hwnd* through WM_SETICON (Windows only)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        load_image = user32.LoadImageW
+        load_image.argtypes = [
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            ctypes.c_uint,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+        ]
+        load_image.restype = ctypes.c_void_p
+        send_message = user32.SendMessageW
+        send_message.argtypes = [
+            wintypes.HWND,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        send_message.restype = ctypes.c_void_p
+
+        # SM_CXICON/SM_CYICON and SM_CXSMICON/SM_CYSMICON. Loading a fresh
+        # handle per slot lets Explorer replace an icon it cached during the
+        # first-show race instead of deduplicating the old HICON away.
+        big_w = int(user32.GetSystemMetrics(11)) or 32
+        big_h = int(user32.GetSystemMetrics(12)) or 32
+        small_w = int(user32.GetSystemMetrics(49)) or 16
+        small_h = int(user32.GetSystemMetrics(50)) or 16
+        image_icon = 1
+        lr_loadfromfile = 0x0010
+        hbig = load_image(None, ico_path, image_icon, big_w, big_h, lr_loadfromfile)
+        hsmall = load_image(None, ico_path, image_icon, small_w, small_h, lr_loadfromfile)
+        if not hbig or not hsmall:
+            return False
+        send_message(hwnd, 0x0080, 1, hbig)  # WM_SETICON, ICON_BIG
+        send_message(hwnd, 0x0080, 0, hsmall)  # WM_SETICON, ICON_SMALL
+        return True
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def refresh_taskbar_icon(widget, app_dir: str | None = None) -> bool:
+    """Make Explorer replace Qt's generic fallback with the Mei coffee icon.
+
+    The window becomes visible before the first deferred stylesheet polish
+    (~0.5 s on a complex shell). Windows asks for WM_GETICON during that
+    window; when the request lands inside the blocked main thread Explorer
+    falls back to Qt's generic class icon and caches it for the taskbar button.
+    Re-publishing the icon once initial refresh ends refreshes that cached
+    button (fresh HICON handles, or a Qt clear+set fallback).
+    """
+    import sys
+
+    if sys.platform != "win32":
+        return False
+    try:
+        hwnd = int(widget.winId())
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+    if not hwnd:
+        return False
+    ico = app_ico_path(app_dir)
+    if ico and _send_native_taskbar_icon(hwnd, ico):
+        return True
+    icon = app_icon(app_dir)
+    if icon.isNull():
+        return False
+    try:
+        widget.setWindowIcon(QIcon())
+        widget.setWindowIcon(icon)
+    except (AttributeError, RuntimeError, TypeError):
+        return False
+    return True
 
 
 def search_icon(color: str = "#9ca3af") -> QIcon:

@@ -266,7 +266,7 @@ access violation instead of a traceback.
 | Background work relay for pages | ✅ Done | `AppShell.run_in_background` + `background_done` signal (Google sign-in, token refresh) |
 | Loop memoization (perf) | ✅ Done | `study_flow._memoized`: 1 s TTL + store signature, `reset_flow_cache()` for writers |
 | Tab Groups drag-drop + Split view | ⏳ Not yet | needs GUI testing (pure Qt UI) |
-| Chromium engine upgrade | ✅ Done (6.11) | PyQt6-WebEngine 6.11.0 / Chromium 140.0.7339.225; security stream 146 gated |
+| Chromium engine upgrade | ✅ Done (Qt 6.12 / WebEngine 6.140.1) | PyQt6 6.12.2 / QtWebEngine 6.140.1 / Chromium 140.0.7339.264; security stream 158 gated |
 
 ---
 

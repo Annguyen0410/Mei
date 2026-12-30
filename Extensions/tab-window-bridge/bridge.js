@@ -1,4 +1,4 @@
-/* The extension's half of the Mei bridge protocol (extension 1.4, protocol 1).
+/* The extension's half of the Mei bridge protocol (extension 1.6, protocol 1).
  *
  * Purpose: the popup used to only *export* a workspace file and ask you to
  * import it by hand. It can now call the desktop bridge directly — "send this
@@ -28,11 +28,13 @@
   "use strict";
 
   var PAIRING_PREFIX = "MEI1";
+  var PAIRING_PREFIX_TLS = "MEI2";
+  var PAIRING_PIN_RE = /^[A-Za-z0-9_-]{43}$/;
   var DEFAULT_HOST = "127.0.0.1";
   var DEFAULT_PORT = 18444; /* prefs.MOBILE_BRIDGE_DEFAULT_PORT */
   var SOURCE = "extension.tab-window-bridge";
   var PROTOCOL_VERSION = 1; /* android_bridge_service.API_VERSION */
-  var SELECTION_MODES = ["note", "card", "saved_page"];
+  var SELECTION_MODES = ["note", "card", "saved_page", "highlight"];
   var LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
   var MAX_TOKEN_CHARS = 512; /* android_bridge_service.PAIRING_MAX_TOKEN_CHARS */
   var MAX_HOST_CHARS = 253;
@@ -66,13 +68,20 @@
     return LOOPBACK_HOSTS.indexOf(String(value || "").trim().toLowerCase().replace(/^\[|\]$/g, "")) >= 0;
   }
 
-  /* Mirrors android_bridge_service.parse_pairing_code: MEI1|host|port|token,
-   * exactly four parts, digits for the port, a real TCP port range, and
-   * non-empty host + token. Anything else is "not a pairing code", so the
-   * popup can say so instead of failing later with a network error. */
+  /* Mirrors android_bridge_service.parse_pairing_code: MEI1|host|port|token
+   * (four parts) or MEI2|host|port|token|pin (five parts, pin is the 43-char
+   * base64url SHA-256 SPKI pin for HTTPS). Anything else is "not a pairing
+   * code", so the popup can say so instead of failing later with a network
+   * error. */
   function parsePairingCode(code) {
     var parts = String(code == null ? "" : code).trim().split("|");
-    if (parts.length !== 4 || parts[0] !== PAIRING_PREFIX) return null;
+    if (parts[0] === PAIRING_PREFIX) {
+      if (parts.length !== 4) return null;
+    } else if (parts[0] === PAIRING_PREFIX_TLS) {
+      if (parts.length !== 5) return null;
+    } else {
+      return null;
+    }
     var host = cleanHost(parts[1]);
     var rawPort = parts[2].trim();
     var token = parts[3].trim();
@@ -80,18 +89,30 @@
     var port = Number(rawPort);
     if (!(port >= 1 && port <= 65535)) return null;
     if (token.length > MAX_TOKEN_CHARS || /[\r\n\x00]/.test(token)) return null;
-    return { host: host, port: port, token: token };
+    var parsed = { host: host, port: port, token: token };
+    if (parts[0] === PAIRING_PREFIX_TLS) {
+      var pin = parts[4].trim();
+      if (!PAIRING_PIN_RE.test(pin)) return null;
+      parsed.pin = pin;
+    }
+    return parsed;
+  }
+
+  function cleanPin(value) {
+    var pin = String(value == null ? "" : value).trim();
+    return PAIRING_PIN_RE.test(pin) ? pin : "";
   }
 
   /* Anything read back from storage/inputs becomes a settings object the URL
-   * builders can trust: a host, a usable port, a trimmed token. */
+   * builders can trust: a host, a usable port, a trimmed token, and an
+   * optional SPKI pin (presence of pin switches the origin to HTTPS). */
   function normalizeSettings(raw) {
     var stored = raw || {};
     var host = cleanHost(stored.host) || DEFAULT_HOST;
     var port = Math.floor(Number(stored.port));
     if (!Number.isFinite(port) || port < 1 || port > 65535) port = DEFAULT_PORT;
     var token = String(stored.token == null ? "" : stored.token).trim();
-    return { host: host, port: port, token: token };
+    return { host: host, port: port, token: token, pin: cleanPin(stored.pin) };
   }
 
   function isConfigured(settings) {
@@ -101,7 +122,7 @@
   function origin(settings) {
     var s = normalizeSettings(settings);
     var host = s.host.indexOf(":") >= 0 ? "[" + s.host.replace(/^\[|\]$/g, "") + "]" : s.host;
-    return "http://" + host + ":" + s.port;
+    return (s.pin ? "https://" : "http://") + host + ":" + s.port;
   }
 
   function ingestUrl(settings) {
@@ -239,7 +260,60 @@
     if (tags.length) payload.tags = tags;
     if (mode === "card") payload.front = String(i.front || "").trim() || title || url;
     if (mode === "note" && i.category) payload.category = String(i.category).trim();
+    if (mode === "highlight") payload.color = cleanColor(i.color);
     return payload;
+  }
+
+  function cleanColor(value) {
+    var color = String(value == null ? "" : value).trim().toLowerCase();
+    return ["yellow", "green", "blue", "pink", "purple"].indexOf(color) >= 0 ? color : "yellow";
+  }
+
+  /* A selection sent through the dedicated save_highlight action (Mei 1.3+).
+   * Kept separate from save_selection so an older desktop refuses it instead
+   * of quietly filing the excerpt as a note. */
+  function highlightPayload(input) {
+    var i = input || {};
+    var url = String(i.url || "").trim();
+    var title = String(i.title || "").trim();
+    var payload = {
+      text: String(i.text == null ? "" : i.text),
+      url: url,
+      title: title || url || "Highlight",
+      color: cleanColor(i.color),
+    };
+    var tags = splitTags(i.tags);
+    if (tags.length) payload.tags = tags;
+    return payload;
+  }
+
+  /* A tab as create_bookmark expects it: only http(s) URLs are worth
+   * bookmarking, and the title falls back to the URL like tabPayload. */
+  function bookmarkPayload(tab) {
+    var t = tab || {};
+    var url = String(t.url || "").trim();
+    return { url: url, title: String(t.title || "").trim() || url };
+  }
+
+  /* A tab as create_task expects it. The page URL goes into notes so the task
+   * can be traced back to what was being read; title cannot be empty. */
+  function taskPayload(tab, extra) {
+    var t = tab || {};
+    var url = String(t.url || "").trim();
+    var title = String(t.title || "").trim() || url || "Task";
+    var payload = { title: title, notes: url, bucket: "Inbox" };
+    var merged = extra || {};
+    Object.keys(merged).forEach(function (key) {
+      var value = merged[key];
+      if (value == null || value === "") return;
+      payload[key] = value;
+    });
+    return payload;
+  }
+
+  /* A tab as save_reading_list expects it (url / title / optional summary). */
+  function readingListPayload(tab, extra) {
+    return tabPayload(tab, extra || {});
   }
 
   /* --- capabilities -------------------------------------------------------- */
@@ -271,9 +345,17 @@
       case "save_page":
         return "Tab sent to Mei: " + (result.url || "");
       case "save_selection":
+        if (result.highlight_id != null) return "Highlight saved" + (result.color ? " (" + result.color + ")" : "");
         if (result.card_id != null) return "Saved as a flashcard: " + (result.front || "");
         if (result.saved_page_id != null) return "Page saved: " + (result.url || "");
         return "Note saved in Mei" + (result.category ? " (" + result.category + ")" : "");
+      case "save_highlight":
+        return "Highlight saved" + (result.color ? " (" + result.color + ")" : "") + (result.url ? ": " + result.url : "");
+      case "save_reading_list":
+        return "Added to reading list: " + (result.title || result.url || "");
+      case "create_bookmark":
+        if (result.created === false) return "Already bookmarked: " + (result.url || "");
+        return "Bookmarked: " + (result.url || result.title || "");
       case "append_to_library":
         if (result.saved_page_id != null) return "Capture saved: " + (result.url || "");
         return "Capture filed in Mei" + (result.category ? " (" + result.category + ")" : "");
@@ -410,7 +492,7 @@
       status: 0,
       ok: false,
       body: null,
-      message: "Mei is not paired — paste the pairing code (MEI1|host|port|token) from Mei → Settings → Mobile bridge and press Connect.",
+      message: "Mei is not paired — paste the pairing code (MEI1|host|port|token or MEI2|host|port|token|pin) from Mei → Settings → Mobile bridge and press Connect.",
     };
   }
 
@@ -466,8 +548,48 @@
     return authorizedGet(s, todayUrl(s, day), fetchImpl);
   }
 
+  /* --- offline queue ------------------------------------------------------- */
+
+  /* When Mei is closed (status 0 / unreachable), actions are queued locally
+   * instead of lost. The queue is bounded and pure helpers keep background.js
+   * from inventing a second format. Delivery is at-least-once: a reply lost
+   * after the desktop already accepted a write can be retried, so callers must
+   * not depend on exactly-once creation. */
+  var QUEUE_MAX_ITEMS = 50;
+
+  function enqueueItem(queue, action, payload, now) {
+    var list = Array.isArray(queue) ? queue.slice() : [];
+    var act = String(action == null ? "" : action).trim();
+    if (!act) return list;
+    list.push({
+      action: act,
+      payload: payload && typeof payload === "object" ? payload : {},
+      at: typeof now === "number" && isFinite(now) ? now : Date.now(),
+    });
+    while (list.length > QUEUE_MAX_ITEMS) list.shift();
+    return list;
+  }
+
+  function dequeueItem(queue) {
+    var list = Array.isArray(queue) ? queue.slice() : [];
+    if (!list.length) return { item: null, rest: list };
+    var first = list.shift();
+    if (!first || typeof first.action !== "string" || !first.action.trim()) {
+      return { item: null, rest: list };
+    }
+    return {
+      item: {
+        action: first.action.trim(),
+        payload: first.payload && typeof first.payload === "object" ? first.payload : {},
+        at: typeof first.at === "number" ? first.at : 0,
+      },
+      rest: list,
+    };
+  }
+
   var api = {
     PAIRING_PREFIX: PAIRING_PREFIX,
+    PAIRING_PREFIX_TLS: PAIRING_PREFIX_TLS,
     DEFAULT_HOST: DEFAULT_HOST,
     DEFAULT_PORT: DEFAULT_PORT,
     SOURCE: SOURCE,
@@ -494,6 +616,10 @@
     tabPayload: tabPayload,
     splitTags: splitTags,
     selectionPayload: selectionPayload,
+    highlightPayload: highlightPayload,
+    bookmarkPayload: bookmarkPayload,
+    taskPayload: taskPayload,
+    readingListPayload: readingListPayload,
     actionsOf: actionsOf,
     supports: supports,
     missingActions: missingActions,
@@ -505,6 +631,9 @@
     ping: ping,
     capabilities: capabilities,
     today: today,
+    QUEUE_MAX_ITEMS: QUEUE_MAX_ITEMS,
+    enqueueItem: enqueueItem,
+    dequeueItem: dequeueItem,
   };
 
   if (typeof module !== "undefined" && module.exports) {

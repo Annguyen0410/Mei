@@ -4,6 +4,8 @@ Qt stylesheets cannot recolor icons, so theme-following icons are painted
 with QPainter into a pixmap and re-generated whenever the theme/accent
 changes (the shell does this in refresh_shell).
 """
+from functools import lru_cache
+
 from litebrowser.qt import QtCore, QtGui
 
 Qt = QtCore.Qt
@@ -26,6 +28,9 @@ __all__ = [
     "brand_logo_path",
     "brand_pixmap",
     "refresh_taskbar_icon",
+    "ui_asset_path",
+    "lock_pixmap",
+    "extension_icon",
 ]
 
 
@@ -72,6 +77,69 @@ def app_ico_path(app_dir: str | None = None, dark: bool = False) -> str:
     return _app_asset_path(app_dir, "icon.ico")
 
 
+def ui_asset_path(filename: str, app_dir: str | None = None) -> str:
+    """Resolve our own PNG painting assets in dev and in a frozen one-file build."""
+    import os
+    import sys
+
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, "litebrowser", "ui", "assets", filename))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(here, "assets", filename))
+    if app_dir:
+        candidates.append(os.path.join(app_dir, "litebrowser", "ui", "assets", filename))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+@lru_cache(maxsize=64)
+def _scaled_asset_pixmap_cached(path: str, size: int) -> QPixmap:
+    source = QPixmap(path)
+    if source.isNull():
+        return source
+    return source.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+
+def lock_pixmap(state: str, size: int = 16, app_dir: str | None = None) -> QPixmap:
+    """The address-bar lock asset: green when HTTPS, red when plain HTTP.
+
+    Returns a null pixmap for non-web states (about/file/search), which the
+    toolbar hides instead of showing a meaningless padlock.
+    """
+    filename = "lock_secure.png" if state == "secure" else "lock_insecure.png" if state == "insecure" else ""
+    if not filename:
+        return QPixmap()
+    path = ui_asset_path(filename, app_dir)
+    if not path:
+        return QPixmap()
+    return _scaled_asset_pixmap_cached(path, size)
+
+
+@lru_cache(maxsize=16)
+def _extension_icon_cached(path: str) -> QIcon:
+    source = QPixmap(path)
+    if source.isNull():
+        return QIcon()
+    icon = QIcon()
+    for edge in (16, 18, 20, 24, 32):
+        scaled = source.scaled(edge, edge, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        if not scaled.isNull():
+            icon.addPixmap(scaled)
+    return icon
+
+
+def extension_icon(app_dir: str | None = None) -> QIcon:
+    """Our custom puzzle-piece asset for the Extensions toolbar button."""
+    path = ui_asset_path("extension.png", app_dir)
+    if not path:
+        return QIcon()
+    return QIcon(_extension_icon_cached(path))
+
+
 def brand_logo_path(app_dir: str | None = None, dark: bool = False) -> str:
     """Where the transparent cup mark used by the shell lives ("" if none)."""
     import os
@@ -99,12 +167,22 @@ def brand_pixmap(app_dir: str | None = None, dark: bool = False, size: int = 34)
     path = brand_logo_path(app_dir, dark=dark)
     if not path:
         return QPixmap()
+    return _scaled_asset_pixmap_cached(path, size)
+
+
+@lru_cache(maxsize=16)
+def _app_icon_cached(path: str) -> QIcon:
+    icon = QIcon(path)
     source = QPixmap(path)
     if source.isNull():
-        return source
-    return source.scaled(
-        size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
-    )
+        return icon
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        scaled = source.scaled(
+            size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        )
+        if not scaled.isNull():
+            icon.addPixmap(scaled)
+    return icon
 
 
 def app_icon(app_dir: str | None = None, dark: bool = False) -> QIcon:
@@ -123,17 +201,7 @@ def app_icon(app_dir: str | None = None, dark: bool = False) -> QIcon:
     path = app_icon_path(app_dir, dark=dark)
     if not path:
         return QIcon()
-    icon = QIcon(path)
-    source = QPixmap(path)
-    if source.isNull():
-        return icon
-    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
-        scaled = source.scaled(
-            size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
-        )
-        if not scaled.isNull():
-            icon.addPixmap(scaled)
-    return icon
+    return QIcon(_app_icon_cached(path))
 
 
 def themed_app_icon(app_dir: str | None = None, base_dir: str | None = None) -> QIcon:

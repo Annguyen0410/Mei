@@ -306,7 +306,22 @@ def test_section_headers_are_editorial_and_shell_pages_use_them():
             for name, button in settings.settings_section_buttons.items():
                 assert button.text() == name.replace("&", "&&")
                 assert button.accessibleName() == f"Settings: {name}"
-            assert settings.btn_open_help_tools.text() == "Open help && browser tools"
+            assert settings.btn_open_help_tools.text() == "Open Mei Hub"
+            assert settings.btn_open_help_tools.accessibleName() == "Open Mei Hub"
+            from litebrowser.ui.shell.settings_page import SETTINGS_SECTIONS
+
+            assert tuple(settings._settings_groups) == SETTINGS_SECTIONS
+            appearance = settings._settings_groups["Appearance"]
+            privacy = settings._settings_groups["Account & privacy"]
+            sync = settings._settings_groups["Sync & devices"]
+            tools = settings._settings_groups["Tools & maintenance"]
+            assert any(card.isAncestorOf(settings.cmb_study_reminder) for card in tools)
+            assert not any(card.isAncestorOf(settings.cmb_study_reminder) for card in appearance)
+            assert any(card.isAncestorOf(settings.monitors_list) for card in privacy)
+            assert any(card.isAncestorOf(settings.btn_preview_sync) for card in sync)
+            assert settings.select_section("Sync & devices") is True
+            assert settings.settings_section_buttons["Sync & devices"].isChecked()
+            assert settings.select_section("Does not exist") is False
         finally:
             for page in pages.values():
                 page.close()

@@ -138,6 +138,7 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         QShortcut(QKeySequence("Ctrl+R"), self).activated.connect(lambda: self.current_browser().reload() if self.current_browser() else None)
         QShortcut(QKeySequence("Ctrl+F"), self).activated.connect(self.find_text)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self).activated.connect(self.focus_tab_filter)
+        QShortcut(QKeySequence("Ctrl+Alt+T"), self).activated.connect(self.focus_tab_filter)
         QShortcut(QKeySequence("Ctrl+H"), self).activated.connect(self.show_history_dialog)
         QShortcut(QKeySequence("Ctrl+J"), self).activated.connect(self.show_downloads_dialog)
         QShortcut(QKeySequence("Ctrl+L"), self).activated.connect(self.focus_url_bar)
@@ -161,6 +162,7 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         QShortcut(QKeySequence("Ctrl+-"), self).activated.connect(self.zoom_out)
         QShortcut(QKeySequence("Ctrl+P"), self).activated.connect(self.print_page)
         QShortcut(QKeySequence("Ctrl+Shift+S"), self).activated.connect(self.save_page_pdf)
+        QShortcut(QKeySequence("Ctrl+Alt+S"), self).activated.connect(self.save_page_mhtml)
         QShortcut(QKeySequence("Ctrl+Shift+M"), self).activated.connect(
             lambda: getattr(self, "tab_manager", None) and self.tab_manager.optimize_memory()
         )
@@ -290,7 +292,11 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         tab_page_layout.addWidget(self.tab_filter)
         self.tab_list = QListWidget()
         self.tab_list.setObjectName("TabList")
-        self.tab_list.setAccessibleName("Open tabs")
+        self.tab_list.setAccessibleName("Open tabs (vertical tab list)")
+        self.tab_list.setAccessibleDescription(
+            "Vertical tab list for this workspace. Arrow keys switch tabs; "
+            "the context menu groups, pins, splits, suspends and closes tabs."
+        )
         self.tab_list.setSpacing(2)
         self.tab_list.currentRowChanged.connect(self._on_change_tab)
         self.tab_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -615,16 +621,26 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self.btn_media_play.setObjectName("SidebarPanelBtn")
         self.btn_media_play.setText("⏸")
         self.btn_media_play.setToolTip("Play / pause the audible tab")
+        self.btn_media_play.setAccessibleName("Play or pause audible tab")
         self.btn_media_play.clicked.connect(self._toggle_media_playback)
         self.btn_media_play.hide()
         self.btn_media_mute = QToolButton()
         self.btn_media_mute.setObjectName("SidebarPanelBtn")
         self.btn_media_mute.setText("🔇")
         self.btn_media_mute.setToolTip("Mute / unmute the audible tab")
+        self.btn_media_mute.setAccessibleName("Mute or unmute audible tab")
         self.btn_media_mute.clicked.connect(self._toggle_media_mute)
         self.btn_media_mute.hide()
+        self.btn_media_pip = QToolButton()
+        self.btn_media_pip.setObjectName("SidebarPanelBtn")
+        self.btn_media_pip.setText("⧉")
+        self.btn_media_pip.setToolTip("Open media mini-player (playback controls while you use another tab)")
+        self.btn_media_pip.setAccessibleName("Open media mini-player")
+        self.btn_media_pip.clicked.connect(self.open_media_mini_player)
+        self.btn_media_pip.hide()
         rail_layout.addWidget(self.btn_media_play)
         rail_layout.addWidget(self.btn_media_mute)
+        rail_layout.addWidget(self.btn_media_pip)
         rail_layout.addStretch(1)
         self.dock_rail.setFixedWidth(34)
         self.panel_split.addWidget(self.dock_rail)
@@ -677,6 +693,7 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         if not os.path.exists(self.ext_path):
             os.makedirs(self.ext_path)
         self._user_extension_scripts_cache = None
+        self._mv3_dnr_cache = None
         data_path = app_paths.browser_data_path(self.base_dir)
         if not os.path.exists(data_path):
             os.makedirs(data_path)
@@ -695,6 +712,10 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
         self.interceptor.https_only = prefs.get_https_only(self.base_dir)
         self.interceptor.reload_filter_file()
         self.profile.setUrlRequestInterceptor(self.interceptor)
+        try:
+            self._sync_extension_dnr_rules()
+        except Exception as exc:
+            _log.warning("could not load MV3 declarativeNetRequest rules at startup: %s", exc)
         # Auto-refresh subscribed filter lists in the background so the
         # blocklist keeps itself fresh without blocking startup.
         self._refresh_adblock_subscriptions_async()
@@ -930,9 +951,6 @@ class SearchWindow(TopBarMixin, DockingMixin, MenusMixin, WindowToolsMixin, Sess
                     button.setMinimumWidth(48)
                     button.setMaximumWidth(60)
 
-        if hasattr(self, "search_engine"):
-            self.search_engine.setVisible(not tiny)
-            self.search_engine.setMaximumWidth(90 if tight else 112)
         if hasattr(self, "lbl_site_state"):
             # The connection chip is part of the one rounded address field and
             # no longer hides at tight widths — see _sync_site_pill_visibility.

@@ -76,7 +76,6 @@ class _TopBarHost(QWidget, TopBarMixin):
     _go_home = _stub
     _monitor_current_page = _stub
     _on_clipboard_changed = _stub
-    _on_search_engine_changed = _stub
     _save_selection_to_vault = _stub
     _translate_page = _stub
     ask_ai_about_current_page = _stub
@@ -84,13 +83,19 @@ class _TopBarHost(QWidget, TopBarMixin):
     navigate = _stub
     open_current_in_external_browser = _stub
     open_current_in_incognito = _stub
+    open_current_pdf_external = _stub
+    open_media_mini_player = _stub
     open_url_in_external_browser = _stub
+    restore_inline_translate = _stub
     save_bookmark = _stub
     show_dev_tools = _stub
+    show_extensions_dialog = _stub
     show_web_panel_menu = _stub
     toggle_disable_webgl = _stub
+    toggle_inline_translate = _stub
     toggle_reader_mode = _stub
     toggle_text_highlight = _stub
+    translate_selection_inline = _stub
     zoom_in = _stub
     zoom_out = _stub
     zoom_reset = _stub
@@ -152,25 +157,40 @@ class TestSitePill(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(site_state_key(url), expected)
 
-    def test_pill_keeps_one_width_across_states_and_clips_nothing(self):
+    def test_lock_is_an_asset_icon_not_a_text_box(self):
         host = _TopBarHost()
         try:
             host.show()
             _app.processEvents()
-            pill = host.lbl_site_state
-            widths = set()
-            for url in ("https://a.test", "http://a.test", "about:blank", "file:///C:/x.html", ""):
-                host._apply_site_state_pill(url)
-                widths.add((pill.minimumWidth(), pill.maximumWidth()))
-            # One width, so navigating never reflows the address bar.
-            self.assertEqual(len(widths), 1)
-            # ...and wide enough that no label is clipped (7px padding each side).
-            # Measured from the reserved width, not the laid-out one: a hidden
-            # state (see TestConnectionPillOnlySpeaks...) has no width yet.
-            metrics = pill.fontMetrics()
-            room = pill.minimumWidth() - 14
-            for label in SITE_PILL_LABELS.values():
-                self.assertLessEqual(metrics.horizontalAdvance(label), room, label)
+            icon = host.lbl_site_state
+            self.assertEqual(icon.text(), "", "the lock is icon-only; no Secure/HTTP text box")
+            self.assertEqual((icon.width(), icon.height()), (22, 22))
+            for url, state in (("https://a.test", "secure"), ("http://a.test", "insecure")):
+                with self.subTest(state=state):
+                    host._apply_site_state_pill(url)
+                    self.assertEqual(icon.property("siteState"), state)
+                    pixmap = icon.pixmap()
+                    self.assertIsNotNone(pixmap)
+                    self.assertFalse(pixmap.isNull())
+                    self.assertEqual(icon.accessibleName(), SITE_PILL_LABELS[state])
+        finally:
+            host.close()
+
+    def test_plain_http_shows_the_warning_strip_while_https_stays_quiet(self):
+        host = _TopBarHost()
+        try:
+            host.show()
+            _app.processEvents()
+            host._apply_site_state_pill("https://example.com")
+            self.assertFalse(host.security_warning.isVisible())
+            host._apply_site_state_pill("http://example.com")
+            self.assertTrue(host.security_warning.isVisible())
+            self.assertIn("Not secure", host.lbl_security_warning.text())
+            self.assertIn("HTTP", host.lbl_security_warning.text())
+            for url in ("about:newtab", "file:///C:/x.html", ""):
+                with self.subTest(url=url):
+                    host._apply_site_state_pill(url)
+                    self.assertFalse(host.security_warning.isVisible())
         finally:
             host.close()
 
@@ -199,7 +219,7 @@ class TestConnectionPillOnlySpeaksWhenItHasSomethingToSay(unittest.TestCase):
             with self.subTest(url=url):
                 self.host._apply_site_state_pill(url)
                 self.assertTrue(self.host.lbl_site_state.isVisible(), url)
-                self.assertEqual(self.host.lbl_site_state.text(), label)
+                self.assertEqual(self.host.lbl_site_state.accessibleName(), label)
 
     def test_it_stays_through_narrow_widths(self):
         # The chip is part of the one rounded address field ("Secure" on the
@@ -239,15 +259,25 @@ class TestConnectionPillOnlySpeaksWhenItHasSomethingToSay(unittest.TestCase):
             self.host.btn_forward,
             self.host.btn_reload,
             self.host.btn_vpn_hub,
+            self.host.btn_extensions,
             self.host.btn_ai,
             self.host.btn_page_menu,
             self.host.btn_toggle_topbar,
             self.host.btn_panels,
-            self.host.search_engine,
         ):
             with self.subTest(control=button.objectName() or type(button).__name__):
                 self.assertTrue(button.toolTip().strip())
                 self.assertTrue(button.accessibleName().strip())
+
+    def test_toolbar_has_no_duplicate_hub_or_search_engine_combo(self):
+        host = _TopBarHost()
+        try:
+            self.assertFalse(hasattr(host, "btn_hub"), "lower browser Hub button is gone; shell Hub + F1 remain")
+            self.assertFalse(hasattr(host, "search_engine"), "search engine choice lives in Settings > Appearance")
+            self.assertEqual(host.btn_extensions.text(), "")
+            self.assertFalse(host.btn_extensions.icon().isNull(), "custom puzzle asset must load")
+        finally:
+            host.close()
 
     def test_the_labels_table_still_covers_every_state(self):
         # The pill's width reservation is measured from all five labels even though
@@ -389,6 +419,32 @@ class TestChromeStaysExtracted(unittest.TestCase):
         source = _read(os.path.join("litebrowser", "ui", "main_window", "window_topbar.py"))
         self.assertIn("from litebrowser.qt import", source)
         self.assertNotIn("from PyQt5", source)
+
+
+class TestNavigationSyncHistoryHop(unittest.TestCase):
+    def test_sync_navigation_can_skip_history_ipc_during_load(self):
+        from unittest import mock
+
+        history = mock.Mock()
+        history.canGoBack.return_value = True
+        history.canGoForward.return_value = False
+        browser = mock.Mock()
+        browser.history.return_value = history
+        browser.property.return_value = True
+
+        class _Host:
+            def current_browser(self, *args):
+                return browser
+
+        host = _Host()
+        for name in ("btn_back", "btn_forward", "btn_reload"):
+            setattr(host, name, mock.Mock())
+        TopBarMixin.sync_navigation(host, browser, update_history=False)
+        history.canGoBack.assert_not_called()
+        self.assertEqual(host.btn_reload.setText.call_args.args[0], "×")
+        TopBarMixin.sync_navigation(host, browser)
+        history.canGoBack.assert_called_once()
+        history.canGoForward.assert_called_once()
 
 
 if __name__ == "__main__":

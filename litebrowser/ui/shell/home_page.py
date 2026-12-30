@@ -464,7 +464,14 @@ class HomeDashboardPage(QWidget):
         self.btn_library.clicked.connect(lambda: self.shell.switch_workspace("library"))
         self.btn_history.clicked.connect(lambda: self.shell.switch_workspace("history"))
         self.btn_settings.clicked.connect(lambda: self.shell.switch_workspace("settings"))
-        self.btn_guide.clicked.connect(lambda: dialogs.show_browser_control_center(self.shell.browser_page))
+        def _open_hub():
+            opener = getattr(self.shell, "open_mei_hub", None)
+            if callable(opener):
+                opener()
+                return
+            dialogs.show_browser_control_center(getattr(self.shell, "browser_page", self.shell))
+
+        self.btn_guide.clicked.connect(_open_hub)
         self.recent_closed.itemDoubleClicked.connect(self._open_recent_closed)
         self.recent_notes.itemDoubleClicked.connect(self._open_agenda_item)
 
@@ -698,7 +705,7 @@ class HomeDashboardPage(QWidget):
             ("", "Library", "Everything", "library"),
             ("", "History", "All activity", "history"),
             ("", "Settings", "Tune it all", "settings"),
-            ("", "Help", "Guide and tools", "guide"),
+            ("", "Mei Hub", "Every tool + help", "guide"),
         )
         self._launch_tiles = []
         for index, (glyph, label, hint, _key) in enumerate(launch_specs):

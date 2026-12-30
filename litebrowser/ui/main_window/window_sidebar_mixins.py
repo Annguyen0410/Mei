@@ -307,7 +307,7 @@ class SidebarNavMixin:
         if low in ("about:boitoan", "boitoan", "boi-toan", "fortune"):
             self.open_bundled_site("boitoan")
             return
-        engine = self.search_engine.currentText()
+        engine = prefs.get_search_engine(self.base_dir)
         url = raw
         if not (raw.startswith("http://") or raw.startswith("https://") or raw.startswith("file://")):
             if "." not in raw or " " in raw:
@@ -409,23 +409,6 @@ class SidebarNavMixin:
         if lowered.startswith(("http://", "https://", "file://", "about:")):
             return False
         return "." not in value or " " in value
-
-    def _on_search_engine_changed(self, index):
-        if index < 0:
-            return
-        # Persist the user's choice so every window and future session uses it.
-        try:
-            prefs.set_search_engine(self.base_dir, self.search_engine.currentText())
-        except Exception as exc:
-            _log.warning("could not persist the search-engine preference: %s", exc)
-        # v6.5 UX: merely switching engines must not navigate the tab the user
-        # is reading (v6.4 re-ran the last query and could yank them away).
-        # The next new tab / search picks the new engine automatically.
-        browser = self.current_browser()
-        if browser is not None:
-            current_url = browser.url().toString()
-            if current_url in ("", "about:blank"):
-                browser.setUrl(QUrl(self._engine_home_url(self.search_engine.currentText())))
 
     def save_bookmark(self, folder_id=None):
         browser = self.current_browser()

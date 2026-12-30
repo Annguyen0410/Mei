@@ -232,18 +232,35 @@ class TestSettingsPromotions(_ProfileCase):
         self.assertEqual(prefs.get_google_token_cache(self.base)["access_token"], "refreshed")
         self.assertIn("Token is valid", self.page.lbl_google_status.text())
 
-    def test_sign_in_stores_the_account_and_the_device_token(self):
+    def test_sign_in_stores_the_account_and_the_token(self):
         prefs.set_google_oauth_client_id(self.base, "cid.apps.googleusercontent.com")
         payload = {
             "account": {"email": "mei@example.com", "name": "Mei"},
             "tokens": {"access_token": "t", "refresh_token": "r", "expires_in": 3600},
         }
-        with mock.patch.object(pages_module.google_auth, "sign_in_via_device_code", return_value=payload) as sign_in:
+        with mock.patch.object(pages_module.google_auth, "sign_in_via_loopback", return_value=payload) as sign_in:
             self.page._google_sign_in()
         sign_in.assert_called_once_with("cid.apps.googleusercontent.com")
         self.assertEqual(prefs.get_google_account(self.base)["email"], "mei@example.com")
         self.assertEqual(prefs.get_google_token_cache(self.base)["refresh_token"], "r")
         self.assertTrue(self.page.btn_google_sign_in.isEnabled())
+
+    def test_sign_in_falls_back_to_device_code_when_loopback_is_unavailable(self):
+        prefs.set_google_oauth_client_id(self.base, "cid.apps.googleusercontent.com")
+        payload = {
+            "account": {"email": "fallback@example.com"},
+            "tokens": {"access_token": "d", "expires_in": 3600},
+        }
+        with mock.patch.object(
+            pages_module.google_auth,
+            "sign_in_via_loopback",
+            side_effect=pages_module.google_auth.GoogleAuthError("port busy"),
+        ), mock.patch.object(
+            pages_module.google_auth, "sign_in_via_device_code", return_value=payload
+        ) as device:
+            self.page._google_sign_in()
+        device.assert_called_once_with("cid.apps.googleusercontent.com")
+        self.assertEqual(prefs.get_google_account(self.base)["email"], "fallback@example.com")
 
     def test_the_settings_card_writes_a_bundle_where_the_user_asked(self):
         target = os.path.join(self.base, "diag.zip")
@@ -287,7 +304,11 @@ class TestSettingsPromotions(_ProfileCase):
 
     def test_a_denied_sign_in_says_so(self):
         prefs.set_google_oauth_client_id(self.base, "cid.apps.googleusercontent.com")
-        with mock.patch.object(pages_module.google_auth, "sign_in_via_device_code", return_value=None):
+        with mock.patch.object(
+            pages_module.google_auth,
+            "sign_in_via_loopback",
+            side_effect=pages_module.google_auth.GoogleAuthDenied("Sign-in was denied."),
+        ):
             self.page._google_sign_in()
         self.assertIn("denied", self.page.lbl_google_status.text())
 

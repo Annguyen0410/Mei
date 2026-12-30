@@ -13,11 +13,12 @@ not alternate engines.
 | Component | Version |
 |---|---|
 | Python | 3.11.9 |
-| PyQt6 / Qt | 6.11.0 / 6.11.0 |
-| Chromium (engine) | 140.0.7339.225 |
-| Qt security patch stream | 146 (floor 146, gated by `tools/check_engine_security.py`) |
-| Legacy canary | PyQt5 5.15.11 / Qt 5.15.2 (CI only, never shipped) |
-| Packaging | PyInstaller 6.19.0 (`Mei.spec`, `installer.iss`) |
+| PyQt6 / Qt | 6.12.2 / 6.12.0 |
+| QtWebEngine runtime | 6.140.1 |
+| Chromium (engine) | 140.0.7339.264 |
+| Qt security patch stream | 158 (floor 158, gated by `tools/check_engine_security.py`) |
+| Legacy canary | PyQt5 is shimmed onto PyQt6 by `qt_compat`; real Qt 5 is not installed or shipped |
+| Packaging | PyInstaller (`Mei.spec`, `installer.iss`) |
 
 ## Layers
 
@@ -68,8 +69,10 @@ Import direction is enforced: `core` ← `services` ← `browser`/`ui`; `ui` may
 | Secrets | `core/secret_store.py` (DPAPI/file) |
 | Password vault | `services/password_manager.py` (PBKDF2 + Fernet) |
 | Outbound fetch policy | `services/safe_http.py` |
-| Android bridge | `services/android_bridge_service.py`, `services/open_request.py` |
-| Extension import bridge | `services/extension_bridge.py`, `browser/extension_patterns.py` |
+| Android bridge (+ optional TLS) | `services/android_bridge_service.py`, `services/bridge_tls.py`, `services/open_request.py` |
+| Extension runtime / bridge | `services/extension_runtime.py`, `services/extension_bridge.py`, `browser/extension_patterns.py` |
+| Inline translation | `services/translation_service.py` → `ui/main_window/window_webtools_mixins.py` |
+| Media mini-player / display | `ui/main_window/window_tools.py`, `window_webtools_mixins.py` |
 
 ## Application lifecycle (verified flow)
 
@@ -78,7 +81,9 @@ Import direction is enforced: `core` ← `services` ← `browser`/`ui`; `ui` may
 2. `AppShell` builds the rail and embeds `SearchWindow`; `SearchWindow.__init__` builds
    menus, the main profile, the interceptor, the tab manager and timers.
 3. Timers: audio indicator (5 s), memory saver (30 s), Android open-request drain (2.5 s),
-   session autosave (5 min), adblock subscription refresh (background).
+   session autosave (5 min), folder auto-sync interval (optional 1–240 min pref, off by
+   default), adblock subscription refresh (background). `--url` / a positional http(s)/file
+   argument opens in the first window's new tab after startup.
 4. Navigation creates `BrowserPage`, which applies permission policy and scripts.
 5. Shutdown: `closeEvent` saves session state, stops threads, releases profiles.
 

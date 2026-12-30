@@ -1,4 +1,5 @@
 """Modal dialogs: VPN, history, bookmarks, profiles, privacy, control center."""
+from litebrowser.ui.dialogs.browser_import_dialog import show_browser_import_dialog
 from litebrowser.ui.dialogs.data_management import show_data_management
 from litebrowser.ui.dialogs.help_hub import show_browser_control_center
 from litebrowser.ui.dialogs.hotkeys import show_hotkeys_hub
@@ -32,6 +33,7 @@ from litebrowser.ui.dialogs.vpn_hub import show_vpn_hub
 __all__ = [
     "ask_master_password",
     "show_bookmarks_dialog",
+    "show_browser_import_dialog",
     "show_browser_control_center",
     "show_data_management",
     "show_downloads_dialog",

@@ -31,7 +31,6 @@ QT5_ALLOWLIST = {
     "litebrowser/ui/ai_window.py",
     "litebrowser/ui/app_shell.py",
     "litebrowser/ui/components.py",
-    "litebrowser/ui/dialogs/help_hub.py",
     "litebrowser/ui/dialogs/hotkeys.py",
     "litebrowser/ui/dialogs/navigation.py",
     "litebrowser/ui/dialogs/profiles_privacy.py",

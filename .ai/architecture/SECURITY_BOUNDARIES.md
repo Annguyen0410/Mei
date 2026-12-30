@@ -27,7 +27,8 @@
 |---|---|---|
 | Page JavaScript, page HTML, page titles | **Untrusted** | Never `eval`; never interpolate into `runJavaScript` without `json.dumps`; AI treats page text as data |
 | Extension payloads (`extension_imports.json`, zip) | **Untrusted** | Schema-validated, size-bounded, no path extraction |
-| Android bridge requests | **Semi-trusted** | Loopback only + bearer token from `secret_store` |
+| Android/extension bridge requests | **Semi-trusted** | Loopback/LAN-private only + bearer token (per-device hashed or legacy), replay headers for ≥2.0 clients; sync bundles type- and size-validated before `sync_service` merge |
+| User scripts | **Untrusted user code** | Isolated `UserWorld` by default; explicit `@grant none`/`@mei-world main` opt-in; no secrets |
 | `file://` documents | **Untrusted** | Only trusted folders load (`local_content_policy`) |
 | Profile JSON files | **Untrusted on read** | Bounded reads, malformed rows skipped, never crash the app |
 | Update artifacts | **Untrusted** | Signature checked against pinned keys (`update_keys`, `update_signature`) |
@@ -77,6 +78,15 @@ The Privacy dialog and User Guide must not claim more than this.
 - Filter cache: sanitized label + URL hash (`_cache_filename`) and atomic replace.
 - Extension zip import: reads members in memory, refuses members over 32 MB; no
   extraction, so archive paths cannot traverse.
+- Local MV3 extensions live under `Extensions/mv3/<id>/` per profile with
+  bounded copies (200 files, 5 MB total, 1 MB per file, allowed suffixes only,
+  hidden files skipped, staging + backup swap). Storage is `storage.json`
+  (512 KB per extension, 128 KB per value); dynamic DNR rules live in
+  `dynamic_rules.json` (1000 rules/extension, 2 MB) and runtime ruleset
+  overrides in `rulesets.json` (max 16 ids per update, 64 KB). All three are
+  written atomically only after the per-page token check; DNR ops additionally
+  require the declared `declarativeNetRequest` permission; private
+  profiles/off-the-record tabs are refused.
 - Local documents: `LocalContentCanAccessRemoteUrls` on, `LocalContentCanAccessFileUrls`
   **off**; arbitrary `file://` navigation is blocked with an explicit user prompt.
 
@@ -84,21 +94,61 @@ The Privacy dialog and User Guide must not claim more than this.
 
 | Path | Control |
 |---|---|
-| Page traffic | Chromium through the configured proxy flag; interceptor applies blocklist/HTTPS-only |
+| Page traffic | Chromium through the configured proxy flag; interceptor applies blocklist/HTTPS-only. Filter rules are bounded (file size, lines, pattern chars/wildcards) and support only a safe regex subset (200 chars, 6 quantifiers, no groups/alternation/lookarounds/backrefs), `$removeparam` redirect cleanup and `$badfilter`; scriptlets/`$redirect`/`$csp`/unsupported options are skipped. Path/wildcard rules are translated to bounded escaped regexes. Bounded cosmetic CSS (`##selector`/`domain##selector`/`#@#`, restricted selector alphabet, 20k rules, 400 KB CSS cap) is injected as one `<style>` on page load; static + dynamic MV3 DNR rules are validated/bounded (1000/extension, 5000 total) before the same matcher |
 | App `safe_http` fetches | Public IP pinning, TLS verification with SNI, redirects revalidated, proxy refused unless explicit |
-| Android bridge | Loopback bind, token auth, no remote addresses |
+| Inline translation | Explicit once-per-profile consent (never persisted in private tabs); only bounded visible text batches are sent to `translate.googleapis.com` over HTTPS; original text retained for restore; no page HTML/cookies/credentials sent |
+| Android bridge | Loopback bind, token auth, no remote addresses; optional TLS 1.2+ with profile-local self-signed P-256 cert and `MEI2` SPKI pin (Android must pin; extension fetch needs OS trust) |
 | AI providers | Opt-in; loopback for local models; no page/private context by default |
 | Update check | Product-tagged channel, signature verification before install |
-| WebRTC/DNS | **No leak test**; only the VPN hub compares visible IP vs direct IP |
+| WebRTC/DNS | `WebRTCPublicInterfacesOnly` defaults **on** (`webrtc_public_only` pref, can be disabled in Privacy dialog) so WebRTC cannot enumerate private LAN IPs; **no DNS-over-HTTPS control** in QtWebEngine and **no automated leak test**; only the VPN hub compares visible IP vs direct IP |
 
 ## Extension boundary
 
 - Extensions are not a full WebExtension runtime: the shipped `Extensions/` folder and
-  the import bridge move window/tab metadata, not code.
-- Userscripts and profile scripts are injected into the **main world** of the page
-  (`browser/browser_page.py`, `window.py` password capture). They therefore run with page
-  privileges and must never receive secrets. This is a known, open design risk
-  (F-24 in `../security/SECURITY_FINDINGS.md`), not an isolated-world implementation.
+  the companion bridge move window/tab metadata and explicit capture actions through the
+  loopback bridge (`docs/BRIDGE_PROTOCOL.md`), not arbitrary WebExtension code.
+- Local MV3 extension runtime v1.8 (`services/extension_runtime.py`, ADR-0020, ADR-0022,
+  ADR-0024) is a **bounded subset**: explicit user install from a folder or local `.crx`
+  (CRX2/CRX3 container unpack, signature **not** verified; 20 MB package/1 MB header/5 MB
+  expansion/200 files bounds, encrypted entries and unsafe paths refused); manifest paths
+  validated with `safe_child_path`; unsupported permissions/service worker only warned, not
+  granted; content scripts run on http/https in isolated `UserWorld` with a per-page random
+  token; `chrome.storage.local` (and local-only `storage.sync` alias) writes require a
+  matching token on `mei-capture://ext-storage` and are refused for off-the-record/private
+  profiles; popup and options pages are local documents with inlined extension CSS/JS only;
+  `chrome.tabs.query`/`getCurrent` expose only the current tab's id/url/title; static and
+  dynamic `declarativeNetRequest` rules (block/allow only, positive integer dynamic ids,
+  bounded condition keys/patterns/domains) and runtime `updateEnabledRulesets` require the
+  declared permission and are compiled into `TrackingBlocker`; dynamic DNR
+  updates/removals are bounded and persisted atomically, and `modifyHeaders`/`redirect`/
+  `allowAllRequests` remain unsupported. No Chrome Web Store, `chrome-extension://` origin,
+  service worker, full `chrome.tabs`, `webRequest`, `host_permissions` execution, native
+  messaging or background service worker. Extension code is untrusted user code and must
+  never receive vault values or native handles.
+- Companion extension v1.7 queues failed menu/shortcut sends in `chrome.storage.local`
+  (max 50, oldest dropped; at-least-once retry when the bridge is reachable). The queue
+  carries only the same action/payload already sent to the bridge and never stores
+  credentials; pairing settings remain in `meiBridgeSettings`. It parses and stores the
+  `MEI2` SPKI pin and switches to HTTPS, but browser `fetch` cannot custom-pin a self-signed
+  certificate: using MEI2 from the extension requires OS/browser trust for that cert.
+- Userscripts default to the isolated **UserWorld** (`services/userscript_service.py`,
+  `window_nav_mixins._inject_user_script`); scripts that need page globals must opt in
+  with `@grant none` or `@mei-world main` (ADR-0015). Headerless legacy scripts also run
+  in the main world for compatibility. Userscripts are user-supplied code and must never
+  receive vault values or native handles.
+- Credential capture runs in the isolated `ApplicationWorld` (ADR-0008).
+- Page-level app scripts (forced dark, highlights, WebGL toggle, reader style) stay in
+  the main world by design and hold no credentials (F-38). The default bridge is still
+  loopback/LAN HTTP with bearer tokens, replay headers and per-device revocation; optional
+  Settings TLS serves TLS 1.2+ with a profile-local self-signed cert and MEI2 SPKI-pinned
+  code. Private bridge keys inherit profile file permissions; they are not additionally
+  encrypted at rest (same boundary as other profile data, secrets stay in `secret_store`).
+- Extension bridge pairing can issue a named per-device token
+  (`pairing_code_for_device`); the extension bridge CORS allowlist answers only extension
+  origins and now advertises the replay headers.
+- The browser-import dialog reads Chromium profile files (Bookmarks JSON, copied History
+  SQLite, password CSV) only on explicit user action; password values go straight to the
+  encrypted vault and are never logged, shown or written to history.
 
 ## Authentication / secrets boundary
 

@@ -341,9 +341,19 @@ class TabManager:
     @property
     def auto_hibernate_threshold(self):
         try:
-            return prefs.get_max_live_tabs(self.base_dir)
+            limit = prefs.get_max_live_tabs(self.base_dir)
         except Exception:
-            return self.AUTO_HIBERNATE_THRESHOLD
+            limit = self.AUTO_HIBERNATE_THRESHOLD
+        try:
+            if prefs.get_adaptive_hibernation(self.base_dir):
+                from litebrowser.browser import hibernation_policy
+
+                return hibernation_policy.adaptive_live_tab_limit(
+                    limit, hibernation_policy.current_process_rss_mb()
+                )
+        except Exception:
+            pass
+        return limit
 
     def __init__(self, window):
         self.window = window
@@ -665,14 +675,26 @@ class TabManager:
 
     def _on_render_process_terminated(self, browser, item, status, code):
         """Reload a crashed tab once, then surface a status note instead of a
-        blank white page."""
+        blank white page. A crash loop (repeated crashes in a short window)
+        exhausts the budget and stops automatic reloads."""
+        from litebrowser.browser import hibernation_policy
+
         url = ""
         try:
             url = browser.url().toString()
         except Exception:
             url = ""
-        crash_count = browser.property("crash_reload_count") or 0
-        if crash_count < 1 and url and url != "about:blank":
+        now = time.monotonic()
+        crashes = list(browser.property("crash_times") or [])
+        crashes = [t for t in crashes if now - float(t) <= hibernation_policy.CRASH_WINDOW_SECONDS]
+        crashes.append(now)
+        browser.setProperty("crash_times", crashes)
+        crash_count = int(browser.property("crash_reload_count") or 0)
+        if (
+            hibernation_policy.crash_reload_allowed(crash_count, len(crashes))
+            and url
+            and url != "about:blank"
+        ):
             # One automatic reload recovers most OOM/renderer hiccups.
             browser.setProperty("crash_reload_count", crash_count + 1)
             QTimer.singleShot(250, lambda: self._safe_reload(browser, url))
@@ -683,7 +705,12 @@ class TabManager:
             _log.debug("could not label the crashed tab row: %s", exc)
         status_bar = getattr(self.window, "lbl_status_context", None)
         if status_bar is not None:
-            status_bar.setText(f"Tab crashed (code {code}) — reload to recover")
+            if len(crashes) >= hibernation_policy.MAX_CRASHES_PER_WINDOW:
+                status_bar.setText(
+                    f"Tab crash loop detected (code {code}) — automatic reloads stopped"
+                )
+            else:
+                status_bar.setText(f"Tab crashed (code {code}) — reload to recover")
 
     def _safe_reload(self, browser, url):
         try:

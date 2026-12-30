@@ -101,7 +101,108 @@ def describe_reason(reason: str) -> str:
     }.get(reason, "This tab may be doing work that hibernation would discard.")
 
 
+MAX_CRASH_RELOADS = 1
+CRASH_WINDOW_SECONDS = 60
+MAX_CRASHES_PER_WINDOW = 4
+
+
+def crash_reload_allowed(
+    consecutive_reloads: int,
+    crashes_in_window: int,
+    *,
+    max_reloads: int = MAX_CRASH_RELOADS,
+    max_crashes_per_window: int = MAX_CRASHES_PER_WINDOW,
+) -> bool:
+    """Whether a crashed tab gets one automatic reload (crash-loop budget).
+
+    ``consecutive_reloads`` resets after a successful page load, while
+    ``crashes_in_window`` counts every renderer crash for this tab inside
+    :data:`CRASH_WINDOW_SECONDS`. A tab that crashes immediately after every
+    reload stops being reloaded even though each attempt briefly "succeeded".
+    """
+    if consecutive_reloads < 0 or crashes_in_window < 0:
+        return False
+    return consecutive_reloads < max_reloads and crashes_in_window < max_crashes_per_window
+
+
+def adaptive_live_tab_limit(
+    base_limit: int,
+    rss_mb: float | None = None,
+    *,
+    low_rss_mb: float = 450.0,
+    high_rss_mb: float = 900.0,
+) -> int:
+    """Scale the live-tab budget with current process RSS.
+
+    ``base_limit >= 90`` means unlimited and is never adjusted. When RSS is
+    unknown the user's configured limit stands. Low memory pressure allows two
+    extra live tabs (capped at 12), high pressure trims one or two live tabs
+    (never below 2) so the next background tab hibernates sooner.
+    """
+    limit = int(base_limit)
+    if limit >= 90 or limit < 1:
+        return max(1, limit) if limit < 90 else limit
+    if rss_mb is None:
+        return limit
+    try:
+        rss = float(rss_mb)
+    except (TypeError, ValueError):
+        return limit
+    if rss >= high_rss_mb:
+        return max(2, limit - 2)
+    if rss >= (low_rss_mb + high_rss_mb) / 2:
+        return max(2, limit - 1)
+    if rss < low_rss_mb:
+        return min(12, limit + 2)
+    return limit
+
+
+def current_process_rss_mb() -> float | None:
+    """Best-effort process working-set size in MB, or None when unavailable."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32")
+        psapi = ctypes.WinDLL("psapi")
+
+        class _Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _Counters()
+        counters.cb = ctypes.sizeof(_Counters)
+        handle = kernel32.GetCurrentProcess()
+        if not psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+            return None
+        return round(counters.WorkingSetSize / (1024 * 1024), 1)
+    except Exception:
+        pass
+    try:
+        with open("/proc/self/statm", "r", encoding="ascii") as handle:
+            parts = handle.read().split()
+        if len(parts) >= 2:
+            page_size = 4096
+            return round(int(parts[1]) * page_size / (1024 * 1024), 1)
+    except Exception:
+        return None
+    return None
+
+
 __all__ = [
+    "CRASH_WINDOW_SECONDS",
+    "MAX_CRASHES_PER_WINDOW",
+    "MAX_CRASH_RELOADS",
     "REASON_ACTIVE",
     "REASON_AUDIBLE",
     "REASON_DOWNLOAD",
@@ -111,6 +212,9 @@ __all__ = [
     "REASON_PINNED",
     "REASON_TOO_SOON",
     "TabState",
+    "adaptive_live_tab_limit",
+    "crash_reload_allowed",
+    "current_process_rss_mb",
     "describe_reason",
     "hibernate_block_reason",
 ]

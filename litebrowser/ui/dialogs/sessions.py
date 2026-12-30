@@ -6,7 +6,6 @@ import shutil
 import time
 
 from PyQt5.QtCore import Qt, QUrl
-from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtNetwork import QNetworkProxy
 from litebrowser.core.log import get_logger
 from PyQt5.QtWidgets import (
@@ -14,20 +13,29 @@ from PyQt5.QtWidgets import (
     QDialog,
     QFileDialog,
     QGridLayout,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QMessageBox,
     QVBoxLayout,
     QWidget,
 )
 
 from litebrowser.core import prefs, time_utils
-from litebrowser.services import life_service, personal_service, tab_sets
+from litebrowser.services import (
+    extension_runtime,
+    life_service,
+    personal_service,
+    tab_sets,
+    userscript_service,
+)
 from litebrowser.ui.dialogs.common import (
     _stylesheet,
+    danger_button,
     dialog_footer,
     ghost_button,
     icon_button,
@@ -398,83 +406,571 @@ def show_bookmarks_dialog(parent):
     dialog.exec_()
 
 
-def show_extensions_dialog(parent):
-    ext_path = parent.ext_path
+def show_extension_popup(parent, ext, *, page_path=None, title=None, active_tab=None, host=None):
+    """Render an MV3 extension's popup or options page inside a Mei window.
+
+    ``parent`` is the Qt dialog/widget that owns the popup; ``host`` is the
+    browser page or shell that owns the WebEngine profile and extension folder.
+    The Extensions manager passes itself as ``parent`` (so the popup stacks over
+    it) and the browser window as ``host`` — using the QDialog as the profile
+    host was why "Open popup"/"Options" said the profile was not ready.
+
+    The page gets the same bounded ``chrome.storage.local`` /
+    ``chrome.runtime`` / current-tab shim the content scripts receive;
+    storage writes come back through the page's
+    ``mei-capture://ext-storage`` channel.
+    """
+    from PyQt5.QtWebEngineWidgets import QWebEngineView
+    from litebrowser.browser.browser_page import BrowserPage
+
+    host = host or parent
+    profile = getattr(host, "profile", None)
+    if profile is None:
+        QMessageBox.information(parent, "Extension page", "The browser profile is not ready yet.")
+        return
+    token = extension_runtime.secrets.token_urlsafe(18)
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Extensions (.JS)")
-    dialog.resize(560, 400)
+    if title:
+        dialog_title = title
+    else:
+        dialog_title = (ext.get("action") or {}).get("default_title") or ext.get("name") or "Extension"
+    dialog.setWindowTitle(dialog_title)
+    dialog.resize(460, 560)
     dialog.setStyleSheet(_stylesheet(parent))
     layout = QVBoxLayout(dialog)
-    info = QLabel("Place .js files in the Extensions folder. Each file runs on every page unless it starts with a ==UserScript== header declaring @match / @exclude URL patterns.")
-    info.setWordWrap(True)
-    layout.addWidget(info)
-    list_widget = QListWidget()
-    layout.addWidget(list_widget)
-    ext_conf_file = os.path.join(ext_path, "extensions.json")
-    ext_config = {}
-    if os.path.exists(ext_conf_file):
-        try:
-            with open(ext_conf_file, "r", encoding="utf-8") as f:
-                ext_config = json.load(f)
-        except Exception as exc:  # noqa: BLE001  unreadable config falls back to defaults
-            get_logger("sessions_dialog").warning("could not read the extension config: %s", exc)
-    for file_name in os.listdir(ext_path) if os.path.exists(ext_path) else []:
-        if file_name.endswith(".js"):
-            item = QListWidgetItem(file_name)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if ext_config.get(file_name, False) else Qt.Unchecked)
-            list_widget.addItem(item)
+    layout.setContentsMargins(0, 0, 0, 0)
+    view = QWebEngineView(dialog)
+    page = BrowserPage(profile, view, getattr(host, "base_dir", None), host=host)
+    page._mei_ext_token = token
+    view.setPage(page)
+    layout.addWidget(view)
 
-    def save_extensions():
-        new_config = {}
-        for i in range(list_widget.count()):
-            item = list_widget.item(i)
-            new_config[item.text()] = (item.checkState() == Qt.Checked)
-        with open(ext_conf_file, "w", encoding="utf-8") as f:
-            json.dump(new_config, f, indent=4)
-        if hasattr(parent, "invalidate_extension_cache"):
-            parent.invalidate_extension_cache()
-        if hasattr(parent, "browsers"):
-            for browser in getattr(parent, "browsers", []):
+    def on_message(target):
+        try:
+            extension_runtime.handle_storage_message(host.ext_path, target, token)
+        except Exception as exc:  # noqa: BLE001  page storage errors stay local
+            get_logger("extensions_dialog").debug("extension page storage message failed: %s", exc)
+
+    page.captureActionRequested.connect(on_message)
+    if active_tab is None:
+        try:
+            browser = host.current_browser() if hasattr(host, "current_browser") else None
+            if browser is not None:
+                active_tab = {
+                    "id": 1,
+                    "windowId": 1,
+                    "active": True,
+                    "currentWindow": True,
+                    "url": browser.url().toString(),
+                    "title": browser.title(),
+                }
+        except Exception:
+            active_tab = None
+    if page_path is None:
+        html = extension_runtime.build_popup_document(
+            ext, ext.get("storage") or {}, token, active_tab=active_tab
+        )
+    else:
+        html = extension_runtime.build_extension_page_document(
+            ext, ext.get("storage") or {}, token, page_path, active_tab=active_tab
+        )
+    page.setHtml(html, QUrl("about:blank"))
+    dialog.exec_()
+
+
+def show_extensions_dialog(parent):
+    """Simple Chrome-style Extensions manager: local MV3 extensions + userscripts."""
+    # Usually called from SearchWindow, but Hub can pass an AppShell-like host
+    # whose browser_page owns ext_path. Resolve the owner once so every action
+    # (toggles, install, popup/options, remove) uses the same real host.
+    host = parent
+    if not hasattr(host, "ext_path"):
+        host = getattr(parent, "browser_page", parent)
+    ext_path = host.ext_path
+    dialog = QDialog(parent)
+    dialog.setObjectName("ExtensionsDialog")
+    dialog.setWindowTitle("Extensions")
+    dialog.resize(700, 640)
+    dialog.setStyleSheet(_stylesheet(parent))
+    layout = QVBoxLayout(dialog)
+    layout.setSpacing(8)
+
+    title = QLabel("Extensions")
+    title.setObjectName("DialogTitle")
+    layout.addWidget(title)
+    subtitle = QLabel(
+        "Add local extensions without the Chrome Web Store. Toggle an extension on or off "
+        "and it applies right away — there is no separate save step."
+    )
+    subtitle.setObjectName("MutedLabel")
+    subtitle.setWordWrap(True)
+    layout.addWidget(subtitle)
+
+    mv3_title = QLabel("Extensions")
+    mv3_title.setObjectName("SectionTitle")
+    layout.addWidget(mv3_title)
+    mv3_list = QListWidget()
+    mv3_list.setObjectName("ExtensionsList")
+    mv3_list.setMaximumHeight(150)
+    mv3_list.setToolTip("Toggle an extension on or off; changes apply immediately.")
+    layout.addWidget(mv3_list)
+    mv3_details = QLabel("")
+    mv3_details.setObjectName("MutedLabel")
+    mv3_details.setWordWrap(True)
+    mv3_details.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    layout.addWidget(mv3_details)
+    mv3_actions = QHBoxLayout()
+    mv3_actions.setSpacing(8)
+    btn_popup = ghost_button("Open popup", "Open the selected extension's popup")
+    btn_options = ghost_button("Options", "Open the selected extension's options page")
+    btn_remove_mv3 = danger_button("Remove", "Remove the selected extension and its storage")
+    mv3_actions.addWidget(btn_popup)
+    mv3_actions.addWidget(btn_options)
+    mv3_actions.addStretch(1)
+    mv3_actions.addWidget(btn_remove_mv3)
+    layout.addLayout(mv3_actions)
+
+    user_title = QLabel("Userscripts")
+    user_title.setObjectName("SectionTitle")
+    layout.addWidget(user_title)
+    user_hint = QLabel("Small scripts that change pages you visit (GreasyFork-compatible).")
+    user_hint.setObjectName("MutedLabel")
+    user_hint.setWordWrap(True)
+    layout.addWidget(user_hint)
+    list_widget = QListWidget()
+    list_widget.setObjectName("UserscriptsList")
+    layout.addWidget(list_widget, 1)
+    details_label = QLabel("")
+    details_label.setObjectName("MutedLabel")
+    details_label.setWordWrap(True)
+    details_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    layout.addWidget(details_label)
+    user_actions = QHBoxLayout()
+    user_actions.setSpacing(8)
+    btn_install_user = ghost_button(
+        "Install userscript…", "Install a userscript from a file, URL or GreasyFork"
+    )
+    btn_remove_user = danger_button("Remove", "Remove the selected userscript")
+    user_actions.addWidget(btn_install_user)
+    user_actions.addStretch(1)
+    user_actions.addWidget(btn_remove_user)
+    layout.addLayout(user_actions)
+
+    mv3_refreshing = {"on": False}
+    user_refreshing = {"on": False}
+
+    def apply_extension_change(reload=True):
+        if hasattr(host, "invalidate_extension_cache"):
+            host.invalidate_extension_cache()
+        if reload and hasattr(host, "browsers"):
+            for browser in getattr(host, "browsers", []):
                 try:
                     if browser.url().toString().startswith("http"):
                         browser.reload()
                 except Exception as exc:  # noqa: BLE001  one dead tab must not abort the rest
                     get_logger("sessions_dialog").debug("could not reload a tab after extension change: %s", exc)
-        QMessageBox.information(dialog, "Saved", "Your extensions were saved and will apply to reloaded pages.")
+
+    def show_mv3_details():
+        item = mv3_list.currentItem()
+        ext_id = item.data(Qt.UserRole) if item is not None else ""
+        ext = extension_runtime.get_extension(ext_path, ext_id) if ext_id else None
+        if not ext:
+            mv3_details.setText("")
+            btn_popup.setEnabled(False)
+            btn_options.setEnabled(False)
+            btn_remove_mv3.setEnabled(False)
+            return
+        btn_popup.setEnabled(bool(ext.get("action", {}).get("default_popup")))
+        btn_options.setEnabled(bool(ext.get("options_path")))
+        btn_remove_mv3.setEnabled(True)
+        lines = []
+        if ext.get("description"):
+            lines.append(str(ext["description"]))
+        lines.append(f"Version {ext.get('version') or '?'} · ID: {ext['id']}")
+        permissions = ", ".join(ext.get("permissions") or []) or "none"
+        lines.append(f"Permissions: {permissions}")
+        if ext.get("content_scripts"):
+            targets = sorted({match for entry in ext["content_scripts"] for match in entry.get("matches", [])})
+            lines.append("Runs on: " + ", ".join(targets))
+        if ext.get("action", {}).get("default_popup"):
+            lines.append("Popup: " + ext["action"]["default_popup"])
+        if ext.get("options_path"):
+            lines.append("Options: " + (ext.get("options_page") or ""))
+        if ext.get("dnr_rule_count"):
+            dynamic_count = int(ext.get("dynamic_rule_count") or 0)
+            static_count = max(0, int(ext["dnr_rule_count"]) - dynamic_count)
+            if dynamic_count:
+                lines.append(f"Network rules: {static_count} static + {dynamic_count} dynamic")
+            else:
+                lines.append(f"Network rules: {static_count}")
+        for label, key in (
+            ("Warnings", "warnings"),
+            ("Errors", "errors"),
+            ("Popup errors", "popup_errors"),
+            ("Options errors", "options_errors"),
+            ("Network rule errors", "dnr_errors"),
+        ):
+            if ext.get(key):
+                lines.append(label + ": " + " | ".join(ext[key]))
+        mv3_details.setText("\n".join(lines))
+
+    def refresh_mv3(select_id=""):
+        mv3_refreshing["on"] = True
+        mv3_list.blockSignals(True)
+        try:
+            mv3_list.clear()
+            extensions = extension_runtime.list_extensions(ext_path)
+            for ext in extensions:
+                label = f"{ext.get('name') or ext['id']} v{ext.get('version') or '?'}"
+                if ext.get("errors"):
+                    label += " — needs attention"
+                if ext.get("dnr_rule_count"):
+                    label += f" · rules {ext['dnr_rule_count']}"
+                item = QListWidgetItem(label)
+                flags = Qt.ItemIsSelectable | Qt.ItemIsEnabled | Qt.ItemIsUserCheckable
+                item.setFlags(flags)
+                item.setCheckState(Qt.Checked if ext.get("enabled") else Qt.Unchecked)
+                item.setData(Qt.UserRole, ext["id"])
+                tooltip = [ext.get("description") or "", f"id: {ext['id']}"]
+                for warning in ext.get("warnings") or []:
+                    tooltip.append("Warning: " + warning)
+                for error in ext.get("errors") or []:
+                    tooltip.append("Error: " + error)
+                item.setToolTip("\n".join(part for part in tooltip if part))
+                mv3_list.addItem(item)
+                if select_id and ext["id"] == select_id:
+                    mv3_list.setCurrentItem(item)
+            if not extensions:
+                empty = QListWidgetItem("No extensions installed yet. Use “Install extension…” below.")
+                empty.setFlags(Qt.NoItemFlags)
+                mv3_list.addItem(empty)
+            elif mv3_list.currentItem() is None:
+                mv3_list.setCurrentRow(0)
+        finally:
+            mv3_list.blockSignals(False)
+            mv3_refreshing["on"] = False
+        show_mv3_details()
+
+    def on_mv3_changed(item):
+        if mv3_refreshing["on"] or item is None:
+            return
+        ext_id = item.data(Qt.UserRole)
+        if not ext_id:
+            return
+        enabled = item.checkState() == Qt.Checked
+        try:
+            extension_runtime.set_enabled(ext_path, ext_id, enabled)
+        except Exception as exc:  # noqa: BLE001  show write failure, restore state
+            QMessageBox.warning(dialog, "Extensions", str(exc))
+            refresh_mv3(select_id=ext_id)
+            return
+        apply_extension_change(reload=True)
+
+    def refresh_list(select_name=""):
+        user_refreshing["on"] = True
+        list_widget.blockSignals(True)
+        try:
+            list_widget.clear()
+            scripts = userscript_service.list_scripts(ext_path)
+            for script in scripts:
+                label = f"{script.get('name') or script['file_name']}"
+                if script.get("version"):
+                    label += f" v{script['version']}"
+                if script.get("errors"):
+                    label += " — needs attention"
+                item = QListWidgetItem(label)
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked if script.get("enabled") else Qt.Unchecked)
+                item.setData(Qt.UserRole, script["file_name"])
+                tooltip_lines = [script["file_name"]]
+                targets = ", ".join(script.get("matches") or []) or "all pages"
+                tooltip_lines.append("Runs on: " + targets)
+                if script.get("description"):
+                    tooltip_lines.append(script["description"])
+                if script.get("namespace"):
+                    tooltip_lines.append("namespace: " + script["namespace"])
+                if script.get("errors"):
+                    tooltip_lines.append("Errors: " + " ".join(script["errors"]))
+                if script.get("warnings"):
+                    tooltip_lines.append("Warnings: " + " ".join(script["warnings"]))
+                item.setToolTip("\n".join(tooltip_lines))
+                list_widget.addItem(item)
+                if select_name and script["file_name"] == select_name:
+                    list_widget.setCurrentItem(item)
+            if not scripts:
+                empty = QListWidgetItem("No userscripts installed yet.")
+                empty.setFlags(Qt.NoItemFlags)
+                list_widget.addItem(empty)
+            elif list_widget.currentItem() is None:
+                list_widget.setCurrentRow(0)
+        finally:
+            list_widget.blockSignals(False)
+            user_refreshing["on"] = False
+        show_selected_details()
+
+    def show_selected_details():
+        item = list_widget.currentItem()
+        file_name = item.data(Qt.UserRole) if item is not None else ""
+        script = userscript_service.get_script(ext_path, file_name) if file_name else None
+        if script is None:
+            details_label.setText("")
+            btn_remove_user.setEnabled(False)
+            return
+        btn_remove_user.setEnabled(True)
+        parts = [
+            script["file_name"],
+            "runs on: " + (", ".join(script.get("matches") or []) or "all pages"),
+            "run-at: " + (script.get("run_at") or "document-idle"),
+            "world: " + (script.get("world") or "isolated"),
+        ]
+        if script.get("description"):
+            parts.insert(0, script["description"])
+        if script.get("grants"):
+            parts.append("grant: " + ", ".join(script["grants"]))
+        if script.get("requires"):
+            parts.append("requires: " + ", ".join(script["requires"]))
+        if script.get("errors"):
+            parts.append("ERRORS: " + " ".join(script["errors"]))
+        if script.get("warnings"):
+            parts.append("WARNINGS: " + " ".join(script["warnings"]))
+        details_label.setText("\n".join(parts))
+
+    def on_user_changed(item):
+        if user_refreshing["on"] or item is None:
+            return
+        file_name = item.data(Qt.UserRole)
+        if not file_name:
+            return
+        enabled = item.checkState() == Qt.Checked
+        try:
+            userscript_service.set_enabled(ext_path, file_name, enabled)
+        except Exception as exc:  # noqa: BLE001  show write failure, restore state
+            QMessageBox.warning(dialog, "Extensions", str(exc))
+            refresh_list(select_name=file_name)
+            return
+        apply_extension_change(reload=True)
+
+    mv3_list.currentItemChanged.connect(lambda *_args: show_mv3_details())
+    mv3_list.itemChanged.connect(on_mv3_changed)
+    list_widget.currentItemChanged.connect(lambda *_args: show_selected_details())
+    list_widget.itemChanged.connect(on_user_changed)
+
+    def install_mv3_folder():
+        folder = QFileDialog.getExistingDirectory(
+            dialog,
+            "Load unpacked extension (folder with manifest.json)",
+            "",
+        )
+        if not folder:
+            return
+        try:
+            installed = extension_runtime.install_extension(ext_path, folder, enable=True)
+        except Exception as exc:  # noqa: BLE001  show validation/copy errors to the user
+            QMessageBox.warning(dialog, "Install extension", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_mv3(installed["id"])
+        QMessageBox.information(
+            dialog,
+            "Extension installed",
+            f"Installed {installed['name']} v{installed['version']}.\n"
+            + ("\n".join(installed.get("warnings") or [])),
+        )
+
+    def install_mv3_crx():
+        path, _ = QFileDialog.getOpenFileName(
+            dialog,
+            "Install extension from .crx",
+            "",
+            "Chrome extension package (*.crx);;All files (*.*)",
+        )
+        if not path:
+            return
+        try:
+            installed = extension_runtime.install_extension_from_crx(ext_path, path, enable=True)
+        except Exception as exc:  # noqa: BLE001  show validation/zip errors to the user
+            QMessageBox.warning(dialog, "Install extension", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_mv3(installed["id"])
+        QMessageBox.information(
+            dialog,
+            "Extension installed",
+            f"Installed {installed['name']} v{installed['version']} from a local .crx.\n"
+            "The CRX signature was not verified; review the source before enabling it.\n"
+            + ("\n".join(installed.get("warnings") or [])),
+        )
+
+    def open_mv3_popup():
+        item = mv3_list.currentItem()
+        ext_id = item.data(Qt.UserRole) if item is not None else ""
+        ext = extension_runtime.get_extension(ext_path, ext_id) if ext_id else None
+        if not ext:
+            return
+        if not ext.get("action", {}).get("default_popup"):
+            QMessageBox.information(dialog, "Extension popup", "This extension has no popup.")
+            return
+        show_extension_popup(dialog, ext, host=host)
+
+    def open_mv3_options():
+        item = mv3_list.currentItem()
+        ext_id = item.data(Qt.UserRole) if item is not None else ""
+        ext = extension_runtime.get_extension(ext_path, ext_id) if ext_id else None
+        if not ext:
+            return
+        options_path = ext.get("options_path") or ""
+        if not options_path:
+            QMessageBox.information(dialog, "Extension options", "This extension has no options page.")
+            return
+        show_extension_popup(
+            dialog,
+            ext,
+            page_path=options_path,
+            title=f"Options — {ext.get('name') or ext_id}",
+            host=host,
+        )
+
+    def remove_mv3():
+        item = mv3_list.currentItem()
+        ext_id = item.data(Qt.UserRole) if item is not None else ""
+        if not ext_id:
+            return
+        answer = QMessageBox.question(
+            dialog,
+            "Remove extension",
+            "Remove this extension and its extension storage from this profile?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            extension_runtime.remove_extension(ext_path, ext_id)
+        except Exception as exc:  # noqa: BLE001  filesystem failure is shown
+            QMessageBox.warning(dialog, "Extensions", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_mv3()
+
+    def show_install_menu():
+        menu = QMenu(dialog)
+        menu.addAction("Load unpacked folder…").triggered.connect(install_mv3_folder)
+        menu.addAction("Install .crx file…").triggered.connect(install_mv3_crx)
+        menu.exec_(btn_install.mapToGlobal(btn_install.rect().bottomLeft()))
+
+    def install_file():
+        path, _ = QFileDialog.getOpenFileName(
+            dialog,
+            "Install userscript",
+            "",
+            "Userscripts (*.js);;All files (*.*)",
+        )
+        if not path:
+            return
+        try:
+            installed = userscript_service.install_from_file(ext_path, path)
+        except Exception as exc:  # noqa: BLE001  show validation/read errors to the user
+            QMessageBox.warning(dialog, "Install userscript", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_list(installed["file_name"])
+        QMessageBox.information(
+            dialog,
+            "Userscript installed",
+            f"Installed {installed['name']} as {installed['file_name']}.",
+        )
+
+    def install_url():
+        url, ok = QInputDialog.getText(
+            dialog,
+            "Install userscript from URL",
+            "Script URL (https://…/example.user.js):",
+        )
+        if not ok or not str(url).strip():
+            return
+        try:
+            installed = userscript_service.install_from_url(ext_path, url)
+        except Exception as exc:  # noqa: BLE001  validation/network errors are shown, never swallowed
+            QMessageBox.warning(dialog, "Install userscript", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_list(installed["file_name"])
+        QMessageBox.information(
+            dialog,
+            "Userscript installed",
+            f"Installed {installed['name']} as {installed['file_name']}.",
+        )
+
+    def browse_greasyfork():
         dialog.accept()
+        tab_manager = getattr(host, "tab_manager", None) or getattr(parent, "tab_manager", None)
+        if tab_manager is not None:
+            tab_manager.add_tab(QUrl("https://greasyfork.org/vi"), "GreasyFork", is_active=True)
 
     def make_sample():
-        sample_path = os.path.join(ext_path, "SimpleAdblock.js")
-        with open(sample_path, "w", encoding="utf-8") as f:
-            f.write("""// ==UserScript==
+        sample = """// ==UserScript==
 // @name        Simple Adblock
+// @version     1.0
 // @match       *://*/*
 // ==/UserScript==
 (function() {
-    var badElems = document.querySelectorAll('iframe, .ads, [id*=\"ad-\"], [class*=\"banner\"]');
-    badElems.forEach(e => e.style.display = \"none\");
-})();""")
-        list_widget.addItem(QListWidgetItem("SimpleAdblock.js"))
-        item = list_widget.item(list_widget.count() - 1)
-        item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-        item.setCheckState(Qt.Checked)
+    var badElems = document.querySelectorAll('iframe, .ads, [id*="ad-"], [class*="banner"]');
+    badElems.forEach(e => e.style.display = "none");
+})();"""
+        try:
+            installed = userscript_service.install_from_text(
+                ext_path, "Simple Adblock.user.js", sample
+            )
+        except Exception as exc:  # noqa: BLE001  show a sample-install failure
+            QMessageBox.warning(dialog, "Extensions", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_list(installed["file_name"])
 
-    # Saving is the only thing that must be pressed; the sample script, the
-    # script gallery and the folder are all occasional detours.
-    btn_save = primary_button("Save options")
-    btn_save.clicked.connect(save_extensions)
-    dialog_footer(
-        layout,
-        primary=btn_save,
-        menu=(
-            ("Create an adblock sample (.js)", make_sample),
-            ("Browse GreasyFork…", lambda: [dialog.accept(), parent.tab_manager.add_tab(QUrl("https://greasyfork.org/vi"), "GreasyFork", is_active=True)]),
-            ("Open the extensions folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(ext_path))),
-        ),
+    def remove_selected():
+        item = list_widget.currentItem()
+        file_name = item.data(Qt.UserRole) if item is not None else ""
+        if not file_name:
+            return
+        answer = QMessageBox.question(
+            dialog,
+            "Remove userscript",
+            f"Delete {file_name} from the extensions folder?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            userscript_service.remove_script(ext_path, file_name)
+        except Exception as exc:  # noqa: BLE001  filesystem failure is shown
+            QMessageBox.warning(dialog, "Extensions", str(exc))
+            return
+        apply_extension_change(reload=True)
+        refresh_list()
+
+    def show_user_install_menu():
+        menu = QMenu(dialog)
+        menu.addAction("From file…").triggered.connect(install_file)
+        menu.addAction("From URL…").triggered.connect(install_url)
+        menu.addAction("Browse GreasyFork…").triggered.connect(browse_greasyfork)
+        menu.addAction("Create an adblock sample (.js)").triggered.connect(make_sample)
+        menu.exec_(btn_install_user.mapToGlobal(btn_install_user.rect().bottomLeft()))
+
+    btn_popup.clicked.connect(open_mv3_popup)
+    btn_options.clicked.connect(open_mv3_options)
+    btn_remove_mv3.clicked.connect(remove_mv3)
+    btn_remove_user.clicked.connect(remove_selected)
+    btn_install_user.clicked.connect(show_user_install_menu)
+
+    btn_install = primary_button(
+        "Install extension…", "Add a local Chrome-style extension from a folder or .crx file"
     )
+    btn_install.clicked.connect(show_install_menu)
+    dialog_footer(layout, primary=btn_install)
+    refresh_list()
+    refresh_mv3()
     dialog.exec_()
-
 
 def show_tab_sets_dialog(parent):
     """List saved tab collections; open or delete them."""

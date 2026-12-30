@@ -40,6 +40,10 @@ an unlocked session, and anonymity against a global network observer.
 | Update tampering | Signature against pinned keys | `services/update_signature.py`, `update_keys.py` |
 | Local file exfiltration via `file://` | Trusted-folder policy + explicit prompt | `browser/local_content_policy.py` |
 | Fingerprinting | Low-entropy Client Hints stripped outside sign-in origins; no JS spoofing | `browser/adblock.py`, `engine_identity.py` |
+| Malicious extension package (zip/crx) | Size/member/expansion caps, path validation/refusal of encrypted entries, token-gated storage, private refusal; CRX signature is NOT verified (documented) | `services/extension_runtime.py` |
+| Malicious static DNR rules / ReDoS regex | Rule count/file/pattern caps, safe regex subset (no groups/alternation/lookarounds/backrefs, max 6 quantifiers), condition key allowlist | `extension_runtime.py`, `adblock.py` |
+| Page text leaked by translation | Explicit once-per-profile consent (never persisted in private), bounded batches only visible text, no HTML/cookies/credentials | `translation_service.py`, `window_webtools_mixins.py` |
+| LAN bridge eavesdrop / MITM | Optional TLS 1.2+ with profile-local self-signed P-256 cert and `MEI2` SPKI pin; default remains plaintext HTTP (documented risk); Android must verify pin, extension needs OS trust | `services/bridge_tls.py`, `android_bridge_service.py` |
 
 ## Entry points (attack surface)
 
@@ -60,10 +64,21 @@ an unlocked session, and anonymity against a global network observer.
    startup; the VPN hub says so. The leak test compares the browser's visible IP with the
    direct path — it does not test DNS resolution or WebRTC candidates (F-18).
 2. **App-level `safe_http` features do not use the proxy**; they refuse rather than bypass.
-3. **Userscripts/extensions run in the page's main world** (F-24). There is no isolated
-   world; do not hand them secrets.
+3. **Userscripts and local MV3 extension content scripts default to the isolated
+   `UserWorld`** (ADR-0015/ADR-0020); page-global opt-ins (`@grant none`,
+   `@mei-world main`) and DOM-mutating app scripts stay main-world by design
+   (F-38). Extension code and userscripts remain untrusted user code: never
+   hand them vault values or native handles. CRX signatures are not verified.
 4. **Python/Qt cannot guarantee memory zeroization.** The vault limits exposure (Fernet
    objects, no logging, no clipboard auto-copy) but does not claim secure erasure.
-5. **Qt patch stream** is pinned to a floor (currently 146 for Qt 6.11.0) and gated in CI;
+5. **Qt patch stream** is pinned to a floor (currently 158 for WebEngine 6.140.1) and gated in CI;
    the bundled Chromium is whatever Qt ships.
 6. **Non-Windows secret storage is owner-only files**, stated in the UI/status.
+7. **LAN bridge defaults to plaintext HTTP** (F-35 residual risk); optional TLS/SPKI
+   mode (`MEI2`) is available but extension `fetch` cannot custom-pin a self-signed cert,
+   so MEI2 from the extension needs OS/browser trust.
+8. **Inline translation is online-only** and sends visible page text to Google after
+   consent; native HTML5 PiP is unavailable so the media mini-player is a fallback.
+9. **Evidence tools are smoke evidence**: site matrix / auth diagnostics / short soak /
+   memory compare do not equal WPT, a real-account login/passkey ceremony, or 8–72 h
+   stability.

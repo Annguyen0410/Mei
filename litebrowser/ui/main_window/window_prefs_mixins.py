@@ -369,6 +369,23 @@ class PerfPrefsMixin:
         limit_row.addWidget(limit_lbl)
         layout.addLayout(limit_row)
 
+        chk_adaptive = QtWidgets.QCheckBox("Adaptive live-tab limit (scale the limit with current RAM)")
+        chk_adaptive.setChecked(prefs.get_adaptive_hibernation(self.base_dir))
+        chk_adaptive.setToolTip(
+            "Trims the live-tab limit under memory pressure and allows two extra live tabs when RAM is low. "
+            "Unlimited stays unlimited."
+        )
+
+        def _apply_adaptive(checked):
+            try:
+                prefs.set_adaptive_hibernation(self.base_dir, bool(checked))
+                self.tab_manager._enforce_background_hibernation(active_index=self.tab_list.currentRow())
+            except Exception as exc:
+                _log.warning("could not persist adaptive hibernation: %s", exc)
+
+        chk_adaptive.toggled.connect(_apply_adaptive)
+        layout.addWidget(chk_adaptive)
+
         # --- RAM-saver threshold ---
         thresh_row = QHBoxLayout()
         thresh_spin = QSpinBox()

@@ -1,11 +1,32 @@
 {
   "manifest_version": 3,
   "name": "Mei Window Tab Bridge",
-  "version": "1.4.0",
+  "version": "1.7.0",
   "description": "Send the current tab or selection straight into Mei, or capture every open tab from Chrome / Opera GX — split by window/screen — and export as JSON or ZIP.",
-  "permissions": ["activeTab", "storage", "downloads", "scripting"],
+  "permissions": ["activeTab", "contextMenus", "storage", "downloads", "scripting"],
   "host_permissions": [],
-  "optional_host_permissions": ["http://*/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+M" },
+      "description": "Open the Mei Bridge popup"
+    },
+    "save-page-to-mei": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Save the current page to Mei's reading list"
+    },
+    "save-selection-to-mei": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Save the selected text as a highlight in Mei"
+    },
+    "create-task-from-page": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "Create a task in Mei from the current page"
+    }
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none';"
   },

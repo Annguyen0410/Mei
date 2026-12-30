@@ -1,0 +1,84 @@
+{
+  "tool": "tools/update_signing_evidence.py",
+  "generated_at": "2026-12-30T19:16:23+00:00",
+  "product_version": "1.3.4.0",
+  "pinned_key_id": "mei-release-2026b",
+  "pinned_public_key_fingerprint_b64": "wzF8s2ZH/LhUx6SwNpAEC+6wc6et1j485YSIhljgUXc=",
+  "signing_configured": true,
+  "pinned_key_private_half_available_locally": false,
+  "real_pinned_key_signature_tested": false,
+  "real_pinned_key_signature_note": "Private half lives only in external CI secrets; local evidence uses an ephemeral Ed25519 key and patches the trust map in-process for the test.",
+  "authenticode": {
+    "path": "D:\\Code folder\\WEBAPP - New browser\\new browser\\dist\\Mei.exe",
+    "checked": true,
+    "status": "NotSigned"
+  },
+  "checks": [
+    {
+      "name": "pinned_public_key_valid_32_bytes",
+      "ok": true,
+      "detail": "key_id=mei-release-2026b raw_bytes=32 revoked=0"
+    },
+    {
+      "name": "revoked_key_set_empty",
+      "ok": true,
+      "detail": "no revoked ids pinned in this build"
+    },
+    {
+      "name": "unsigned_dry_run_marked_development_only",
+      "ok": true,
+      "detail": "signature_status=unsigned-dry-run development_only=True"
+    },
+    {
+      "name": "unsigned_manifest_refused_by_pinned_trust",
+      "ok": true,
+      "detail": "This update manifest does not name a signing key (key_id). Refusing it."
+    },
+    {
+      "name": "require_signature_without_env_refused",
+      "ok": true,
+      "detail": "Stable publication requires MEI_UPDATE_KEY_ID and MEI_UPDATE_SIGNING_KEY; no manifest was uploaded."
+    },
+    {
+      "name": "half_configured_signing_env_refused",
+      "ok": true,
+      "detail": "key_only=Set both MEI_UPDATE_KEY_ID and MEI_UPDATE_SIGNING_KEY, or neither; half-configured update signing is secret_only=Set both MEI_UPDATE_KEY_ID and MEI_UPDATE_SIGNING_KEY, or neither; half-configured update signing is"
+    },
+    {
+      "name": "ephemeral_sign_verify_round_trip",
+      "ok": true,
+      "detail": "key_id=ephemeral-evidence-key sha256=f25693c2da931f70\u2026"
+    },
+    {
+      "name": "tampered_manifest_refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong_signing_key_refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "revoked_ephemeral_key_refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ephemeral_manifest_untrusted_by_shipped_pin",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "unknown_key_id_refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "missing_key_id_refused",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "ok": true
+}

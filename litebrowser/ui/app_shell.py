@@ -146,6 +146,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self._unlocked_spaces = set()
         security.on_lock(self.profile_dir, self._relock_private_spaces)
         self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="shell")
+        self._folder_auto_sync_running = False
+        self._folder_auto_sync_timer = QTimer(self)
+        self._folder_auto_sync_timer.timeout.connect(self._auto_folder_sync)
+        self._configure_folder_auto_sync()
         self._update_check_running = False
         self._update_install_running = False
         self._pending_update_info = None
@@ -248,11 +252,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # Inline feature finder: typing any letters in the omnibar drops a
         # live list of matching workspaces / personal pages / sites / commands
         # right under the box; Enter or a click jumps to the feature.
-        from litebrowser.ui.dialogs.shell_palette import (
-            _build_entries as _build_feature_entries,
-        )
-
-        self._feature_entries = _build_feature_entries(self)
+        # The registry is assembled lazily: building it scans bundled sites and
+        # commands, which delayed every shell's startup for a popup most users
+        # do not open during the first second.
+        self._feature_entries = None
         # A plain child overlay (NOT Qt.Popup — that grabs the keyboard and
         # steals typing focus from the omnibar). Outside clicks are closed via
         # the app-level event filter below.
@@ -268,7 +271,10 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # brand mark, until the first outside click dismissed it.
         self._feature_popup.hide()
         self.omnibar.installEventFilter(self)
-        QApplication.instance().installEventFilter(self)
+        # Installed after first paint in _deferred_init: an application-wide
+        # filter sees every Qt event, and ~18k construction-time events per
+        # shell were paying a Python call each in startup profiling.
+        self._app_filter_installed = False
         top_layout.addWidget(self.omnibar, 1)
 
         # Keyboard-first shell: Ctrl+K jumps to the omnibar, Ctrl+1..7 switch
@@ -280,6 +286,14 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         for _index, _name in enumerate(_workspace_order, start=1):
             _shortcut = QShortcut(QKeySequence("Ctrl+%d" % _index), self)
             _shortcut.activated.connect(lambda _n=_name: self.switch_workspace(_n))
+
+        # One front door for every tool: numbered sections + searchable help.
+        self.btn_hub = QPushButton("☰  Hub")
+        self.btn_hub.setObjectName("QuietButton")
+        self.btn_hub.setAccessibleName("Mei Hub")
+        self.btn_hub.setToolTip("Mei Hub — every browser tool in one place (F1)")
+        self.btn_hub.clicked.connect(self.open_mei_hub)
+        top_layout.addWidget(self.btn_hub)
 
         # Quiet verbs: the two global actions read as ink on paper, not as
         # filled dashboard buttons competing with the workspace.
@@ -553,11 +567,6 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         # only the primary workspace ran this deferred pass, leaving the second
         # window looking like an unstyled collection of default Qt controls.
         QTimer.singleShot(50, self._deferred_init)
-        # Every visible string is selectable/copyable: labels highlight with
-        # the mouse, buttons get a right-click "Copy text" menu.
-        from litebrowser.ui.textselect import enable_text_selection
-
-        enable_text_selection(self)
         self._refresh_search_icon()
 
     def _dialog_stylesheet(self):
@@ -577,6 +586,22 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         pill.move(x, 16)
         pill.raise_()
 
+    def open_mei_hub(self):
+        """Open Mei Hub: all browser tools in numbered sections plus help."""
+        from litebrowser.ui import dialogs
+
+        dialogs.show_browser_control_center(self)
+
+    def _get_feature_entries(self):
+        """Build (once) the palette/omnibar feature registry on first use."""
+        entries = getattr(self, "_feature_entries", None)
+        if entries is None:
+            from litebrowser.ui.dialogs.shell_palette import _build_entries
+
+            entries = _build_entries(self)
+            self._feature_entries = entries
+        return entries
+
     def open_command_palette(self):
         """Open the full searchable command palette (Ctrl+Shift+P)."""
         from litebrowser.ui.dialogs.command_palette import CommandPaletteDialog
@@ -585,7 +610,7 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         dialog = CommandPaletteDialog(
             self,
             base_dir=self.profile_dir,
-            entries=self._feature_entries,
+            entries=self._get_feature_entries(),
             on_execute=self._execute_shell_palette,
         )
         dialog.exec_()
@@ -1040,6 +1065,16 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
     def _deferred_init(self):
         self.refresh_shell()
         self._refresh_taskbar_icon()
+        # Every visible string is selectable/copyable: labels highlight with
+        # the mouse, buttons get a right-click "Copy text" menu. Deferred until
+        # after the first paint: walking hundreds of labels found at startup
+        # cost ~70ms per shell before a single window was visible.
+        from litebrowser.ui.textselect import enable_text_selection
+
+        enable_text_selection(self)
+        if not getattr(self, "_closing", False) and not getattr(self, "_app_filter_installed", False):
+            QApplication.instance().installEventFilter(self)
+            self._app_filter_installed = True
         if self.window_slot == "primary":
             QTimer.singleShot(1500, self._startup_update_check)
             # First-run wizard: once per profile, skippable at every step.
@@ -1703,7 +1738,9 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         self.browser_page.shutdown()
         self.ai_page.shutdown()
         self.personal_page.shutdown()
-        QApplication.instance().removeEventFilter(self)
+        if getattr(self, "_app_filter_installed", False):
+            QApplication.instance().removeEventFilter(self)
+            self._app_filter_installed = False
         if getattr(self, "_hotkey_msg_id", None) is not None:
             try:
                 import ctypes

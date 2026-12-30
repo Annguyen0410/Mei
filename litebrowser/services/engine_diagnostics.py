@@ -75,8 +75,8 @@ def collect(ui: dict | None = None, environ=None) -> dict:
     facts = dict(ui or {})
     chromium = _clean(facts.get("chromium"))
     major = chromium_major(chromium)
-    # The Chromium base is not the patch level: Qt ships 6.11.0 with security
-    # version 146 and 6.11.3 with 155, both on base 140 (core/engine_security.py).
+    # The Chromium base is not the patch level: Qt ships 6.11.3 with security
+    # version 155 and 6.140.1 with 158, both on base 140 (core/engine_security.py).
     webengine = _clean(facts.get("qtwebengine"))
     security = engine_security.security_version_for(webengine)
     version = product.APP_VERSION
@@ -108,7 +108,7 @@ def collect(ui: dict | None = None, environ=None) -> dict:
         warnings.append(
             f"Chromium {major} is below the supported floor ({MIN_SUPPORTED_CHROMIUM}). "
             "Modern sign-in, WebAuthn and many JavaScript APIs will refuse it. "
-            "Install PyQt6-WebEngine 6.11 (Chromium 140)."
+            "Install PyQt6-WebEngine 6.140 (Chromium 140)."
         )
     if str(report["PyQt binding"]).startswith("PyQt6"):
         if security is None:

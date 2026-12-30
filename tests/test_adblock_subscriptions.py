@@ -192,10 +192,15 @@ class TestBounds(_Base):
 
     def test_the_parser_skips_unsupported_syntax_instead_of_guessing(self):
         rules, error = adblock._bounded_rules(
-            b"! comment\n[Adblock Plus 2.0]\n##.cosmetic\n/ads[0-9]+/\n||good.example^\n".decode()
+            b"! comment\n[Adblock Plus 2.0]\n##.cosmetic\n/(ads|alt)[0-9]+/\n||good.example^\n".decode()
         )
         self.assertEqual(error, "")
         self.assertEqual(rules, ["||good.example^"])
+        safe_rules, safe_error = adblock._bounded_rules(
+            "/ads[0-9]+/\n||good.example^\n"
+        )
+        self.assertEqual(safe_error, "")
+        self.assertEqual(safe_rules, ["/ads[0-9]+/", "||good.example^"])
 
     def test_filter_file_reading_is_bounded(self):
         path = os.path.join(self._tmp.name, "filters.txt")

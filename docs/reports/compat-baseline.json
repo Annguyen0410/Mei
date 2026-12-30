@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "facts": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.140.1 Chrome/140.0.0.0 Safari/537.36",
+    "ua_brands": [
+      "Not=A?Brand 24",
+      "Chromium 140"
+    ],
+    "ua_mobile": false,
+    "ua_platform": "Windows",
+    "language": "en",
+    "languages_count": 1,
+    "hardware_concurrency": 12,
+    "device_memory": 8,
+    "online": true,
+    "cookie_enabled": true,
+    "secure_context": true,
+    "local_storage": true,
+    "session_storage": true,
+    "indexed_db": true,
+    "service_worker": true,
+    "cache_storage": true,
+    "codecs": {
+      "h264": "",
+      "aac": "",
+      "webm_vp9": "probably",
+      "webm_vp8": "probably",
+      "opus": "probably",
+      "hevc": ""
+    },
+    "mse": {
+      "present": true,
+      "h264": false,
+      "vp9": true
+    },
+    "eme_api": true,
+    "eme": {
+      "widevine": "unsupported: NotSupportedError",
+      "playready": "unsupported: NotSupportedError"
+    },
+    "webauthn": {
+      "public_key_credential": true,
+      "credentials_api": true,
+      "platform_authenticator_available": true,
+      "conditional_mediation_supported": true
+    },
+    "file_system_access": true,
+    "web_share": false,
+    "clipboard": true,
+    "payment_request": false,
+    "webgpu": true,
+    "webgl": false,
+    "picture_in_picture": false,
+    "fullscreen": false,
+    "css": {
+      "has": true,
+      "grid": true,
+      "has_selector": true,
+      "container_queries": true
+    },
+    "intl_segments": true,
+    "dark_mode_media": true,
+    "status": "ok"
+  },
+  "error": null
+}

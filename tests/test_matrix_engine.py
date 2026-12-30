@@ -17,6 +17,8 @@ KNOWN_VERSIONS = {
     "6.11.1": (140, 148),
     "6.11.2": (140, 151),
     "6.11.3": (140, 155),
+    "6.140.0": (140, 157),
+    "6.140.1": (140, 158),
 }
 
 
@@ -31,18 +33,24 @@ def test_every_known_runtime_shares_the_611_chromium_base(version, expected):
     assert expected[0] == engine_security.CHROMIUM_BASE == 140
 
 
-@pytest.mark.parametrize("version,security", [("6.11.0", 146), ("6.11.3", 155)])
-def test_a_known_runtime_meets_the_shipped_floor(version, security):
-    assert engine_security.meets_floor(security)
-    assert engine_security.meets_floor(security, engine_security.MIN_SECURITY_VERSION)
+def test_the_pinned_runtime_meets_the_shipped_floor():
+    assert engine_security.MIN_SECURITY_VERSION == 158
+    assert engine_security.meets_floor(engine_security.security_version_for("6.140.1"))
+    assert engine_security.meets_floor(158, engine_security.MIN_SECURITY_VERSION)
 
 
-@pytest.mark.parametrize("raw", [" 6.11.0 ", "\t6.11.2\n", "6.11.3 "])
+@pytest.mark.parametrize("version", ["6.11.0", "6.11.1", "6.11.2", "6.11.3", "6.140.0"])
+def test_runtimes_below_the_current_floor_do_not_pass(version):
+    assert engine_security.security_version_for(version) is not None
+    assert not engine_security.meets_floor(engine_security.security_version_for(version))
+
+
+@pytest.mark.parametrize("raw", [" 6.11.0 ", "\t6.11.2\n", "6.11.3 ", " 6.140.1 "])
 def test_surrounding_whitespace_does_not_change_the_lookup(raw):
     assert engine_security.known_engine(raw) is not None
 
 
-@pytest.mark.parametrize("unknown", ["6.11.4", "6.12.0", "5.15.2", "", None, "9.9.9", "six.eleven"])
+@pytest.mark.parametrize("unknown", ["6.11.4", "6.12.0", "6.140.2", "5.15.2", "", None, "9.9.9", "six.eleven"])
 def test_an_unknown_runtime_is_unknown_not_a_guess(unknown):
     assert engine_security.known_engine(unknown) is None
     assert engine_security.security_version_for(unknown) is None
@@ -69,9 +77,9 @@ def test_meets_floor_table(security, floor, expected):
     assert engine_security.meets_floor(security, floor) is expected
 
 
-def test_the_floor_is_not_below_the_oldest_shippable_runtime():
-    # 6.11.0 is the oldest runtime the pinned wheel can resolve to (146).
-    assert engine_security.MIN_SECURITY_VERSION >= KNOWN_VERSIONS["6.11.0"][1]
+def test_the_floor_is_not_below_the_pinned_runtime():
+    # The pinned wheel resolves to QtWebEngine 6.140.1 (security version 158).
+    assert engine_security.MIN_SECURITY_VERSION >= KNOWN_VERSIONS["6.140.1"][1]
 
 
 # ------------------------------------------------------------ chromium parsing
@@ -143,9 +151,9 @@ def test_acceleration_is_unknown_without_a_disable_flag(flags):
 def _facts(**overrides):
     facts = {
         "binding": "PyQt6",
-        "qt": "6.11.0",
-        "qtwebengine": "6.11.0",
-        "chromium": "140.0.7339.225",
+        "qt": "6.12.0",
+        "qtwebengine": "6.140.1",
+        "chromium": "140.0.7339.264",
         "gpu_backend": "auto",
         "profile": "default",
         "user_agent": "Mozilla/5.0",
@@ -157,9 +165,9 @@ def _facts(**overrides):
 def test_a_current_engine_reports_no_warnings():
     report = engine_diagnostics.collect(_facts(), environ={})
     assert report["Warnings"] == []
-    assert report["Chromium security version"] == "146"
+    assert report["Chromium security version"] == "158"
     assert report["Chromium major"] == "140"
-    assert report["Chromium security patch"] == "140.0.7339.225"
+    assert report["Chromium security patch"] == "140.0.7339.264"
     assert report["Mei version"] == product.APP_VERSION
 
 
@@ -234,8 +242,8 @@ def test_a_disabled_sandbox_is_a_warning():
 
 
 def test_a_lower_but_known_patch_level_is_reported_against_the_floor(monkeypatch):
-    # Pretend the floor moved past 6.11.0: the build must say so, not pass silently.
-    monkeypatch.setattr(engine_security, "MIN_SECURITY_VERSION", 155)
+    # Pretend the floor moved past 6.140.1: the build must say so, not pass silently.
+    monkeypatch.setattr(engine_security, "MIN_SECURITY_VERSION", 159)
     report = engine_diagnostics.collect(_facts(), environ={})
     assert any("below the required" in warn for warn in report["Warnings"])
 
@@ -249,7 +257,7 @@ def test_missing_facts_render_as_unknown_not_empty():
 def test_format_report_lists_every_fact_and_the_warning_section():
     text = engine_diagnostics.format_report(engine_diagnostics.collect(_facts(), environ={}))
     assert "Mei version:" in text
-    assert "Chromium security version: 146" in text
+    assert "Chromium security version: 158" in text
     assert "Warnings: none" in text
 
 

@@ -1,9 +1,233 @@
 # Mei Tea Room Edition
 
-Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt6 + QtWebEngine (the `from PyQt5` imports are shimmed onto PyQt6 by `litebrowser/qt_compat.py`; production engine PyQt6 6.11.0 / Qt 6.11.0 / Chromium 140.0.7339.225), not just an ordinary browsing window.
+Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt6 + QtWebEngine (the `from PyQt5` imports are shimmed onto PyQt6 by `litebrowser/qt_compat.py`; production engine PyQt6 6.12.2 / Qt 6.12.0 / QtWebEngine 6.140.1 / Chromium 140.0.7339.264, security stream 158), not just an ordinary browsing window.
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.4.0 — Mass QA pass, product fixes and release-readiness evidence
+>
+> - **21,307-test automated matrix.** Added five mass suites on top of the
+>   4,343-test baseline: `tests/test_mass_combinations.py` (12,455 combinations:
+>   themes/accents, command registry, URL/HTML helpers, adblock/DNR/cosmetic
+>   matching, extension/userscript manifests, password origins, translation,
+>   FSRS, focus/routine/highlight/task/note services and more),
+>   `tests/test_mass_prefs_services.py` (2,545), `tests/test_mass_core_matrix.py`
+>   (1,157), `tests/test_mass_ui_matrix.py` (528: every button in 34 dialogs and
+>   4 shell pages clicked alone, after hostile input, twice, and via safe
+>   verbs/toggles/combos with modal/file/network calls stubbed), and
+>   `tests/test_mass_service_flows.py` (218 fresh-profile service flows).
+> - **English defaults everywhere.** The desktop UI, help and shipped web
+>   surfaces were already English (`tests/test_english_interfaces.py`); the
+>   remaining locale defaults now match: inline/selection translation targets
+>   **English (`en`)** by default, Google/Bing translate tabs open with `tl=en`/
+>   `to=en`, and web spellcheck uses **`en-US`** only. Accept-Language was already
+>   `en-US,en;q=0.9`. Personal bundled-site content and user notes are untouched.
+> - **Fixes found by the matrix.** `Settings → Manage paired devices…` no
+>   longer raises `AttributeError` (`SettingsPage._open_device_manager` now
+>   passes `shell.profile_dir`); `adblock._matches_domain` lowercases the host,
+>   `_compile_dnr_url_filter` rejects empty bodies and `_compile_dnr_rule`
+>   rejects malformed raw filters; `local_content_policy.is_file_url` rejects
+>   non-string values instead of raising.
+> - **Release evidence tools (reproducible, no secrets committed).**
+>   `tools/scan_secrets.py` scans public files for key/token shapes;
+>   `tools/update_signing_evidence.py` checks the pinned Ed25519 trust anchor
+>   and exercises sign/verify/tamper/wrong-key/revocation refusal with an
+>   ephemeral in-memory key; `tools/data_safety_evidence.py` exercises backup
+>   verification, secret exclusion, preview/confirm/rollback, record restore,
+>   corrupt-store quarantine, migration coverage (3/25 journaled), scheduler
+>   idempotence/blocking and conflict deduplication on synthetic profiles.
+> - **Honest release status.** Evidence reports are in `docs/reports/`
+>   (`secret-scan.json`, `update-signing-evidence.json`,
+>   `data-safety-evidence.json`) and the checklist is updated. The local build is
+>   still **unsigned (Authenticode NotSigned)**; the pinned update key's private
+>   half is not available in the local environment and lives only in external CI
+>   secrets. Real desktop GUI, disk-full, power-loss, live two-device sync and
+>   8–72 h soak remain NOT TESTED. QtWebEngine limits (no Chrome Web Store/full MV3 service
+>   workers, no Widevine/H.264/AAC, Google embedded sign-in blocked, no realtime
+>   cloud sync/mobile browser, `.crx` signatures unverified) are unchanged.
+>
+> ## 1.3.3.0 — Best-possible QtWebEngine pass: dynamic DNR, faster startup, chrome polish
+>
+> - **Extension runtime v1.8 — dynamic DNR + runtime ruleset toggles.**
+>   `chrome.declarativeNetRequest.getDynamicRules` / `updateDynamicRules` and
+>   `updateEnabledRulesets` now work in the isolated shim (Promise + callback),
+>   with the same token-gated `mei-capture://ext-storage` bridge requiring the
+>   declared `declarativeNetRequest` permission. Dynamic rules are persisted
+>   atomically in the extension's `dynamic_rules.json` (positive integer ids,
+>   max 1000 rules/extension and 5000 total, 2 MB file cap, same bounded
+>   urlFilter/regexFilter/condition validation as static rules); ruleset
+>   enable/disable state is persisted in `rulesets.json` (max 16 ids per update).
+>   Successful updates refresh `TrackingBlocker` immediately on the originating
+>   window; the Extensions dialog reports static + dynamic rule counts.
+>   Service workers, Chrome Web Store installs, `chrome-extension://`,
+>   `webRequest`, alarms and `host_permissions` execution remain unsupported.
+> - **Startup speed follow-up.** Bundled-site search roots are cached by
+>   layout/env identity (returned as a copy, invalidated by env or path
+>   changes); synchronous `QWebEngineHistory.canGoBack/canGoForward` IPC is
+>   skipped during in-flight loads and refreshed once at `loadFinished`; the
+>   application-wide event filter installs after first paint instead of
+>   processing ~18k construction events per shell. Offscreen cProfile AppShell
+>   construction measured **2.39 s → 1.03 s** (first shell, dev machine).
+> - **Toolbar & chrome cleanup.** The browser toolbar no longer shows a
+>   search-engine dropdown (providers were easy to mistake for alternative
+>   browsers); the choice now lives in **Settings → Appearance → Search engine**
+>   and still drives the address bar and new-tab page. The square Secure/HTTP
+>   text pill was replaced by a 22×22 custom lock asset (green padlock for HTTPS,
+>   red padlock for plain HTTP) and a full-width warning strip appears under the
+>   toolbar on HTTP pages. The duplicate lower **Hub** button next to the
+>   address bar was removed (shell **☰ Hub**, `F1`, Control menu, Home tile and
+>   palette remain).
+> - **Custom extension icon & fixed Extensions buttons.** The topbar extensions
+>   button uses a bundled puzzle-piece PNG asset instead of an emoji. Opening an
+>   extension **popup** or **options** page now passes the real browser host to
+>   the WebEngine page instead of the modal manager dialog (which has no
+>   profile), so both buttons work; the manager also accepts an AppShell-style
+>   wrapper. Hub's **Data management** row is anchored on the shell that owns
+>   `profile_dir`, and failed Hub actions now flash a visible status message.
+> - **Startup & Hub performance.** Mei Hub builds section pages and the
+>   reference shelf on first visit and caches the generated guide registry
+>   (open time ~75 ms instead of ~450 ms in the offscreen probe); the shell
+>   feature registry is built lazily; bundled-site search roots and positive
+>   URL hits are cached so resolution no longer re-walks aliases/roots per site;
+>   synchronous history IPC is skipped during in-flight loads; app/lock/extension
+>   icon scaling is cached; text-selection wiring and the application event
+>   filter install after first paint. Offscreen cProfile AppShell construction
+>   measured **2.39 s → 1.03 s** (first shell, dev machine).
+>
+> - **Engine upgrade to latest installable Qt WebEngine.** PyQt6 6.12.2 /
+>   Qt 6.12.0 / QtWebEngine 6.140.1 / Chromium 140.0.7339.264 (security stream
+>   **158**, floor raised from 146), pinned in `requirements.txt`,
+>   `pyproject.toml`, CI and release workflows. Qt's Chromium 152 WebEngine
+>   (6.152.0) is still unreleased, so Chromium base stays 140 while the patch
+>   stream jumps 12 security versions. Offline compat probe, 24-fact engine
+>   smoke (two stale smoke assertions corrected to match the no-Google-Chrome
+>   policy and duplicate-name check), full suite and rebuilt frozen exe verified;
+>   details in `docs/reports/qt612-spike.md`.
+> - **Userscript manager + isolated world.** Extensions dialog can install
+>   userscripts from text/file/URL, list parse errors, toggle and remove them;
+>   scripts with a userscript header default to `UserWorld` with explicit
+>   `@grant none`/`@mei-world main` opt-in (ADR-0015).
+> - **Chrome/Edge import.** Data menu and Settings offer **Import from
+>   Chrome / Edge…**: bookmarks JSON, History SQLite (copied before opening) and
+>   password CSV into the encrypted vault, additive and bounded (ADR-0016).
+> - **Extension companion v1.5.** Quick-send reading list/bookmark/task and
+>   selection highlight, MV3 service-worker context menus + Alt+Shift shortcuts,
+>   ✓/! badge, capability fallbacks and a separate revocable extension pairing
+>   code (`pairing_code_for_device`).
+> - **Bridge v1.5.** New ingest actions (`save_reading_list`, `save_highlight`,
+>   `create_bookmark`, `study_session_start`, `study_session_stop`),
+>   `GET/POST /api/mobile/sync` over bounded `sync_service` bundles (highlights
+>   added to `SYNC_ENTITIES`), `GET /api/mobile/study`, replay headers advertised
+>   in CORS preflight; documented in `docs/BRIDGE_PROTOCOL.md` (ADR-0017).
+> - **DRM/EME failure handoff.** Top-frame watcher offers once per URL to open
+>   the page in Chrome/Edge; never spoofs Widevine/EME (ADR-0018).
+> - **Saved-login shortcut in the Page/Privacy menu:** Fill Saved Login
+>   (Ctrl+Shift+L), still gesture-gated.
+> - **Adblock rules (P1-12 partial):** path/wildcard URL patterns (`*`, `^`,
+>   `|` anchors) and common options (`$third-party`, `$domain=`, resource types,
+>   `$match-case`) now apply; regex/cosmetic filters and unsupported options
+>   remain skipped and the UI says so (ADR-0019). Cosmetic element hiding
+>   (`##selector`, `domain##selector`, `#@#` exceptions) is now injected as
+>   bounded CSS on page load; regex/scriptlets/unsupported options stay
+>   skipped (ADR-0021).
+> - **Bounded MV3 extension runtime.** Extensions dialog can install a local
+>   MV3 folder (content_scripts in isolated `UserWorld`, `chrome.storage.local`,
+>   in-page runtime messaging, action popup; bounded files/storage, warnings for
+>   unsupported APIs, no service worker/tabs/webRequest/DNR/host permissions).
+>   Storage writes are token-gated via `mei-capture://ext-storage` and refused
+>   in private tabs (ADR-0020).
+> - **Daily-driver features v2.** Reader mode toggle, single-file MHTML save
+>   (Capture menu / Ctrl+Alt+S), WebRTC public-interfaces-only default + pref,
+>   web spellcheck pref, adaptive live-tab limit driven by process RSS, and a
+>   crash-loop budget that stops automatic reloads after repeated renderer
+>   crashes in 60 s (Performance dashboard toggle + status message; ADR-0021).
+> - **Bridge companion extension v1.6.** Bounded offline queue (50 items,
+>   oldest dropped, at-least-once retry when Mei is reachable again), rebuilt
+>   packed `MeiBridge-extension.zip`; extension JS tests cover queue helpers.
+> - **Compatibility & benchmark tooling.** `tools/compat_suite.py` records real
+>   offline engine facts (UA brands, codecs, EME/Widevine, WebAuthn, storage,
+>   features) with loopback-only requests; `tools/benchmark_suite.py` emits a
+>   JSON hot-path baseline. Method and unverified areas (real-site matrix,
+>   passkeys, 8–72 h soak, WPT) documented in `docs/COMPATIBILITY_TESTING.md`.
+> - **Extension runtime v1.7 + companion v1.7.** Local `.crx` (CRX2/CRX3
+>   container) install with bounded unpack, options page, read-only current-tab
+>   `chrome.tabs.query`/`getCurrent`, `chrome.storage.sync` local alias,
+>   `chrome.runtime.getPlatformInfo`, `chrome.i18n.getMessage` and static
+>   `declarativeNetRequest` rulesets wired into `TrackingBlocker` (bounded,
+>   signature of `.crx` **not** verified; no Chrome Web Store, service worker,
+>   dynamic DNR, `webRequest` or `host_permissions` execution; ADR-0022).
+>   Companion extension accepts `MEI2|host|port|token|pin` pairing codes and
+>   switches to HTTPS when TLS mode is enabled. The Extensions manager was
+>   simplified into a Chrome-style window opened by a new topbar 🧩 button
+>   (also Mei Hub → Extensions & userscripts, or Control → Data, sync &
+>   extensions → Extensions): one **Install extension…** button
+>   (Load unpacked folder / Install .crx), a plain list with immediate
+>   on/off toggles (no Save step), visible Open popup / Options / Remove
+>   buttons, and a separate Userscripts section with its own install menu.
+> - **Mei Hub — one organized front door.** `F1`, the browser topbar **Hub**
+>   chip and the shell **☰ Hub** button open a single window with six numbered
+>   sections (Browse & tabs; Read & capture; Privacy & network; Data, account &
+>   sync; Extensions & tools; Workspaces, settings & help) plus a seventh
+>   searchable reference shelf. Every **Open** row executes its real method or
+>   dialog; search covers both actions and features/shortcuts/commands, and the
+>   Control menu groups were renamed/aligned with the same order. Settings now
+>   groups Study reminders under Tools & maintenance, Watched pages under
+>   Account & privacy and Folder sync under Sync & devices, and
+>   `SettingsPage.select_section` lets Hub jump straight to a category.
+> - **Inline translation.** Page → Translate translates the page's visible text
+>   nodes in place (restore supported), and selection translation works from the
+>   selection bubble/Page menu. Batches are bounded (20 nodes / 1200 chars per
+>   request, 5000 chars per segment, 2 MB response cap); text goes to Google's
+>   public translate endpoint after a once-per-profile consent, which private
+>   tabs never persist. `services/translation_service.py`.
+> - **Media & display controls.** `MediaMiniPlayer` (always-on-top fallback
+>   with play/pause, seek, ±10 s, mute) controls the audible tab because native
+>   HTML5 PiP is unavailable in this engine build. HTML fullscreen restores the
+>   previous window state; Page menu opens the current PDF in the system viewer;
+>   Ctrl+Alt+T focuses the vertical tab desk and tab/toolbar accessible names
+>   were expanded.
+> - **Optional LAN bridge TLS + SPKI pin.** Settings → Mobile Bridge adds **Use
+>   HTTPS with SPKI pin**: a profile-local self-signed P-256 certificate (TLS
+>   1.2+) and `MEI2|host|port|token|pin` pairing codes (`services/bridge_tls.py`,
+>   `android_bridge_service.py`). Android clients must verify the pin; browser
+>   extension `fetch` cannot custom-pin, so MEI2 from the extension requires the
+>   certificate to be trusted by the OS/browser (documented in Settings and
+>   extension README).
+> - **Adblock grammar follow-up.** Bounded safe regex subset (`/pattern/`, 200
+>   chars max, max 6 quantifiers, rejects groups/alternation/backrefs/
+>   lookarounds/inline flags/unbounded `{n,}`), `$removeparam` query cleanup via
+>   redirect and `$badfilter` rule disabling; `$redirect`/`$csp`/scriptlets stay
+>   unsupported.
+> - **Folder auto-sync.** Settings → Folder sync adds an optional background
+>   interval (1–240 min, off by default) that runs the locked three-way folder
+>   merge on a background thread while Mei is open; this is periodic folder sync,
+>   not realtime cloud sync.
+> - **Evidence tooling.** `tools/site_matrix.py` (real-site offscreen matrix),
+>   `tools/soak_probe.py` (process-tree RSS/CPU slope), `tools/memory_compare.py`
+>   (Mei vs installed Chrome/Edge on an isolated profile) and
+>   `tools/auth_diagnostics.py` (OAuth/WebAuthn probe + `--live` sign-in page
+>   classifier with explicit manual checks). First runs: site matrix 7/8 loaded
+>   (Microsoft timed out at 10 s; Spotify shell body empty), auth live probe
+>   reached Google's sign-in page (`sign_in_page`, not blocked) and WebAuthn API
+>   probe true on this Windows machine — still no real-account sign-in or passkey
+>   ceremony proven. On the rebuilt exe: 45 s steady soak sample RSS avg
+>   621.6 MB / 5 processes; isolated `example.com` avg RSS Mei 614.2 MB vs
+>   Chrome 505.8 MB vs Edge 574.9 MB (max processes 5/8/9). These are
+>   same-machine smoke numbers, not 8–72 h soak or GPU benchmarks.
+> - **Validation (uncommitted working tree):** full suite **4,331 passed,
+>   61 skipped, 2,025 subtests passed**; engine smoke **24/24 PASS**; Ruff
+>   F-rules clean; engine report PyQt6 6.12.2 / Qt 6.12.0 / QtWebEngine 6.140.1
+>   / Chromium 140.0.7339.264, security stream 158 meets floor 158; offline
+>   compat/benchmark probes refreshed; site matrix, auth diagnostics, short
+>   soak and memory-compare JSON saved in `docs/reports/`; packaged
+>   `engine_exe_smoke.ps1` on `dist\Mei.exe` passed (two workspace windows,
+>   engine-procs=2, 45 s settle). Release rebuild: `dist/Mei.exe` 1.3.2.0
+>   (212,833,215 bytes, sha256
+>   `45141f5b1b39cdc448691a53d8c956599ad7a133794c994e66c7338e5bbbaea42`,
+>   2,906 archive entries, frozen smoke `ok 1.3.2.0`), installer
+>   `dist/MeiSetup.exe` (211,560,330 bytes, sha256
+>   `71fcf597cb3e56d827b4e32b02562a0b5b88acf8558686945d95325eb786e94f`).
+>
 > ## 1.3.2.0 — Compact top bar, Wada colour studies and the Theme Studio
 >
 > - **Compact top bar by default.** The shell opens at its single-row 68 px

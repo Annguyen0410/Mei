@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mei"
-version = "1.3.2.0"
+version = "1.3.4.0"
 description = "Mei — Qt WebEngine desktop browser with Personal and AI hubs"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,11 +12,12 @@ requires-python = ">=3.10"
 # ``pip install .`` used to pull PyQt5/Qt 5.15 — Chromium 87 — while the shipped
 # .exe was built on PyQt6/Qt 6.11 — Chromium 140. Two engines meant two very
 # different browser behaviours, and the old one is refused by modern sites.
-# Production is Qt 6.11 only; see
+# Production is PyQt6 6.12 / QtWebEngine 6.140.1 (Chromium 140.0.7339.264,
+# security stream 158) only; see
 # docs/audit/MEI_BROWSER_COMPATIBILITY_MATRIX.md.
 dependencies = [
-    "PyQt6==6.11.0",
-    "PyQt6-WebEngine==6.11.0",
+    "PyQt6==6.12.2",
+    "PyQt6-WebEngine==6.140.1",
     # 48.0.1 is the first release without the PYSEC-2026 advisories that
     # affected the Fernet/X.509 code paths. A ``>=41`` floor let a fresh
     # install resolve to a vulnerable build (pip-audit, 2026-11-14).
@@ -32,7 +33,7 @@ dev = ["pytest>=9.2.0", "hypothesis>=6.168.5", "pytest-randomly==3.16.0"]
 # never advertise it as an install path.
 qt5 = ["PyQt5>=5.15", "PyQtWebEngine>=5.15"]
 # Compatibility alias for the old extra name.
-qt6 = ["PyQt6==6.11.0", "PyQt6-WebEngine==6.11.0"]
+qt6 = ["PyQt6==6.12.2", "PyQt6-WebEngine==6.140.1"]
 # Packaging is the other half of the engine: 6.19.0 is what the shipped .exe is
 # built with and what the Qt 6.11 spike proved still packages the engine. Bump
 # it in its own commit, never in the same one as Qt, or a broken exe has two

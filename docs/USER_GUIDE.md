@@ -55,9 +55,17 @@ list they act on.
   bundled site, slash command and shell quick action, plus your own notes, tasks, cards, events,
   boards, planner rows and saved pages. `↑`/`↓` move, Enter/click runs the highlighted row, Esc
   closes. `Ctrl+K` still jumps straight to the omnibar (which keeps its inline feature finder).
+- **Mei Hub** (`F1`, **☰ Hub** on the shell bar, or Control → Mei Hub) is the one front door
+  for every feature (the duplicate Hub button beside the address bar was removed). It groups real tools into six numbered sections — **1 · Browse & tabs**,
+  **2 · Read & capture**, **3 · Privacy & network**, **4 · Data, account & sync**,
+  **5 · Extensions & tools**, **6 · Workspaces, settings & help** — plus **7 · Reference & search**.
+  Every row's **Open** button calls the same method or dialog as the normal menu; the search box
+  reaches both the tools and the generated feature/shortcut/command reference. Settings links jump
+  directly to the matching category (`Appearance`, `Account & privacy`, `Sync & devices`,
+  `Tools & maintenance`).
 - Quick actions use the same registry as the rest of the shell: **Focus mode**, toggle navigation
   rail, toggle companion rail, Quick capture, Reading memory, Highlights & annotations, Study
-  Builder, Digest open tabs, Open settings, Keyboard shortcuts and Help & guide. Actions that open
+  Builder, Digest open tabs, Open settings, Keyboard shortcuts and Mei Hub. Actions that open
   a dialog or workspace go through the normal passcode-gated dispatch.
 - **Focus mode** `F10` hides the top bar, navigation rail, companion rail, status strip and the
   browser's own tab desk, top bar and AI dock so the current workspace fills the window. A small
@@ -113,7 +121,7 @@ if you already poured today and nothing is due, it says nothing at all.
 
 ### Research workspaces
 
-Open the browser's **Options → Sessions & Spaces → Save Research Workspace…** to save the current regular tabs as a named research collection and link one existing note and one existing task. The note and task remain in their original profile stores; the workspace records references, not copies. Incognito tabs are excluded. Use **Restore Tab Set…** to inspect saved collections and open one with **Open & merge**. The **⋯** menu includes **Replace current workspace…**; Mei asks before closing the tabs in the current browser workspace, and closed tabs remain available through Reopen Closed Tab.
+Open the browser's **Control → Tabs & sessions → Save Research Workspace…** to save the current regular tabs as a named research collection and link one existing note and one existing task. The note and task remain in their original profile stores; the workspace records references, not copies. Incognito tabs are excluded. Use **Restore Tab Set…** to inspect saved collections and open one with **Open & merge**. The **⋯** menu includes **Replace current workspace…**; Mei asks before closing the tabs in the current browser workspace, and closed tabs remain available through Reopen Closed Tab.
 
 Saving or restoring a research workspace makes it the active **Research desk** on Home. Home shows its linked items and offers **Resume tabs**, **Ask AI with context**, and **Capture to desk**. Captures from that desk link the new note, task, saved page, or flashcard back to the same collection. You can find named research workspaces from Ctrl+K by title.
 
@@ -154,13 +162,16 @@ Browser features worth knowing:
 - **Focus mode** `F10` hides the whole shell chrome (and browser sidebar/top bar/AI dock); `F10` or `Esc` exits.
 - **Command palette** `Ctrl+Shift+P` searches every workspace, page, site, command, quick action and your own content.
 - **Tab hibernation & memory saver** — idle background tabs freeze automatically; `Ctrl+Shift+M` optimizes memory now.
-- **Address bar** — the connection chip in front of the address appears on web pages only
-  (🔒 Secure / ⚠ HTTP). Internal pages (`about:`) and an empty field say nothing the address
-  does not already show, so the chip stays out of the way.
+- **Address bar** — a small padlock asset in front of the address appears on web pages only:
+  green for HTTPS, red for plain HTTP. Plain-HTTP pages also show a warning strip under the
+  toolbar reminding you not to enter passwords or payment details. Internal pages (`about:`) and
+  an empty field hide the lock. Search providers are chosen in **Settings → Appearance →
+  Search engine** (address bar and new-tab search), not from a toolbar dropdown.
 - **Find bar** `Ctrl+F`, **PDF save** `Ctrl+Shift+S`, **screenshot** `Ctrl+S`, **print** `Ctrl+P`, **devtools** `F12`.
-- **Help & Guide** `F1` — searchable list of every feature, shortcut and slash command;
-  double-click a command to run it. It is generated from the same registries the app
-  dispatches on, so it never documents something that does not exist.
+- **Mei Hub** `F1` — one organized window with six numbered tool sections and a searchable
+  reference of every feature, shortcut and slash command; double-click a command to run it.
+  It is generated from the same registries the app dispatches on, so it never documents
+  something that does not exist (see §3 for the section list).
 - **Clipboard history** `Ctrl+Shift+V` — pick one of the last 20 copied items, restore or paste & go.
 
 ## 4. Personal Hub

@@ -1,0 +1,53 @@
+{
+  "measured": 3,
+  "ranking_lowest_rss": [
+    "chrome",
+    "edge",
+    "mei"
+  ],
+  "rss_avg_ratio_vs_mei": {
+    "mei": 1.0,
+    "chrome": 0.823,
+    "edge": 0.936
+  },
+  "rows": [
+    {
+      "browser": "mei",
+      "path": "D:\\Code folder\\WEBAPP - New browser\\new browser\\dist\\Mei.exe",
+      "measured": true,
+      "rss_min_mb": 614.2,
+      "rss_avg_mb": 614.22,
+      "rss_max_mb": 614.23,
+      "processes_max": 5,
+      "gpu_processes_max": 0,
+      "slope_mb_per_hour": 7.06,
+      "samples": 7
+    },
+    {
+      "browser": "chrome",
+      "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "measured": true,
+      "rss_min_mb": 505.56,
+      "rss_avg_mb": 505.76,
+      "rss_max_mb": 505.85,
+      "processes_max": 8,
+      "gpu_processes_max": 1,
+      "slope_mb_per_hour": -89.09,
+      "samples": 7
+    },
+    {
+      "browser": "edge",
+      "path": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "measured": true,
+      "rss_min_mb": 574.55,
+      "rss_avg_mb": 574.93,
+      "rss_max_mb": 577.09,
+      "processes_max": 9,
+      "gpu_processes_max": 1,
+      "slope_mb_per_hour": -493.57,
+      "samples": 7
+    }
+  ],
+  "generated_at": "2026-12-29T17:05:55",
+  "url": "https://example.com"
+}

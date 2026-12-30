@@ -98,7 +98,8 @@ class OmnibarMixin:
 
     def _show_feature_popup(self, query: str):
         q = (query or "").strip().lower()
-        if not self._feature_entries:
+        feature_entries = self._get_feature_entries() if hasattr(self, "_get_feature_entries") else self._feature_entries
+        if not feature_entries:
             self._hide_feature_popup()
             return
         from litebrowser.ui.dialogs.shell_palette import (
@@ -111,7 +112,7 @@ class OmnibarMixin:
         base = getattr(self, "profile_dir", None) or ""
         # Features first, then your own records: the same box that jumps to a
         # workspace also finds the note, card or deadline you half-remember.
-        rows = search_entries(self._feature_entries, base, q)
+        rows = search_entries(feature_entries, base, q)
         if not rows:
             self._hide_feature_popup()
             return

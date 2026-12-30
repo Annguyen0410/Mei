@@ -134,8 +134,8 @@ class TestDialogBuildsHeadless(unittest.TestCase):
         # list. Closing them is not enough — deferred deletion can lag — so
         # rename the survivors out of the title match before opening.
         for stale in _app.topLevelWidgets():
-            if stale.windowTitle() == "Help & Guide":
-                stale.setWindowTitle("Help & Guide (stale)")
+            if stale.windowTitle() == "Mei Hub":
+                stale.setWindowTitle("Mei Hub (stale)")
                 stale.close()
                 stale.deleteLater()
         _app.processEvents()
@@ -158,20 +158,32 @@ class TestDialogBuildsHeadless(unittest.TestCase):
         with mock.patch.object(QtWidgets.QDialog, "exec_", return_value=0):
             help_hub.show_browser_control_center(shell)
         dialog = next(
-            widget for widget in _app.topLevelWidgets() if widget.windowTitle() == "Help & Guide"
+            widget for widget in _app.topLevelWidgets() if widget.windowTitle() == "Mei Hub"
         )
         return dialog
 
     def test_dialog_shows_the_reference_and_filters_it(self):
         dialog = self._open()
-        search = dialog.findChildren(QtWidgets.QLineEdit)[0]
-        reference = dialog.findChildren(QtWidgets.QListWidget)[0]
+        search = dialog.findChild(QtWidgets.QLineEdit, "HubSearch")
+        sections = dialog.findChild(QtWidgets.QListWidget, "HubSections")
+        self.assertIsNotNone(sections)
+        sections.setCurrentRow(sections.count() - 1)  # 7 · Reference & search
+        reference = dialog.findChild(QtWidgets.QListWidget, "HelpReference")
+        self.assertIsNotNone(search)
+        self.assertIsNotNone(reference)
         self.assertGreater(reference.count(), len(help_hub.GUIDE_FEATURES))
         search.setText("zen")
-        rows = [reference.item(i).text() for i in range(reference.count())]
+        results = dialog.findChild(QtWidgets.QListWidget, "HubSearchResults")
+        self.assertIsNotNone(results)
+        rows = [results.item(i).text() for i in range(results.count())]
         self.assertTrue(any("Zen mode" in row for row in rows))
         self.assertTrue(all("LinkLumina" not in row for row in rows))
+        search.setText("translate")
+        rows = [results.item(i).text() for i in range(results.count())]
+        self.assertTrue(any("Translate page inline" in row for row in rows))
         search.setText("")
+        self.assertEqual(results.count(), 0)
+        sections.setCurrentRow(sections.count() - 1)
         self.assertGreater(reference.count(), len(help_hub.GUIDE_FEATURES))
         dialog.deleteLater()
 

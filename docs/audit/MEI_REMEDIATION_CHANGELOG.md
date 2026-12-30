@@ -244,7 +244,10 @@ suppressed; the gate passes with no `noqa` additions).
 * No live-network DNS/TLS test was run; the guarantees are unit-tested with
   faked resolvers and sockets. A manual check against a public host and a
   deliberately rebinding test domain is still required before release.
-* Filter grammar remains domain-only; EasyList cosmetic/regex/option rules are
+* Filter grammar upgrade (partial): domain rules now accept supported `$`
+  options (`$third-party`, `$domain=`, resource types, `$match-case`) and
+  bounded path/wildcard patterns (`*`, `^`, `|` anchors); cosmetic/regex rules
+  and unsupported options remain skipped. EasyList cosmetic/regex/unsupported option rules are
   skipped, not emulated.
 * DNS pinning does not defend against a malicious resolver returning a public
   address that later forwards traffic internally (e.g. a public reverse proxy);

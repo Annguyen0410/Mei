@@ -13,6 +13,13 @@ try:
     from PyQt5.QtWebEngineWidgets import QWebEngineScript  # PyQt5 / shim
 except ImportError:  # pragma: no cover - PyQt6 without shim
     from PyQt5.QtWebEngineCore import QWebEngineScript
+try:
+    from PyQt5.QtWebEngineWidgets import QWebEngineSettings
+except ImportError:  # pragma: no cover - PyQt6 layout
+    try:
+        from PyQt5.QtWebEngineCore import QWebEngineSettings
+    except ImportError:
+        QWebEngineSettings = None
 
 from litebrowser.core import prefs
 from litebrowser.core.log import get_logger
@@ -164,6 +171,45 @@ def build_forced_dark_js(enabled: bool = True, tokens: dict | None = None) -> st
         } catch (e) {}
     })();
     """.replace("__CSS__", json.dumps(css))
+
+
+def build_reader_mode_js(enabled: bool, bg: str = "#fbf7ef", fg: str = "#2b2118") -> str:
+    """Return JS that turns a single reusable reader style on or off.
+
+    Toggle-off removes the injected ``<style>`` element, so the page returns to
+    its original layout and inline styles are never rewritten. Toggle-on hides
+    common chrome landmarks and constrains the column to a readable width with
+    theme-coloured background/foreground.
+    """
+    if not enabled:
+        return (
+            "(function(){try{var el=document.getElementById('mei-reader-style');"
+            "if(el&&el.parentNode)el.parentNode.removeChild(el);"
+            "window.__meiReaderActive=false;}catch(e){}})();"
+        )
+    bg = _safe_hex(bg, "#fbf7ef")
+    fg = _safe_hex(fg, "#2b2118")
+    css = (
+        "html,body{background:%s !important;color:%s !important;}"
+        "body{max-width:760px !important;margin:0 auto !important;padding:24px !important;"
+        "font-size:18px !important;line-height:1.7 !important;}"
+        "body *{max-width:100%%;}"
+        "header,footer,nav,aside,[role='navigation'],[role='banner'],[role='contentinfo'],"
+        ".sidebar,.site-header,.site-footer,.nav,.navbar,.menu,.advertisement,.ads,"
+        ".ad-container,.cookie-banner,.newsletter,.social-share,.comments,#comments"
+        "{display:none !important;}"
+        "article,main{max-width:100%% !important;margin:0 auto !important;}"
+        "img,video,svg{max-width:100%% !important;height:auto !important;}"
+        "pre,code{white-space:pre-wrap !important;word-break:break-word !important;}"
+        "a{color:%s !important;}"
+    ) % (bg, fg, _safe_hex(fg, "#2b2118"))
+    return (
+        "(function(){try{var css=%s;"
+        "var el=document.getElementById('mei-reader-style');"
+        "if(!el){el=document.createElement('style');el.id='mei-reader-style';"
+        "(document.head||document.documentElement).appendChild(el);}"
+        "el.textContent=css;window.__meiReaderActive=true;}catch(e){}})();"
+    ) % json.dumps(css)
 
 
 def _script_source(script) -> str:
@@ -531,6 +577,260 @@ def build_text_highlight_js(enabled: bool = True) -> str:
     """
 
 
+def build_inline_translate_collect_js(max_nodes: int = 500, max_chars: int = 60_000) -> str:
+    """Collect visible text nodes and tag them for an in-place translation pass."""
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            if (!document.body) return '[]';
+            var skip = {SCRIPT:1, STYLE:1, NOSCRIPT:1, TEXTAREA:1, CODE:1, PRE:1, SVG:1, CANVAS:1, IFRAME:1, OPTION:1};
+            var maxNodes = __MAX_NODES__;
+            var maxChars = __MAX_CHARS__;
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+                acceptNode: function(node) {
+                    var parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    if (skip[parent.tagName]) return NodeFilter.FILTER_REJECT;
+                    try { if (parent.closest('[data-mei-tr-skip]')) return NodeFilter.FILTER_REJECT; } catch (e) {}
+                    var text = node.nodeValue || '';
+                    if (!text.trim()) return NodeFilter.FILTER_REJECT;
+                    try {
+                        var style = window.getComputedStyle(parent);
+                        if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                    } catch (e) {}
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            var out = [];
+            var index = 0;
+            var total = 0;
+            var node;
+            while ((node = walker.nextNode()) && out.length < maxNodes) {
+                var text = node.nodeValue || '';
+                if (total + text.length > maxChars) break;
+                total += text.length;
+                var id = 't' + (index++);
+                try {
+                    node.__meiTrOrig = text;
+                    node.__meiTrId = id;
+                } catch (e) {}
+                out.push({id: id, text: text});
+            }
+            window.__meiTrActive = out.length > 0;
+            return JSON.stringify(out);
+        } catch (e) {
+            return '[]';
+        }
+    })();
+    """.replace("__MAX_NODES__", str(max(1, min(2000, int(max_nodes))))).replace(
+        "__MAX_CHARS__", str(max(1000, min(200_000, int(max_chars))))
+    )
+
+
+def build_inline_translate_apply_js(mapping: dict) -> str:
+    """Replace tagged text nodes with translated strings, keeping originals."""
+    payload = json.dumps(mapping or {}, ensure_ascii=False).replace("</", "<\\/")
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            var map = __MAP__;
+            if (!map || typeof map !== 'object') return 0;
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var node;
+            var changed = 0;
+            while ((node = walker.nextNode())) {
+                var id = node.__meiTrId;
+                if (id && Object.prototype.hasOwnProperty.call(map, id)) {
+                    if (typeof node.__meiTrOrig !== 'string') node.__meiTrOrig = node.nodeValue || '';
+                    node.nodeValue = String(map[id]);
+                    changed++;
+                }
+            }
+            if (changed > 0) window.__meiTrActive = true;
+            return changed;
+        } catch (e) {
+            return 0;
+        }
+    })();
+    """.replace("__MAP__", payload)
+
+
+def build_inline_translate_restore_js() -> str:
+    """Put every tagged text node back to its original text."""
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            if (!document.body) return 0;
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var node;
+            var changed = 0;
+            while ((node = walker.nextNode())) {
+                if (node.__meiTrId && typeof node.__meiTrOrig === 'string') {
+                    node.nodeValue = node.__meiTrOrig;
+                    changed++;
+                }
+            }
+            window.__meiTrActive = false;
+            return changed;
+        } catch (e) {
+            return 0;
+        }
+    })();
+    """
+
+
+def build_selection_translate_collect_js(max_chars: int = 8000) -> str:
+    """Return JSON with the selected text and its viewport rectangle."""
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            var selection = window.getSelection ? window.getSelection() : null;
+            var text = selection ? String(selection.toString() || '') : '';
+            text = text.replace(/\s+/g, ' ').trim();
+            var limit = __MAX_CHARS__;
+            if (text.length > limit) text = text.slice(0, limit);
+            var rect = null;
+            try {
+                if (selection && selection.rangeCount > 0) {
+                    var box = selection.getRangeAt(0).getBoundingClientRect();
+                    rect = {left: box.left, top: box.top, right: box.right, bottom: box.bottom};
+                }
+            } catch (e) {}
+            window.__meiSelTrRect = rect;
+            return JSON.stringify({text: text, rect: rect});
+        } catch (e) {
+            return JSON.stringify({text: '', rect: null});
+        }
+    })();
+    """.replace("__MAX_CHARS__", str(max(100, min(30_000, int(max_chars)))))
+
+
+def build_selection_translate_bubble_js(original: str, translated: str) -> str:
+    """Show a dismissible translation bubble near the captured selection."""
+    payload = json.dumps(
+        {"original": str(original or "")[:8000], "translated": str(translated or "")[:12000]},
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            var data = __PAYLOAD__;
+            var old = document.getElementById('mei-sel-translation');
+            if (old && old.parentNode) old.parentNode.removeChild(old);
+            var bubble = document.createElement('div');
+            bubble.id = 'mei-sel-translation';
+            bubble.setAttribute('role', 'dialog');
+            bubble.setAttribute('aria-label', 'Translated selection');
+            bubble.style.cssText = 'position:fixed;z-index:2147483647;max-width:360px;max-height:240px;' +
+                'overflow:auto;padding:10px 12px;border-radius:10px;background:#fffdf8;color:#2e271f;' +
+                'border:1px solid #d6c7ae;box-shadow:0 8px 28px rgba(0,0,0,.22);' +
+                'font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;text-align:left;direction:auto;';
+            var close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = '\u00d7';
+            close.setAttribute('aria-label', 'Close translation');
+            close.style.cssText = 'float:right;margin:-4px -4px 4px 8px;border:0;background:transparent;' +
+                'font-size:18px;line-height:1;cursor:pointer;color:#6b5d4d;';
+            close.onclick = function() { if (bubble.parentNode) bubble.parentNode.removeChild(bubble); };
+            var translatedEl = document.createElement('div');
+            translatedEl.textContent = data.translated;
+            var originalEl = document.createElement('div');
+            originalEl.textContent = data.original;
+            originalEl.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #eadfcd;' +
+                'font-size:11px;color:#7d6f5f;max-height:70px;overflow:auto;';
+            bubble.appendChild(close);
+            bubble.appendChild(translatedEl);
+            bubble.appendChild(originalEl);
+            document.documentElement.appendChild(bubble);
+            var rect = window.__meiSelTrRect || null;
+            var width = bubble.offsetWidth || 320;
+            var height = bubble.offsetHeight || 120;
+            var left = rect ? (rect.left + rect.width / 2 - width / 2) : 16;
+            var top = rect ? (rect.bottom + 8) : 16;
+            left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+            if (rect && top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 8);
+            bubble.style.left = Math.round(left) + 'px';
+            bubble.style.top = Math.round(top) + 'px';
+            return 'shown';
+        } catch (e) {
+            return 'error';
+        }
+    })();
+    """.replace("__PAYLOAD__", payload)
+
+
+def build_drm_watch_js() -> str:
+    """Observe DRM/EME playback failures and ask the host for a handoff.
+
+    Qt WebEngine does not ship Widevine, so encrypted media fails inside the
+    engine. This watcher never touches ``navigator`` or fakes DRM support: it
+    listens for the standard ``encrypted`` event and for media elements whose
+    error occurs while they have ``mediaKeys`` set or are fed by a ``blob:``
+    MediaSource. When that happens it emits the same ``mei-capture://``
+    channel the selection bubble uses (``action=drm``), and the desktop offers
+    "Open in Chrome or Edge".
+    """
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            if (window.top !== window) return;
+            if (window.__meiDrmWatchInstalled) return;
+            window.__meiDrmWatchInstalled = true;
+            var reported = false;
+            function report(reason) {
+                if (reported) return;
+                reported = true;
+                try {
+                    var base = 'mei-capture://drm' +
+                        '?reason=' + encodeURIComponent(reason || 'eme') +
+                        '&text=' + encodeURIComponent('DRM/EME media could not play') +
+                        '&title=' + encodeURIComponent(document.title || '') +
+                        '&url=' + encodeURIComponent(location.href || '');
+                    var link = document.createElement('a');
+                    link.href = base;
+                    link.style.display = 'none';
+                    document.documentElement.appendChild(link);
+                    link.click();
+                    link.remove();
+                } catch (e) {}
+            }
+            document.addEventListener('encrypted', function() {
+                report('eme-encrypted');
+            }, true);
+            document.addEventListener('error', function(ev) {
+                try {
+                    var target = ev && ev.target;
+                    if (!target || !target.tagName) return;
+                    var tag = String(target.tagName).toLowerCase();
+                    if (tag !== 'video' && tag !== 'audio' && tag !== 'source') return;
+                    var media = tag === 'source' ? target.parentElement : target;
+                    if (!media) return;
+                    var src = String(media.currentSrc || media.src || '');
+                    var hasKeys = Boolean(media.mediaKeys || media.webkitKeys);
+                    var blobSource = src.indexOf('blob:') === 0;
+                    var errorCode = (media.error && media.error.code) ? Number(media.error.code) : 0;
+                    if (hasKeys) {
+                        report('eme-media-error');
+                    } else if (blobSource) {
+                        report('media-source-error');
+                    } else if (src && (errorCode === 3 || errorCode === 4)) {
+                        report('codec-media-error');
+                    }
+                } catch (e) {}
+            }, true);
+        } catch (e) {}
+    })();
+    """
+
+
 def ensure_text_highlight_script(profile, enabled: bool, base_dir=None) -> None:
     """Install or remove the per-profile "highlight text to copy" script.
 
@@ -650,6 +950,27 @@ class BrowserPage(QWebEnginePage):
                 ensure_webgl_disable_script(profile, _prefs.get_disable_webgl(self._base_dir))
             except Exception as exc:
                 _log.warning("could not install the profile page-policy scripts: %s", exc)
+        # Media fullscreen and the built-in PDF viewer are explicit engine
+        # capabilities: on Qt 6.12 both exist but FullScreenSupportEnabled is
+        # off by default, which made document.fullscreenEnabled false on every
+        # site (video fullscreen buttons silently did nothing).
+        try:
+            settings = self.settings()
+            web_attrs = getattr(QWebEngineSettings, "WebAttribute", QWebEngineSettings)
+            if web_attrs is not None:
+                for attr_name, enabled in (
+                    ("FullScreenSupportEnabled", True),
+                    ("PdfViewerEnabled", True),
+                ):
+                    attr = getattr(web_attrs, attr_name, None)
+                    if attr is not None:
+                        settings.setAttribute(attr, enabled)
+        except Exception as exc:
+            _log.debug("could not enable fullscreen/PDF viewer settings: %s", exc)
+        try:
+            self.fullScreenRequested.connect(self._on_full_screen_requested)
+        except Exception as exc:
+            _log.debug("fullScreenRequested signal unavailable: %s", exc)
         self.featurePermissionRequested.connect(self._on_permission_requested)
         # A refused local document is the user's to resolve, so tell the host
         # window instead of letting the navigation fail with no explanation.
@@ -678,6 +999,26 @@ class BrowserPage(QWebEnginePage):
         if user:
             authenticator.setUser(user)
             authenticator.setPassword(password)
+
+    def _on_full_screen_requested(self, request):
+        """Accept fullscreen for ordinary web origins and tell the host window."""
+        try:
+            origin = request.origin()
+            scheme = (origin.scheme() or "").lower() if origin is not None else ""
+            if scheme not in ("http", "https", "file", "about"):
+                request.reject()
+                return
+            entering = bool(request.toggleOn())
+            request.accept()
+            handler = getattr(self._host, "set_html_fullscreen", None)
+            if callable(handler):
+                handler(entering)
+        except Exception as exc:  # noqa: BLE001  a bad request must not crash the page
+            _log.debug("fullscreen request failed: %s", exc)
+            try:
+                request.reject()
+            except Exception:
+                pass
 
     def createWindow(self, _window_type):
         host = self._host

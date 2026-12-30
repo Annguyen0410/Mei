@@ -54,6 +54,8 @@ BLOCK = "block"
 
 def is_file_url(url: str) -> bool:
     """True for any ``file:`` URL, whether or not it names a local path."""
+    if not isinstance(url, str):
+        return False
     try:
         parts = urlsplit(url or "")
     except (ValueError, TypeError):

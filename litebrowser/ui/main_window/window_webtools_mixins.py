@@ -8,7 +8,7 @@ from urllib.parse import quote_plus
 
 from litebrowser.browser.browser_page import build_text_highlight_js, ensure_text_highlight_script
 from litebrowser.browser.tab_manager import TAB_META_ROLE
-from litebrowser.qt import QtCore, QtWidgets, QtNetwork, QtPrintSupport, QtWebEngineWidgets
+from litebrowser.qt import QtCore, QtWidgets, QtNetwork, QtPrintSupport, QtWebEngineCore, QtWebEngineWidgets
 
 QUrl = QtCore.QUrl
 QDialog = QtWidgets.QDialog
@@ -16,7 +16,7 @@ QFileDialog = QtWidgets.QFileDialog
 QMainWindow = QtWidgets.QMainWindow
 QMessageBox = QtWidgets.QMessageBox
 
-from litebrowser.services import (life_service)
+from litebrowser.services import (life_service, translation_service)
 from litebrowser.core import prefs
 from litebrowser.ui import dialogs, theme, vault_ui
 from litebrowser.ui.personal_support import (_log)
@@ -24,6 +24,18 @@ QNetworkProxy = QtNetwork.QNetworkProxy
 QPrintDialog = QtPrintSupport.QPrintDialog
 QPrinter = QtPrintSupport.QPrinter
 QWebEngineView = getattr(QtWebEngineWidgets, "QWebEngineView", None) or QtWebEngineWidgets.QWebEngineView
+
+
+def _split_edge_whitespace(text: str) -> tuple[str, str, str]:
+    """Split ``" Hello "`` into ``(" ", "Hello", " ")`` without losing spacing."""
+    value = str(text or "")
+    core = value.strip()
+    if not core:
+        return value, "", ""
+    lead_len = len(value) - len(value.lstrip())
+    trail_len = len(value) - len(value.rstrip())
+    end = len(value) - trail_len if trail_len else len(value)
+    return value[:lead_len], value[lead_len:end], value[end:]
 
 
 class WebToolsMixin:
@@ -207,9 +219,282 @@ class WebToolsMixin:
             QMessageBox.information(self, "Translate", "Could not translate this page.")
             return
         if service == "google":
-            self.tab_manager.add_tab(QUrl(f"https://translate.google.com/translate?sl=auto&tl=vi&u={quote_plus(url)}"), "Google Translate", is_active=True)
+            self.tab_manager.add_tab(QUrl(f"https://translate.google.com/translate?sl=auto&tl=en&u={quote_plus(url)}"), "Google Translate", is_active=True)
         elif service == "bing":
-            self.tab_manager.add_tab(QUrl(f"https://www.bing.com/translator?ref=This&text=&from=auto&to=vi&url={quote_plus(url)}"), "Bing Translate", is_active=True)
+            self.tab_manager.add_tab(QUrl(f"https://www.bing.com/translator?ref=This&text=&from=auto&to=en&url={quote_plus(url)}"), "Bing Translate", is_active=True)
+
+    def _ensure_inline_translate_consent(self, browser):
+        """Inline translation sends visible text to Google; ask once per profile."""
+        try:
+            if prefs.get_inline_translate_ack(self.base_dir):
+                return True
+        except Exception:
+            pass
+        answer = QMessageBox.question(
+            self,
+            "Translate text online",
+            "Inline translation sends the selected page text or selection to "
+            "Google Translate (translate.googleapis.com) over HTTPS.\n\n"
+            "Mei keeps the original text so you can restore it. Continue?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return False
+        try:
+            if not self._browser_is_private(browser):
+                prefs.set_inline_translate_ack(self.base_dir, True)
+        except Exception as exc:
+            _log.debug("could not persist inline-translate consent: %s", exc)
+        return True
+
+    def _run_translate_job(self, work, on_ok):
+        """Run a translation call off the GUI thread and deliver its result."""
+        def _finish(future):
+            try:
+                result = future.result()
+            except Exception as exc:  # noqa: BLE001  network/parse errors are shown to the user
+                _log.warning("inline translation failed: %s", exc)
+                try:
+                    self._flash_status(f"Translation failed: {str(exc)[:120]}")
+                except Exception:
+                    pass
+                return
+            try:
+                on_ok(result)
+            except Exception as exc:  # noqa: BLE001  DOM/script errors stay in the UI
+                _log.warning("could not apply translation result: %s", exc)
+
+        executor = getattr(self, "_executor", None)
+        relay = getattr(self, "_worker_relay", None)
+        if executor is None:
+            class _Immediate:
+                def __init__(self, value=None, error=None):
+                    self._value = value
+                    self._error = error
+                def result(self):
+                    if self._error is not None:
+                        raise self._error
+                    return self._value
+                def add_done_callback(self, callback):
+                    try:
+                        callback(self)
+                    except Exception as exc:  # noqa: BLE001  isolated fallback path
+                        _log.debug("translation fallback callback failed: %s", exc)
+            try:
+                _finish(_Immediate(value=work()))
+            except Exception as exc:  # noqa: BLE001  handled by _finish when wrapped
+                _finish(_Immediate(error=exc))
+            return
+        future = executor.submit(work)
+        if relay is not None:
+            future.add_done_callback(lambda done: relay.post(lambda: _finish(done)))
+        else:
+            future.add_done_callback(_finish)
+
+    def _apply_inline_translation(self, browser, items, cores, translations):
+        """Apply ``lookup[core]`` translations to tagged DOM text nodes."""
+        from litebrowser.browser.browser_page import build_inline_translate_apply_js
+
+        lookup = dict(zip(cores, translations))
+        mapping = {}
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            node_id = str(item.get("id") or "")
+            if not node_id:
+                continue
+            lead, core, trail = _split_edge_whitespace(item.get("text") or "")
+            if not core or core not in lookup:
+                continue
+            mapping[node_id] = lead + str(lookup[core]) + trail
+        if not mapping:
+            try:
+                self._flash_status("Nothing to translate on this page")
+            except Exception:
+                pass
+            return mapping
+
+        def _done(changed):
+            try:
+                browser.setProperty("translate_active", bool(changed))
+            except Exception:
+                pass
+            try:
+                if changed:
+                    self._flash_status(f"Translated {int(changed)} text blocks — Page menu › Translate to restore")
+                else:
+                    self._flash_status("Page text changed before translation could be applied")
+            except Exception:
+                pass
+
+        browser.page().runJavaScript(build_inline_translate_apply_js(mapping), _done)
+        return mapping
+
+    def toggle_inline_translate(self, target=None):
+        """Translate the current page's visible text nodes in place (opt-in)."""
+        browser = self.current_browser()
+        if not browser:
+            return
+        if bool(browser.property("translate_active")):
+            self.restore_inline_translate()
+            return
+        target = str(target or prefs.get_translate_target_language(self.base_dir) or "en")
+        if not self._ensure_inline_translate_consent(browser):
+            return
+        try:
+            url = browser.url().toString()
+        except Exception:
+            url = ""
+        if not url.startswith(("http://", "https://", "file://")):
+            self._flash_status("Inline translation works on web pages")
+            return
+        from litebrowser.browser.browser_page import build_inline_translate_collect_js
+
+        def _on_items(raw):
+            try:
+                items = json.loads(raw) if isinstance(raw, str) else (raw or [])
+            except Exception:
+                items = []
+            items = [
+                item for item in items
+                if isinstance(item, dict) and str(item.get("text") or "").strip()
+            ]
+            if not items:
+                self._flash_status("No visible page text to translate")
+                return
+            cores = []
+            seen = set()
+            for item in items:
+                _lead, core, _trail = _split_edge_whitespace(item.get("text") or "")
+                if core and core not in seen:
+                    seen.add(core)
+                    cores.append(core)
+            if not cores:
+                self._flash_status("No visible page text to translate")
+                return
+            self._flash_status("Translating page text…")
+            self._run_translate_job(
+                lambda: translation_service.translate_batch(cores, target, "auto"),
+                lambda translations: self._apply_inline_translation(
+                    browser, items, cores, translations
+                ),
+            )
+
+        browser.page().runJavaScript(build_inline_translate_collect_js(), _on_items)
+
+    def restore_inline_translate(self):
+        browser = self.current_browser()
+        if not browser:
+            return
+        from litebrowser.browser.browser_page import build_inline_translate_restore_js
+
+        def _done(changed):
+            try:
+                browser.setProperty("translate_active", False)
+            except Exception:
+                pass
+            self._flash_status(
+                "Original page text restored" if changed else "No translated page text to restore"
+            )
+
+        browser.page().runJavaScript(build_inline_translate_restore_js(), _done)
+
+    def translate_selection_inline(self, target=None):
+        """Translate the current selection and show a dismissible bubble."""
+        browser = self.current_browser()
+        if not browser:
+            return
+        target = str(target or prefs.get_translate_target_language(self.base_dir) or "en")
+        if not self._ensure_inline_translate_consent(browser):
+            return
+        try:
+            url = browser.url().toString()
+        except Exception:
+            url = ""
+        if not url.startswith(("http://", "https://", "file://")):
+            self._flash_status("Select text on a web page to translate it")
+            return
+        from litebrowser.browser.browser_page import (
+            build_selection_translate_bubble_js,
+            build_selection_translate_collect_js,
+        )
+
+        def _on_selection(raw):
+            try:
+                data = json.loads(raw) if isinstance(raw, str) else (raw or {})
+            except Exception:
+                data = {}
+            text = str(data.get("text") or "").strip()
+            if not text:
+                self._flash_status("Select some text first")
+                return
+            self._flash_status("Translating selection…")
+
+            def _apply(translated):
+                js = build_selection_translate_bubble_js(text, translated)
+                browser.page().runJavaScript(js, lambda _result: self._flash_status("Selection translated"))
+                try:
+                    self._flash_status("Selection translated")
+                except Exception:
+                    pass
+
+            self._run_translate_job(
+                lambda: translation_service.translate_text(text, target, "auto"),
+                _apply,
+            )
+
+        browser.page().runJavaScript(build_selection_translate_collect_js(), _on_selection)
+
+    def set_html_fullscreen(self, entering):
+        """Mirror an in-page fullscreen request on the native window."""
+        entering = bool(entering)
+        if entering:
+            if not hasattr(self, "_pre_html_fullscreen_state"):
+                self._pre_html_fullscreen_state = (self.isFullScreen(), self.isMaximized())
+            self.showFullScreen()
+            return
+        previous = getattr(self, "_pre_html_fullscreen_state", None)
+        try:
+            del self._pre_html_fullscreen_state
+        except Exception:
+            pass
+        if previous is None:
+            return
+        was_fullscreen, was_maximized = previous
+        if was_fullscreen:
+            self.showFullScreen()
+        elif was_maximized:
+            self.showMaximized()
+        else:
+            self.showNormal()
+
+    def open_current_pdf_external(self):
+        """Open a PDF page/local file in the system PDF viewer."""
+        browser = self.current_browser()
+        if not browser:
+            return
+        url = browser.url()
+        try:
+            path = url.toLocalFile()
+        except Exception:
+            path = ""
+        is_pdf = False
+        lower_url = (url.toString() or "").lower().split("?", 1)[0].split("#", 1)[0]
+        if path:
+            is_pdf = path.lower().endswith(".pdf")
+        else:
+            is_pdf = lower_url.endswith(".pdf")
+        if not is_pdf:
+            self._flash_status("Current page is not a PDF")
+            return
+        from litebrowser.qt import QtGui
+
+        desktop = QtGui.QDesktopServices
+        if path:
+            desktop.openUrl(QUrl.fromLocalFile(path))
+        else:
+            desktop.openUrl(url)
 
     def toggle_reader_mode(self):
         browser = self.current_browser()
@@ -219,19 +504,20 @@ class WebToolsMixin:
         # even in light themes, then dark-forced sites double-inverted).
         p = theme.palette()
         bg, fg = p["MAIN_BG"], p["TEXT"]
-        js = """
-        var elements = document.querySelectorAll('header, footer, nav, aside, .sidebar, .ads, script, style, iframe');
-        for (var i=0; i<elements.length; i++) elements[i].style.display = 'none';
-        document.body.style.maxWidth = '800px';
-        document.body.style.margin = '0 auto';
-        document.body.style.padding = '20px';
-        document.body.style.backgroundColor = '%s';
-        document.body.style.color = '%s';
-        document.body.style.fontSize = '18px';
-        document.body.style.lineHeight = '1.6';
-        """ % (bg, fg)
-        browser.page().runJavaScript(js)
-        self._flash_status("Reader mode — colors follow your theme")
+        active = not bool(browser.property("reader_active"))
+        try:
+            from litebrowser.browser.browser_page import build_reader_mode_js
+
+            browser.page().runJavaScript(build_reader_mode_js(active, bg, fg))
+            browser.setProperty("reader_active", active)
+        except Exception as exc:  # noqa: BLE001  reader mode is advisory
+            _log.debug("could not toggle reader mode: %s", exc)
+            return
+        self._flash_status(
+            "Reader mode on — press the shortcut again to restore the page"
+            if active
+            else "Reader mode off"
+        )
 
     def toggle_text_highlight(self, checked=None):
         """Enable/disable the highlight-text-to-copy helper on every open page.
@@ -429,6 +715,38 @@ class WebToolsMixin:
         page.printToPdf(file_path)
         self._flash_status("Generating PDF...")
 
+    def save_page_mhtml(self):
+        """Save the active page as a single-file MHTML archive (Qt 6.8+ API)."""
+        browser = self.current_browser()
+        if not browser:
+            return
+        page = browser.page()
+        if page is None or not hasattr(page, "save"):
+            self._flash_status("Saving as MHTML is not available in this engine build")
+            return
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Save Page as MHTML", "", "MHTML Archive (*.mhtml *.mht)"
+        )
+        if not file_path:
+            return
+        if not file_path.lower().endswith((".mhtml", ".mht")):
+            file_path += ".mhtml"
+        save_format = None
+        try:
+            request_cls = getattr(QtWebEngineCore, "QWebEngineDownloadRequest", None)
+            save_format = getattr(request_cls, "MimeHtmlSaveFormat", None)
+        except Exception:
+            save_format = None
+        try:
+            if save_format is not None:
+                page.save(file_path, save_format)
+            else:
+                page.save(file_path)
+            self._flash_status("Saved MHTML: " + os.path.basename(file_path))
+        except Exception as exc:  # noqa: BLE001  surface engine save errors instead of crashing
+            _log.warning("MHTML save failed: %s", exc)
+            self._flash_status("Could not save the page as MHTML")
+
     def save_current_page_to_library(self):
         browser = self.current_browser()
         if not browser:
@@ -476,12 +794,125 @@ class WebToolsMixin:
         except Exception as exc:
             _log.debug("could not paint saved highlights: %s", exc)
 
+    def _offer_drm_handoff(self, url="", title="", reason=""):
+        """Tell the reader DRM/codec media cannot play here and offer Chrome/Edge."""
+        browser = None
+        try:
+            browser = self.current_browser()
+        except Exception:
+            browser = None
+        if not url and browser is not None:
+            try:
+                url = browser.url().toString()
+            except Exception:
+                url = ""
+        if not url:
+            try:
+                url = str(getattr(self, "last_url", "") or "")
+            except Exception:
+                url = ""
+        url = str(url or "").strip()
+        if not url.lower().startswith(("http://", "https://")):
+            return
+        notified = getattr(self, "_drm_notified_urls", None)
+        if notified is None:
+            notified = set()
+            self._drm_notified_urls = notified
+        if url in notified:
+            return
+        notified.add(url)
+        codec_only = str(reason or "").lower() == "codec-media-error"
+        try:
+            self._flash_status(
+                "DRM/codec media can't play in Mei — Page menu › Open externally"
+            )
+        except Exception:
+            pass
+        if codec_only:
+            detail = (
+                "This page's video/audio failed with a codec or media-source error "
+                "(for example H.264/AAC, which this engine build lacks).\n\n"
+                "Mei cannot bundle Widevine or proprietary codecs. Open this page in "
+                "Chrome or Edge?"
+            )
+        else:
+            detail = (
+                "This page uses DRM-protected media (Widevine/EME) or a codec Mei's "
+                "engine cannot play.\n\n"
+                "Mei cannot bundle Widevine. Open this page in Chrome or Edge?"
+            )
+        answer = QMessageBox.question(
+            self,
+            "Protected media",
+            detail,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if answer == QMessageBox.Yes:
+            try:
+                self.open_url_in_external_browser(url)
+            except Exception as exc:
+                _log.debug("could not open the DRM page externally: %s", exc)
+
+    def _handle_extension_storage_message(self, target):
+        """Persist one bounded chrome.storage.local write from a page.
+
+        The page token is attached to the BrowserPage object and only exists
+        in the isolated world; a forged URL from page script fails the check.
+        Private tabs never write extension storage.
+        """
+        from litebrowser.services import extension_runtime
+
+        sender = None
+        try:
+            sender = self.sender() if callable(getattr(self, "sender", None)) else None
+        except Exception:
+            sender = None
+        if sender is None:
+            return False
+        try:
+            profile = sender.profile() if hasattr(sender, "profile") else None
+            if profile is not None and profile.isOffTheRecord():
+                return False
+        except Exception:
+            pass
+        token = str(getattr(sender, "_mei_ext_token", "") or "")
+        ext_path = getattr(self, "ext_path", "")
+        if not token or not ext_path:
+            return False
+        try:
+            ok = extension_runtime.handle_storage_message(ext_path, target, token)
+        except Exception as exc:  # noqa: BLE001  storage errors stay local to the page
+            _log.debug("extension storage message failed: %s", exc)
+            return False
+        if ok:
+            try:
+                from urllib.parse import parse_qs, urlparse
+
+                request_op = (parse_qs(urlparse(str(target)).query).get("op") or [""])[0]
+                if request_op in ("dnr", "rulesets"):
+                    invalidate = getattr(self, "invalidate_extension_cache", None)
+                    if callable(invalidate):
+                        invalidate()
+            except Exception as exc:  # noqa: BLE001  refresh failure must not undo the write
+                _log.debug("extension DNR cache refresh failed: %s", exc)
+        return ok
+
     def _on_page_capture_action(self, target):
         """Handle Copy/Highlight/Note/Card/Task from the in-page selection bubble."""
         from litebrowser.services import highlight_service, tab_sets
 
+        if str(target or "").startswith("mei-capture://ext-storage"):
+            self._handle_extension_storage_message(target)
+            return
+
         parsed = highlight_service.parse_capture_action(target)
         if not parsed or not parsed.get("text"):
+            return
+        if parsed.get("action") == "drm":
+            self._offer_drm_handoff(
+                parsed.get("url", ""), parsed.get("title", ""), parsed.get("reason", "")
+            )
             return
         sender = None
         sender_getter = getattr(self, "sender", None)

@@ -127,17 +127,27 @@ the planner item and writes the line the brief reports tomorrow — no copy-past
 
 ## 6. Where Mei is genuinely weaker (so you can weigh it)
 
-- **Engine lineage.** The shipped engine is PyQt6-WebEngine 6.11.0 / Qt 6.11.0 /
-  Chromium 140.0.7339.225 (security stream 146). Chromium moves only when the pinned Qt
-  engine moves; Mei does not track Chrome's automatic update cadence.
-- **Ecosystem.** No Chrome Web Store, no mobile app, no team/collab features.
-- **Single profile, single machine.** Self-hosted sync exists and merges sanely, but it is
-  one-way-at-a-time snapshot sync, not real-time multi-device CRDT.
+- **Engine lineage.** The shipped engine is PyQt6-WebEngine 6.140.1 / Qt 6.12.0 /
+  Chromium 140.0.7339.264 (security stream 158). Qt's latest stable WebEngine line is still
+  Chromium 140, while the Chromium 152 line exists only in unreleased Qt 6.152 sources;
+  Chromium moves only when a pinned installable Qt engine moves, and Mei does not track
+  Chrome's automatic update cadence.
+- **Ecosystem.** No Chrome Web Store, no official mobile browser, no team/collab features.
+  Local unpacked MV3 folder and `.crx` install is a bounded subset (options/popup/static +
+  dynamic DNR/content scripts/storage); CRX signatures are not verified, and service workers,
+  full `chrome.tabs`, `webRequest` and `host_permissions` do not run.
+- **Media/DRM.** Widevine/PlayReady and proprietary H.264/AAC are not bundled, so DRM
+  services hand off to Chrome/Edge; native HTML5 Picture-in-Picture is unavailable, so Mei
+  offers an always-on-top media mini-player fallback instead.
+- **Single profile, single machine.** Self-hosted folder sync exists and merges sanely, with
+  an optional periodic auto-sync timer, but it is snapshot/folder sync, not real-time
+  multi-device CRDT or cloud sync.
 - **Distribution.** Built as a PyInstaller `--onefile` exe and published by a script
   (`tools/publish_release.py`): GitHub Release + a verified update channel, CI on every
   push. Stable updates require an Ed25519-signed manifest; Authenticode is optional under
-  ADR-0007, so an unsigned binary can trigger SmartScreen. This is still a one-file build of
-  roughly 200 MB plus a `web_support` folder beside it that the updater does not replace.
+  ADR-0007, so an unsigned binary can trigger SmartScreen. The portable exe is roughly
+  200 MB and embeds the `web_support` sites, mirroring them into the profile data root on
+  first launch instead of requiring a folder beside the exe.
 - **GUI test coverage.** Service-layer tests are extensive and headless; GUI tests are
   offscreen smoke tests on Windows. A real cross-platform UI regression suite is future work.
 

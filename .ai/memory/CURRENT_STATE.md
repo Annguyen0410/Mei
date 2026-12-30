@@ -11,9 +11,9 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
 |---|---|
 | OS / shell | Windows / Git Bash |
 | Python | 3.11.9 |
-| App engine | PyQt6 6.11.0 / Qt 6.11.0 / Chromium 140.0.7339.225 |
-| Legacy engine | PyQt5 is shimmed onto PyQt6 by `qt_compat`; real Qt 5 is not shipped or tested |
-| Qt security stream | 146 (floor 146; `tools/check_engine_security.py` passes) |
+| App engine | PyQt6 6.12.2 / Qt 6.12.0 / QtWebEngine 6.140.1 / Chromium 140.0.7339.264 |
+| Legacy engine | PyQt5 is shimmed onto PyQt6 by `qt_compat`; real Qt 5 is not installed, shipped or tested |
+| Qt security stream | 158 (floor 158; `tools/check_engine_security.py` passes) |
 | cryptography | 50.0.2 in the fresh baseline venv; declared floor 48.0.1 |
 | Fresh-baseline test tooling | pytest 9.2.0, hypothesis 6.170.22, ruff 0.17.6 |
 
@@ -217,9 +217,135 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `dist/MeiSetup.exe` (209,909,782 bytes). Desktop `Mei.exe` replaced, isolated
   smoke `ok 1.3.2.0`, launch verified no `web_support` sidecar and the runtime
   mirror at `%LOCALAPPDATA%\Mei\runtime_data\web_support` stamped `1.3.2.0`.
+- Phase 1 daily-driver follow-up (uncommitted working tree, 2026-12-29):
+  extension runtime v1.7 adds local `.crx` unpack (CRX2/CRX3, signature NOT
+  verified), options page, read-only current-tab `chrome.tabs.query`/`getCurrent`,
+  local `chrome.storage.sync` alias, `chrome.runtime.getPlatformInfo`,
+  `chrome.i18n.getMessage`, and static `declarativeNetRequest` rulesets compiled
+  into `TrackingBlocker` (1000 rules/extension, 5000 total); companion extension
+  v1.7 parses `MEI2` pin codes. The Extensions manager is a simplified
+  Chrome-style window opened from a new topbar 🧩 button (or Mei Hub →
+  Extensions & userscripts): one **Install extension…** button (Load unpacked / Install .crx),
+  immediate on/off toggles with no Save step, visible popup/options/remove
+  buttons, and a separate Userscripts section. **Mei Hub** (same
+  `help_hub.py`, window title “Mei Hub”) is the single front door from `F1`,
+  the browser topbar **Hub** chip, the shell **☰ Hub** button and the Control
+  menu: six numbered sections of direct actions wired to real methods/dialogs
+  plus a searchable reference shelf, and every Hub settings link calls
+  `SettingsPage.select_section`. Settings cards are grouped accordingly
+  (Study reminders → Tools & maintenance, Watched pages → Account & privacy,
+  Folder sync → Sync & devices). Inline translation (`translation_service.py`,
+  once-per-profile consent, private tabs never persist), `MediaMiniPlayer`
+  fallback (native HTML5 PiP unavailable), fullscreen state restore, Page → Open
+  current PDF in system viewer, Ctrl+Alt+T vertical tab focus and expanded
+  accessible names. Optional LAN bridge TLS (`bridge_tls.py`, profile-local
+  self-signed P-256 cert, `MEI2|host|port|token|pin`) and adblock safe regex /
+  `$removeparam` / `$badfilter`. Folder auto-sync interval (1–240 min, locked
+  three-way merge). Evidence tools `tools/site_matrix.py`,
+  `tools/soak_probe.py`, `tools/memory_compare.py`, `tools/auth_diagnostics.py`
+  (ADR-0022). First recorded runs: site matrix 7/8 loaded (Microsoft timed out
+  at 10 s, Spotify shell empty body); auth live probe reached Google
+  `sign_in_page` (not blocked), WebAuthn platform-authenticator/conditional
+  mediation probe true — no real-account sign-in/passkey ceremony proven.
+  Evidence runs on rebuilt exe: 45 s steady soak RSS avg 621.6 MB (5 procs);
+  isolated `example.com` memory compare avg Mei 614.2 MB vs Chrome 505.8 MB
+  vs Edge 574.9 MB (7 samples each, 40 s warmup). Validation: **4,331 passed,
+  61 skipped, 2,025 subtests passed**; Ruff F-rules clean; engine report
+  PyQt6 6.12.2 / Qt 6.12.0 / QtWebEngine 6.140.1 / Chromium 140.0.7339.264,
+  security stream 158 meets floor 158; engine smoke 24/24; compat/benchmark
+  reports refreshed; packaged smoke `engine_exe_smoke.ps1` passed (two
+  workspace windows, engine-procs=2, 45 s settle). Rebuild: `dist/Mei.exe`
+  1.3.2.0 (212,833,215 bytes, sha256
+  `45141f5b1b39cdc448691a53d8c956599ad7a133794c994e66c7338e5bbbaea42`, 2,906
+  archive entries, frozen smoke `ok 1.3.2.0`); `dist/MeiSetup.exe`
+  (211,560,330 bytes, sha256
+  `71fcf597cb3e56d827b4e32b02562a0b5b88acf8558686945d95325eb786e94f`).
+  Tool cleanup fix after the first soak/compare runs: Windows termination now
+  uses `taskkill /T /F` plus wait, and temp-profile cleanup is best-effort.
+- Toolbar, Extensions & performance polish (uncommitted working tree):
+  browser toolbar no longer carries the DuckDuckGo/search-provider dropdown —
+  the picker moved to **Settings → Appearance → Search engine** and still feeds
+  the address bar/new-tab page. The square Secure/HTTP text pill was replaced
+  by custom 64×64 RGBA nav assets (`lock_secure.png`, `lock_insecure.png`): a
+  22×22 green/red padlock icon plus a full-width `SecurityWarningBar` strip on
+  plain HTTP. The topbar extensions button uses `extension.png` (custom puzzle
+  piece) and the duplicate lower Hub button beside the address bar was removed
+  (shell ☰ Hub, F1, Control menu, Home tile and palette entry remain).
+  Extensions popup/options now pass the real browser host to
+  `show_extension_popup` instead of the modal manager dialog, fixing buttons
+  that reported "profile not ready"; Hub Data management is anchored on the
+  shell and failed Hub actions flash a status message. Startup/Hub performance:
+  Hub section pages and reference shelf are built on first visit (~75 ms open
+  vs ~450 ms), `guide_entries()` is cached, shell feature registry is lazy,
+  bundled-site path/URL positive hits are cached with folder candidates
+  computed once per site, icon scaling is cached, and text-selection wiring is
+  deferred until after first paint (~1.95 s offscreen AppShell construction,
+  625 vs 1153 `os.stat` calls). Tests updated/added for topbar icon+warning,
+  Settings search engine picker, Hub lazy pages, extension popup host forwarding
+  and AppShell-wrapper fallback. Validation: **4,337 passed, 61 skipped, 2,028
+  subtests passed**; Ruff F-rules clean. Rebuild: `dist/Mei.exe` 1.3.2.0
+  (212,842,861 bytes, sha256
+  `669b23dd6cf943203f0d901ca1d451a0cbc85e6a8111511b1452736141352d12`, 2,909
+  archive entries, frozen smoke `ok 1.3.2.0`); `dist/MeiSetup.exe`
+  (211,568,536 bytes, sha256
+  `85f2898415db1ce82bc888bbe9bdc29661993e49bb53395eee63f4d6d5e6504e`).
+  Packaged `engine_exe_smoke.ps1` passed (two workspace windows, engine-procs=2,
+  45 s settle); updated exe copied to Desktop `Mei.exe` (hash match) and
+  launched successfully.
+- Release 1.3.3.0 (best-possible QtWebEngine pass, 2026-12-29): extension
+  runtime v1.8 adds `chrome.declarativeNetRequest.getDynamicRules` /
+  `updateDynamicRules` and runtime `updateEnabledRulesets` (token +
+  `declarativeNetRequest` permission gated, positive integer ids, max 1000
+  rules/extension and 5000 total, 2 MB file; atomically persisted in
+  `dynamic_rules.json` / `rulesets.json` and refreshed into `TrackingBlocker`
+  immediately; Extensions dialog shows static + dynamic counts; ADR-0024).
+  Startup pass: bundled-site search roots cached by layout/env identity,
+  synchronous `QWebEngineHistory.canGoBack/canGoForward` IPC skipped during
+  in-flight loads and refreshed at `loadFinished`, application-wide event
+  filter installed in `_deferred_init`; offscreen cProfile AppShell construction
+  dropped **2.39 s → 1.03 s**. Version bumped in `core/product.py`,
+  `pyproject.toml`, `installer.iss` and `docs/CHANGELOG.md`. Validation:
+  **4,343 passed, 61 skipped, 2,028 subtests passed**; Ruff F-rules clean.
+  Rebuild: `dist/Mei.exe` 1.3.3.0 (212,851,441 bytes, sha256
+  `203427ffe11870ef49eaf201c92cd2a758bc2982b0d23fee301432b7f7579452`, 2,909
+  archive entries, frozen smoke `ok 1.3.3.0`); `dist/MeiSetup.exe`
+  (211,579,928 bytes, sha256
+  `264e0f6199e59e1fa831e47923b4cac51ba5fb40c90d652e625b5f4d9e9c5b0a`).
+  Packaged `engine_exe_smoke.ps1` passed (passed=True, 45 s settle); Desktop
+  `Mei.exe` replaced (hash match) and launch verified (`Mei - Workspace 2`).
+- Release 1.3.4.0 (mass QA + release-readiness evidence, 2026-12-30): adds five
+  mass test suites (`test_mass_combinations.py` 12,455; `test_mass_prefs_services.py`
+  2,545; `test_mass_core_matrix.py` 1,157; `test_mass_ui_matrix.py` 528 covering
+  34 dialogs/4 pages and all 142 dialog + 106 page buttons; `test_mass_service_flows.py`
+  218) for **21,307 collected / 21,246 passed, 61 skipped, 2,028 subtests**
+  in 331.67 s; English locale defaults locked everywhere (translation target `en`
+  in prefs/service/Google-Bing tabs, spellcheck `en-US` only, Accept-Language
+  already `en-US,en;q=0.9`, shipped UI already English); fixes
+  `SettingsPage._open_device_manager` (`shell.profile_dir`),
+  adblock domain/DNR guards and `is_file_url` non-string guard (ADR-0025). Adds
+  `tools/scan_secrets.py`, `tools/update_signing_evidence.py` (13/13 checks),
+  `tools/data_safety_evidence.py` (11/11 checks) and evidence reports
+  `docs/reports/secret-scan.json`, `docs/reports/update-signing-evidence.json`,
+  `docs/reports/data-safety-evidence.json`. Cleared checklist: Chromium 140.0.7339.264
+  security stream 158 verified, pinned update key `mei-release-2026b` valid, offline
+  site matrix 11/13, hot-path benchmark, 7-sample memory compare, 45 s soak probe,
+  web_support 87 files, secret scan 0 findings, pip-audit 0 known vulnerabilities.
+  Remaining honest blockers: unsigned Authenticode (`NotSigned`), CI signing secrets
+  `MEI_UPDATE_KEY_ID`/`MEI_UPDATE_SIGNING_KEY` not configured locally, real desktop
+  GUI/disk-full/power-loss/live two-device sync/8–72 h soak/WPT NOT TESTED; stable
+  public release remains externally blocked locally (closed-beta green); remote
+  Actions has repository signing secrets evidenced by the signed 1.3.2.0
+  `update.json` (`key_id=mei-release-2026b`, Ed25519 signature). Rebuilt with
+  English defaults: `dist/Mei.exe` 1.3.4.0, 212,995,047 bytes, sha256
+  `de144447f0a2067ebbc668aefb362c7c924534da87421006f37239ceae9059ef`, 2,913 archive
+  entries, frozen smoke `ok 1.3.4.0`; `dist/MeiSetup.exe` 211,724,706 bytes, sha256
+  `b5accd351d3faa654c107118bc5aa76b872cba134ee2c93c9f89a17f672df212`. Packaged
+  `engine_exe_smoke.ps1` passed (`passed=True`, engine-procs=2, windows
+  `Mei - Workspace 2`); Desktop `Mei.exe` copied with matching hash, launched and
+  verified (`Mei - Workspace 2`, 2 engine processes).
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
-- `QT5_ALLOWLIST`: **26 entries**. Target UI sizes remain pages 3392, app_shell 2178,
+- `QT5_ALLOWLIST`: **25 entries**. Target UI sizes remain pages 3392, app_shell 2178,
   personal_window 5397 and window 4197 lines.
 
 ## Security and feature state carried on main

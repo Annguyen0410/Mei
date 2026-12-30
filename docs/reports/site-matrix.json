@@ -1,0 +1,199 @@
+{
+  "generated_at": "2026-12-29T16:40:53",
+  "engine": {
+    "qtwebengine": "6.140.1",
+    "chromium": "140.0.7339.264"
+  },
+  "results": [
+    {
+      "url": "https://example.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Example Domain",
+        "readyState": "complete",
+        "bodyChars": 917,
+        "forms": 0,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 0.89
+    },
+    {
+      "url": "https://www.wikipedia.org",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Wikipedia",
+        "readyState": "complete",
+        "bodyChars": 2375,
+        "forms": 1,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.31
+    },
+    {
+      "url": "https://github.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "GitHub · Change is constant. GitHub keeps you ahead. · GitHub · GitHub",
+        "readyState": "complete",
+        "bodyChars": 4545,
+        "forms": 2,
+        "mediaElements": 2,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 3.53
+    },
+    {
+      "url": "https://accounts.google.com/ServiceLogin?hl=en",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Sign in - Google Accounts",
+        "readyState": "complete",
+        "bodyChars": 221,
+        "forms": 0,
+        "mediaElements": 1,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 4.0
+    },
+    {
+      "url": "https://www.microsoft.com",
+      "status": "timeout",
+      "error": "timeout",
+      "facts": {},
+      "elapsed_s": 10.0
+    },
+    {
+      "url": "https://chatgpt.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "ChatGPT: Chat, Work, Create & Code with AI",
+        "readyState": "complete",
+        "bodyChars": 394,
+        "forms": 7,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.11
+    },
+    {
+      "url": "https://www.netflix.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Netflix - Watch TV Shows Online, Watch Movies Online",
+        "readyState": "complete",
+        "bodyChars": 1732,
+        "forms": 2,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 9.17
+    },
+    {
+      "url": "https://open.spotify.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Spotify – Web Player",
+        "readyState": "complete",
+        "bodyChars": 0,
+        "forms": 0,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 3.06
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "counts": {
+      "loaded": 7,
+      "timeout": 1,
+      "error": 0
+    },
+    "failed": [
+      {
+        "url": "https://www.microsoft.com",
+        "status": "timeout",
+        "error": "timeout"
+      }
+    ]
+  }
+}

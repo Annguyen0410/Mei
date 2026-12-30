@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import ssl
 import threading
 import time
 from collections import defaultdict, deque
@@ -29,10 +30,13 @@ from litebrowser.services import (
     desk_service,
     extension_bridge,
     flashcard_service,
+    highlight_service,
     history_service,
     life_service,
     open_request,
     personal_service,
+    study_session,
+    sync_service,
 )
 
 # Contract version advertised to the phone app. Bump it when an action's payload
@@ -47,6 +51,11 @@ SUPPORTED_ACTIONS = (
     "upload_file_reference",
     "save_page",
     "save_selection",
+    "save_reading_list",
+    "save_highlight",
+    "create_bookmark",
+    "study_session_start",
+    "study_session_stop",
     "create_drawing",
     "open_app",
 )
@@ -141,6 +150,7 @@ class BridgeHTTPServer(ThreadingHTTPServer):
     def __init__(self, profile_dir: str, server_address, RequestHandlerClass):
         self.profile_dir = profile_dir
         self._slots = threading.BoundedSemaphore(16)
+        self._ssl_context: ssl.SSLContext | None = None
         super().__init__(server_address, RequestHandlerClass)
 
     def get_request(self):
@@ -160,13 +170,26 @@ class BridgeHTTPServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request, client_address):
         try:
+            if self._ssl_context is not None:
+                try:
+                    request = self._ssl_context.wrap_socket(request, server_side=True)
+                    request.settimeout(self.timeout)
+                except (ssl.SSLError, OSError) as exc:
+                    _log.debug("bridge TLS handshake failed from %s: %s", client_address, exc)
+                    try:
+                        request.close()
+                    except OSError:
+                        pass
+                    return
             super().process_request_thread(request, client_address)
         finally:
             self._slots.release()
 
 
 PAIRING_PREFIX = "MEI1"
+PAIRING_PREFIX_TLS = "MEI2"
 PAIRING_MAX_TOKEN_CHARS = 512
+PAIRING_PIN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 #: A host that carries any of these cannot be rebuilt into a URL, so it is not a
 #: host. Shared, character for character, with the extension's parser.
 PAIRING_HOST_JUNK_RE = re.compile(r"[\s/\\|,?#@%]")
@@ -176,20 +199,78 @@ def _utc_iso_z() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def pairing_code(profile_dir: str, lan_ip: str = "") -> str:
-    """Compact one-line code the Android app can paste or scan to connect.
-
-    Format: ``MEI1|<host>|<port>|<token>``. Uses the LAN IPv4 so a phone on the
-    same Wi-Fi can reach the desktop without typing anything.
-    """
+def _pairing_host_port(profile_dir: str, lan_ip: str) -> tuple[str, int]:
     host = (lan_ip or "").strip()
     if not host:
         host = prefs.get_mobile_bridge_host(profile_dir)
     if host in ("0.0.0.0", "127.0.0.1", "", "::"):
         host = lan_ip or "127.0.0.1"
     port = prefs.get_mobile_bridge_port(profile_dir)
+    return host, port
+
+
+def _pairing_tail(profile_dir: str) -> tuple[str, str]:
+    """Return ``(prefix, suffix)`` for the current bridge transport mode.
+
+    HTTP mode keeps the 4-part ``MEI1`` code.  TLS mode uses the 5-part
+    ``MEI2|host|port|token|spki_pin`` code so the phone can pin the exact
+    self-signed public key that Mei generated.
+    """
+    if not prefs.get_mobile_bridge_tls(profile_dir):
+        return PAIRING_PREFIX, ""
+    from litebrowser.services import bridge_tls
+
+    pin = bridge_tls.ensure_certificate(profile_dir)["pin"]
+    return PAIRING_PREFIX_TLS, f"|{pin}"
+
+
+def pairing_code(profile_dir: str, lan_ip: str = "") -> str:
+    """Compact one-line code the Android app can paste or scan to connect.
+
+    Format: ``MEI1|<host>|<port>|<token>`` for HTTP/loopback, or
+    ``MEI2|<host>|<port>|<token>|<spki_pin>`` when HTTPS is enabled. Uses the
+    LAN IPv4 so a phone on the same Wi-Fi can reach the desktop without typing
+    anything.
+    """
+    host, port = _pairing_host_port(profile_dir, lan_ip)
     token = prefs.ensure_mobile_bridge_token(profile_dir)
-    return f"{PAIRING_PREFIX}|{host}|{port}|{token}"
+    prefix, suffix = _pairing_tail(profile_dir)
+    return f"{prefix}|{host}|{port}|{token}{suffix}"
+
+
+def pairing_code_for_device(
+    profile_dir: str,
+    device_name: str = "Mei Bridge extension",
+    lan_ip: str = "",
+) -> str:
+    """Pairing code carrying a per-device token from ``device_registry``.
+
+    The browser extension keeps its token in ``chrome.storage.local`` and sends
+    it as a bearer token; registering it as its own device means it can be
+    revoked/rotated from Settings → Mobile bridge without disconnecting the
+    phone, and the shared legacy token is no longer copied into an extension.
+    Reusing the same device name rotates that device's token (the previous
+    extension pairing stops working and must be re-paired).
+    """
+    from litebrowser.services import device_registry
+
+    name = (device_name or "Mei Bridge extension").strip() or "Mei Bridge extension"
+    existing = next(
+        (
+            device
+            for device in device_registry.list_devices(profile_dir)
+            if not device.get("revoked") and device.get("name") == name
+        ),
+        None,
+    )
+    if existing is not None:
+        token = device_registry.rotate_device_token(profile_dir, existing["id"])
+    else:
+        row = device_registry.register_device(profile_dir, name)
+        token = row["token"]
+    host, port = _pairing_host_port(profile_dir, lan_ip)
+    prefix, suffix = _pairing_tail(profile_dir)
+    return f"{prefix}|{host}|{port}|{token}{suffix}"
 
 
 def pairing_qr_png(code: str, scale: int = 6) -> bytes:
@@ -206,17 +287,28 @@ def pairing_qr_png(code: str, scale: int = 6) -> bytes:
 
 def parse_pairing_code(code: str) -> dict[str, str] | None:
     """
-    Parse a pairing code into host/port/token; None when malformed.
+    Parse a pairing code into host/port/token (plus PIN for MEI2); None when
+    malformed.
 
     The rules are shared with the browser extension's copy of this parser
-    (``Extensions/tab-window-bridge/bridge.js``): four parts, the MEI1 prefix, a
-    digit port inside the real TCP range, and a non-empty host and token. A code
-    that survives here is a code that survives there.
+    (``Extensions/tab-window-bridge/bridge.js``): four parts with the MEI1
+    prefix, or five parts with the MEI2 prefix and a 43-char base64url SPKI pin,
+    a digit port inside the real TCP range, and a non-empty host and token. A
+    code that survives here is a code that survives there.
     """
     if not isinstance(code, str):
         return None
     parts = code.strip().split("|")
-    if len(parts) != 4 or parts[0] != PAIRING_PREFIX:
+    if len(parts) not in (4, 5):
+        return None
+    prefix = parts[0]
+    if prefix == PAIRING_PREFIX:
+        if len(parts) != 4:
+            return None
+    elif prefix == PAIRING_PREFIX_TLS:
+        if len(parts) != 5:
+            return None
+    else:
         return None
     host, port, token = parts[1].strip(), parts[2].strip(), parts[3].strip()
     if not host or len(host) > 253 or PAIRING_HOST_JUNK_RE.search(host):
@@ -230,7 +322,13 @@ def parse_pairing_code(code: str) -> dict[str, str] | None:
         return None
     if not token or len(token) > PAIRING_MAX_TOKEN_CHARS or re.search(r"[\r\n\x00]", token):
         return None
-    return {"host": host, "port": port, "token": token}
+    parsed = {"host": host, "port": port, "token": token}
+    if prefix == PAIRING_PREFIX_TLS:
+        pin = parts[4].strip()
+        if not PAIRING_PIN_RE.fullmatch(pin):
+            return None
+        parsed["pin"] = pin
+    return parsed
 
 
 def _json_error(code: str, message: str, details: Any = None) -> dict:
@@ -483,7 +581,7 @@ def dispatch_ingest(profile_dir: str, envelope: dict[str, Any]) -> dict[str, Any
     p = payload if isinstance(payload, dict) else {}
 
     try:
-        text_fields = ("title", "url", "category", "bucket", "filename", "mime_type", "relative_target", "as", "front", "label", "id", "summary")
+        text_fields = ("title", "url", "category", "bucket", "filename", "mime_type", "relative_target", "as", "front", "label", "id", "summary", "color", "item_id", "block_id")
         if any(key in p and p[key] is not None and not isinstance(p[key], str) for key in text_fields):
             raise ValueError("Text fields must be strings")
         if action == "create_note":
@@ -700,6 +798,28 @@ def dispatch_ingest(profile_dir: str, envelope: dict[str, Any]) -> dict[str, Any
                     "result": {"saved_page_id": page.get("id"), "url": page.get("url")},
                     "error": None,
                 }
+            if as_what == "highlight":
+                if not url:
+                    raise ValueError("save_selection as highlight requires url")
+                record = highlight_service.add_highlight(
+                    profile_dir,
+                    url,
+                    title,
+                    text.strip(),
+                    color=(p.get("color") or "yellow"),
+                    tags=p.get("tags"),
+                )
+                return {
+                    "ok": True,
+                    "action": action,
+                    "received_at": received,
+                    "result": {
+                        "highlight_id": record.get("id"),
+                        "url": record.get("url"),
+                        "color": record.get("color"),
+                    },
+                    "error": None,
+                }
             category = (p.get("category") or "Clippings").strip() or "Clippings"
             body = text.strip()
             if url:
@@ -729,6 +849,170 @@ def dispatch_ingest(profile_dir: str, envelope: dict[str, Any]) -> dict[str, Any
                 "action": action,
                 "received_at": received,
                 "result": {"saved_page_id": page.get("id")},
+                "error": None,
+            }
+
+        if action == "save_reading_list":
+            url = (p.get("url") or "").strip()
+            if not url or not url.lower().startswith(("http://", "https://")):
+                raise ValueError("save_reading_list requires an http(s) url")
+            parsed = urlparse(url)
+            if not parsed.hostname:
+                raise ValueError("save_reading_list requires a valid url")
+            title = (p.get("title") or "").strip() or url
+            summary = (p.get("summary") or "").strip()
+            tags_line = _tags_suffix(p.get("tags"))
+            if tags_line:
+                summary = (summary + tags_line).strip()
+            page = life_service.add_saved_page(profile_dir, title, url, summary=summary)
+            return {
+                "ok": True,
+                "action": action,
+                "received_at": received,
+                "result": {
+                    "saved_page_id": page.get("id"),
+                    "url": page.get("url"),
+                    "title": page.get("title"),
+                },
+                "error": None,
+            }
+
+        if action == "save_highlight":
+            url = (p.get("url") or "").strip()
+            text = p.get("text")
+            text = text if isinstance(text, str) else ""
+            if not text.strip():
+                raise ValueError("save_highlight requires text")
+            if not url or not url.lower().startswith(("http://", "https://")):
+                raise ValueError("save_highlight requires an http(s) url")
+            parsed = urlparse(url)
+            if not parsed.hostname:
+                raise ValueError("save_highlight requires a valid url")
+            title = (p.get("title") or "").strip() or url
+            record = highlight_service.add_highlight(
+                profile_dir,
+                url,
+                title,
+                text.strip(),
+                color=(p.get("color") or "yellow"),
+                tags=p.get("tags"),
+            )
+            return {
+                "ok": True,
+                "action": action,
+                "received_at": received,
+                "result": {
+                    "highlight_id": record.get("id"),
+                    "url": record.get("url"),
+                    "title": record.get("title"),
+                    "color": record.get("color"),
+                },
+                "error": None,
+            }
+
+        if action == "create_bookmark":
+            url = (p.get("url") or "").strip()
+            if not url or not url.lower().startswith(("http://", "https://")):
+                raise ValueError("create_bookmark requires an http(s) url")
+            parsed = urlparse(url)
+            if not parsed.hostname:
+                raise ValueError("create_bookmark requires a valid url")
+            title = (p.get("title") or "").strip() or url
+            bookmarks = prefs.load_bookmarks(profile_dir)
+            existing = next(
+                (b for b in bookmarks if isinstance(b, dict) and b.get("url") == url),
+                None,
+            )
+            if existing is not None:
+                return {
+                    "ok": True,
+                    "action": action,
+                    "received_at": received,
+                    "result": {
+                        "url": existing.get("url"),
+                        "title": existing.get("title") or title,
+                        "created": False,
+                    },
+                    "error": None,
+                }
+            bookmarks.append({"title": title, "url": url, "folder_id": ""})
+            prefs.save_bookmarks(profile_dir, bookmarks)
+            history_service.log_event(
+                profile_dir,
+                "bookmark",
+                title,
+                "Bookmark added from the browser extension",
+                {"url": url},
+            )
+            return {
+                "ok": True,
+                "action": action,
+                "received_at": received,
+                "result": {"url": url, "title": title, "created": True},
+                "error": None,
+            }
+
+        if action == "study_session_start":
+            item_id = (p.get("item_id") or "").strip()
+            block_id = (p.get("block_id") or "").strip()
+            minutes = p.get("minutes")
+            if minutes is not None:
+                if isinstance(minutes, bool):
+                    raise ValueError("minutes must be an integer")
+                try:
+                    minutes = int(minutes)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError("minutes must be an integer") from exc
+                if not (
+                    study_session.MIN_SESSION_MINUTES
+                    <= minutes
+                    <= study_session.MAX_SESSION_MINUTES
+                ):
+                    raise ValueError(
+                        f"minutes must be between {study_session.MIN_SESSION_MINUTES} and "
+                        f"{study_session.MAX_SESSION_MINUTES}"
+                    )
+            if block_id:
+                session = study_session.start_for_block(profile_dir, block_id, minutes)
+                if session is None:
+                    raise ValueError("study_session_start: time block not found")
+            elif item_id:
+                session = study_session.start_for_item(profile_dir, item_id, minutes)
+                if session is None:
+                    raise ValueError("study_session_start: planner item not found")
+            else:
+                raise ValueError("study_session_start requires item_id or block_id")
+            return {
+                "ok": True,
+                "action": action,
+                "received_at": received,
+                "result": {
+                    "running": True,
+                    "session_id": session.get("id"),
+                    "label": session.get("label"),
+                    "minutes": session.get("minutes"),
+                    "item_id": session.get("item_id", ""),
+                    "ends_at": session.get("ends_at"),
+                },
+                "error": None,
+            }
+
+        if action == "study_session_stop":
+            complete_raw = p.get("complete", True)
+            if not isinstance(complete_raw, bool):
+                raise ValueError("complete must be true or false")
+            summary = study_session.finish(profile_dir, complete=complete_raw)
+            return {
+                "ok": True,
+                "action": action,
+                "received_at": received,
+                "result": {
+                    "running": False,
+                    "credited": summary.get("credited", 0),
+                    "minutes": summary.get("minutes", 0),
+                    "items": summary.get("items", []),
+                    "cards_due": summary.get("cards_due", 0),
+                },
                 "error": None,
             }
 
@@ -829,6 +1113,50 @@ def _read_day(value: str) -> str:
     except ValueError:
         return ""
     return day
+
+
+def sync_apply(profile_dir: str, bundle: Any) -> dict:
+    """Merge a paired device's sync snapshot through ``sync_service``.
+
+    The same bounded merge used by self-hosted HTTP sync: per-store conflict
+    archiving, no silent deletion, unknown keys ignored. Used by
+    ``POST /api/mobile/sync`` so the phone/extension can share notes, tasks,
+    planner, cards, highlights, saved pages and bookmarks with Mei.
+    """
+    received = _utc_iso_z()
+    invalid = not isinstance(bundle, dict) or not sync_service._bundle_within_limits(bundle)
+    if not invalid:
+        for entity in sync_service.SYNC_ENTITIES:
+            if entity.key not in bundle:
+                continue
+            expected = dict if entity.key == "personal_plan" else list
+            if not isinstance(bundle[entity.key], expected):
+                invalid = True
+                break
+    if invalid:
+        return {
+            "ok": False,
+            "received_at": received,
+            "status": "VALIDATION_FAILED",
+            "applied": {},
+            "error": _json_error("invalid_payload", "Sync snapshot is invalid or exceeds limits")["error"],
+        }
+    result = sync_service._apply_bundle_result(profile_dir, bundle)
+    if not result.ok:
+        return {
+            "ok": False,
+            "received_at": received,
+            "status": result.status,
+            "applied": result.applied,
+            "error": _json_error("sync_failed", result.error or "The sync snapshot could not be applied")["error"],
+        }
+    return {
+        "ok": True,
+        "received_at": received,
+        "status": result.status,
+        "applied": result.applied,
+        "error": None,
+    }
 
 
 def desk_for_phone(profile_dir: str, day: str = "") -> dict:
@@ -1022,7 +1350,10 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
         origin = _extension_origin(self.headers.get("Origin"))
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header(
+                "Access-Control-Allow-Headers",
+                f"Authorization, Content-Type, {REPLAY_HEADER_TIMESTAMP}, {REPLAY_HEADER_NONCE}",
+            )
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Max-Age", "600")
             self.send_header("Vary", "Origin")
@@ -1170,6 +1501,24 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(500, _json_error("service_failure", "The desk could not be read; local data was not changed"))
             return
 
+        if path == "/api/mobile/study":
+            try:
+                payload = study_session.active_session(profile_dir)
+            except (OSError, ValueError, TypeError):
+                self._send_json(500, _json_error("service_failure", "The study session could not be read"))
+                return
+            self._send_json(200, {"ok": True, **payload})
+            return
+
+        if path == "/api/mobile/sync":
+            try:
+                bundle = sync_service._bundle(profile_dir)
+            except (OSError, ValueError, TypeError):
+                self._send_json(500, _json_error("service_failure", "The sync snapshot could not be read"))
+                return
+            self._send_json(200, {"ok": True, **bundle})
+            return
+
         if path == "/api/mobile/capabilities":
             self._send_json(
                 200,
@@ -1177,7 +1526,17 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "protocol_version": API_VERSION,
                     "actions": list(SUPPORTED_ACTIONS),
-                    "read": {"today": "/api/mobile/today", "day_param": True},
+                    "read": {
+                        "today": "/api/mobile/today",
+                        "day_param": True,
+                        "study": "/api/mobile/study",
+                        "sync": "/api/mobile/sync",
+                    },
+                    "sync": {
+                        "endpoint": "/api/mobile/sync",
+                        "methods": ["GET", "POST"],
+                        "stores": [entity.key for entity in sync_service.SYNC_ENTITIES],
+                    },
                     "auth": {
                         "mode": "bearer",
                         "replay": {
@@ -1205,7 +1564,7 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
 
         if not self._guard():
             return
-        if path not in ("/api/mobile/ingest", "/api/mobile/upload"):
+        if path not in ("/api/mobile/ingest", "/api/mobile/upload", "/api/mobile/sync"):
             self.send_error(404)
             return
 
@@ -1259,6 +1618,23 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
             self._send_json(400, _json_error("bad_request", "Body must be a JSON object"))
             return
 
+        if path == "/api/mobile/sync":
+            out = sync_apply(profile_dir, data)
+            if out.get("ok"):
+                history_service.log_event(
+                    profile_dir,
+                    "mobile-sync",
+                    "sync",
+                    "Sync snapshot merged from a paired device",
+                    {"client": self.client_address[0], "status": out.get("status")},
+                )
+                self._send_json(200, out)
+            else:
+                code = out.get("error", {}).get("code")
+                status = 400 if code == "invalid_payload" else 500
+                self._send_json(status, out)
+            return
+
         with profile_locked(profile_dir):
             out = dispatch_ingest(profile_dir, data)
             if out.get("ok"):
@@ -1294,11 +1670,21 @@ def start(profile_dir: str) -> bool:
     prefs.ensure_mobile_bridge_token(profile_dir)
     host = prefs.get_mobile_bridge_host(profile_dir)
     port = prefs.get_mobile_bridge_port(profile_dir)
+    tls_context = None
+    if prefs.get_mobile_bridge_tls(profile_dir):
+        try:
+            from litebrowser.services import bridge_tls
+
+            tls_context = bridge_tls.build_server_ssl_context(profile_dir)
+        except Exception as exc:  # noqa: BLE001  never silently downgrade to HTTP
+            _log.error("mobile bridge TLS requested but certificate setup failed: %s", exc)
+            return False
     with _lock:
         if _server is not None:
             return True
         try:
             server = BridgeHTTPServer(profile_dir, (host, port), _BridgeRequestHandler)
+            server._ssl_context = tls_context
             thread = threading.Thread(target=server.serve_forever, name="AndroidBridgeHTTP", daemon=True)
             thread.start()
         except OSError:

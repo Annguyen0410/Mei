@@ -3,9 +3,9 @@
 The endpoint is a tiny API you run yourself (see README "Self-hosted sync"):
 POST /api/sync/push stores the latest snapshot, GET /api/sync/latest returns
 it. Every request carries a Bearer token. The payload is one JSON bundle
-containing the local data (tasks, events, boards, saved pages, notes,
-bookmarks, history, the weekly planner, flashcards and entity links) so two
-machines can stay in step without any cloud.
+containing the local data (tasks, events, boards, saved pages, highlights,
+notes, bookmarks, history, the weekly planner, flashcards and entity links) so
+two machines can stay in step without any cloud.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from litebrowser.core.storage_utils import write_json
 from litebrowser.services import (
     conflict_service,
     flashcard_service,
+    highlight_service,
     life_service,
     link_service,
     personal_plan,
@@ -537,6 +538,9 @@ SYNC_ENTITIES: tuple[SyncEntity, ...] = (
     _rows_entity("events", "events", life_service.load_events, life_service.save_events),
     _rows_entity("boards", "boards", life_service.load_boards, life_service.save_boards),
     _rows_entity("saved_pages", "pages", life_service.load_saved_pages, life_service.save_saved_pages),
+    _rows_entity(
+        "highlights", "highlights", highlight_service.load_highlights, highlight_service.save_highlights
+    ),
     SyncEntity("notes", "notes", _build_notes, _merge_notes),
     SyncEntity("bookmarks", "bookmarks", lambda b: prefs.load_bookmarks(b) or [], _merge_bookmarks),
     SyncEntity(

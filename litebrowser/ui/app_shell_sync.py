@@ -46,6 +46,59 @@ class SyncMixin:
             ok, msg = False, f"Sync failed: {exc}"
         self.sync_finished.emit(bool(ok), str(msg))
 
+    def _configure_folder_auto_sync(self):
+        from litebrowser.core import prefs
+
+        timer = getattr(self, "_folder_auto_sync_timer", None)
+        if timer is None:
+            return
+        minutes = prefs.get_folder_sync_auto_minutes(self.profile_dir)
+        if minutes <= 0:
+            timer.stop()
+            return
+        timer.setInterval(minutes * 60_000)
+        if not timer.isActive():
+            timer.start()
+
+    def _auto_folder_sync(self):
+        if getattr(self, "_closing", False) or getattr(self, "_folder_auto_sync_running", False):
+            return
+        from litebrowser.services import sync_folder
+
+        if not sync_folder.get_folder(self.profile_dir):
+            return
+        self._folder_auto_sync_running = True
+        try:
+            self.run_in_background(
+                lambda: sync_folder.sync(self.profile_dir),
+                self._finish_auto_folder_sync,
+            )
+        except RuntimeError as exc:
+            self._folder_auto_sync_running = False
+            _log.debug("auto folder sync could not start: %s", exc)
+
+    def _finish_auto_folder_sync(self, future):
+        self._folder_auto_sync_running = False
+        if getattr(self, "_closing", False):
+            return
+        from litebrowser.services import sync_folder
+
+        try:
+            report = future.result()
+        except Exception as exc:  # noqa: BLE001 - background sync must not crash the shell
+            _log.warning("auto folder sync failed: %s", exc)
+            return
+        line = sync_folder.summary_line(report)
+        label = getattr(self, "lbl_status_context", None)
+        if label is not None:
+            try:
+                label.setText(line)
+            except Exception:
+                pass
+        if report.get("applied"):
+            self._insight_cache = None
+            self.refresh_shell()
+
     def _show_sync_result(self, ok: bool, msg: str):
         if self._closing:
             return

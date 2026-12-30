@@ -1,4 +1,4 @@
-# Mei Window Bridge (extension v1.4)
+# Mei Window Bridge (extension v1.7)
 
 Load this folder as an **unpacked extension** in Chrome or Opera GX. It has two
 jobs: send what you are looking at straight into Mei, and move a whole browser
@@ -9,10 +9,22 @@ workspace (all tabs, all monitors) over to Mei as a file.
 **Send straight to Mei** (Mei must be open, with its mobile bridge switched on)
 
 - **Send this tab to Mei** — the tab you are on lands in Mei's saved pages.
+- **Offline queue** — if Mei is closed or unreachable, menu/shortcut sends are
+  queued locally (up to 50, oldest dropped) and retried the next time Mei is
+  reachable. Delivery is at-least-once; a write whose reply was lost may be
+  retried once.
+- **Reading list / Bookmark / Task** — one click each: the current page goes to
+  Mei's reading list (`save_reading_list`), bookmarks (`create_bookmark`), or
+  becomes an Inbox task whose notes carry the page URL (`create_task`).
 - **Send selection** — the text you highlighted becomes, your choice of:
-  a **note** (Clippings), a **flashcard** (front = page title), or a **saved
-  page**. Tags from the box become deck tags (`#networking`) for cards and
-  `# tag` lines for notes, matching how Mei writes them itself.
+  a **note** (Clippings), a **flashcard** (front = page title), a **saved
+  page**, or a **highlight** (colored excerpt in Mei's Highlights library).
+  Tags from the box become deck tags (`#networking`) for cards and `# tag`
+  lines for notes, matching how Mei writes them itself.
+- **Right-click menu & keyboard shortcuts** — right-click a page, link or
+  selection for the same actions, or press `Alt+Shift+S` (reading list),
+  `Alt+Shift+H` (highlight selection), `Alt+Shift+T` (task), `Alt+Shift+M`
+  (open popup). The service worker shows ✓ / ! on the toolbar icon.
 - Everything is one click, in the popup, on the page you are reading — no file,
   no import step, no losing your place.
 
@@ -33,6 +45,14 @@ another machine)
 3. Click **Load unpacked** and select **this** folder (`Extensions\tab-window-bridge`).
 4. Or extract `Extensions\MeiBridge-extension.zip` and load the extracted folder.
 
+> 🔐 **Version 1.7 — HTTPS bridge pairing (`MEI2`).** If Mei's mobile bridge
+> has **Use HTTPS with SPKI pin** enabled, Copy pairing code produces
+> `MEI2|host|port|token|pin`. The extension switches its requests to `https://`
+> and stores the pin, but browser `fetch` cannot perform a custom certificate
+> pin by itself: the self-signed Mei certificate has to be trusted by the OS or
+> the browser first (see Mei docs / Settings hint). For loopback HTTP, or a
+> LAN where you have not installed the cert, keep using `MEI1`.
+>
 > ℹ️ Version 1.3 dropped `http://*/*` + `https://*/*` from `host_permissions`.
 > Reading the highlighted text now uses `activeTab`, which the browser grants
 > for the tab you are on when you open the popup — no standing access to every
@@ -53,6 +73,10 @@ another machine)
    (port `18444` by default) → **Save mobile bridge settings**.
 2. Click **Copy pairing code** — the code looks like
    `MEI1|192.168.1.7|18444|a1b2c3…` (the same code the QR shows for Mei Remote).
+   For the extension, prefer **New extension pairing code**: it registers (or
+   rotates) a separate *Mei Bridge extension* device in
+   **Manage paired devices…**, so revoking or rotating the extension token never
+   disconnects the phone and the shared legacy token is not copied into Chrome.
 3. Paste it into the extension's **① Connect to Mei** box and press **Connect**.
 
 The extension keeps only two things: the token, and whether it should talk to
@@ -94,7 +118,8 @@ Payload → Import Selected Batch** imports it into the current workspace.
 
 | File | Role |
 | --- | --- |
-| `manifest.json` | MV3 manifest (1.4.0), permissions: activeTab / storage / downloads / scripting, no broad host access |
+| `manifest.json` | MV3 manifest (1.6.0), permissions: activeTab / contextMenus / storage / downloads / scripting, no broad host access; commands for shortcuts |
 | `popup.html`, `popup.js` | the popup: pairing, send, capture, export |
-| `bridge.js` | pure bridge helpers (pairing code, envelopes, reply wording); CommonJS-loadable, covered by `tests/js/bridge.test.js` |
+| `background.js` | MV3 service worker: context menus + keyboard shortcuts, reuses `bridge.js` |
+| `bridge.js` | pure bridge helpers (pairing code, envelopes, payloads, reply wording); CommonJS-loadable, covered by `tests/js/bridge.test.js` |
 | `zip.js` | dependency-free ZIP writer (STORE) used by the export flow |

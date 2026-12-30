@@ -3,7 +3,8 @@ name: CI
 # The suite is the project's whole safety net, including the gates that keep the
 # layers, the capability ledger and the command registry honest. Until this
 # workflow existed it only ever ran on the machine that wrote it.
-# One binding, the one that ships: PyQt6 6.11 / Chromium 140. The source still
+# One binding, the one that ships: PyQt6 6.12 / QtWebEngine 6.140.1 / Chromium 140.
+# The source still
 # says `from PyQt5 ...` everywhere, but `litebrowser/qt_compat.py` rewrites those
 # names onto PyQt6 — so a job that installed real PyQt5 was testing an engine no
 # user runs (Qt 5.15 = Chromium 87), and it died on a native access violation in
@@ -35,12 +36,13 @@ jobs:
           # before a single test runs. Quoting each expression separately is the
           # shape that works in pwsh and bash alike.
           # PyQt6 is the engine the shipped .exe is built on, so this job is
-          # pinned to exactly what we ship (Chromium 140). Left unpinned it
-          # silently became a beta channel for whatever PyPI published that day,
-          # which is how a Qt upgrade used to reach users untested.
+          # pinned to exactly what we ship (QtWebEngine 6.140.1, Chromium 140,
+          # security stream 158). Left unpinned it silently became a beta
+          # channel for whatever PyPI published that day, which is how a Qt
+          # upgrade used to reach users untested.
           - binding: PyQt6
-            qt_core: "PyQt6==6.11.0"
-            qt_web: "PyQt6-WebEngine==6.11.0"
+            qt_core: "PyQt6==6.12.2"
+            qt_web: "PyQt6-WebEngine==6.140.1"
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONIOENCODING: utf-8
@@ -70,7 +72,7 @@ jobs:
 
       - name: Engine security version
         # Chromium base alone says nothing about Qt's backported patch stream
-        # (6.11.0 = 146, 6.11.3 = 155, both base 140). Fails when the shipped pin
+        # (6.11.3 = 155, 6.140.1 = 158, both base 140). Fails when the shipped pin
         # falls below litebrowser/core/engine_security.MIN_SECURITY_VERSION.
         if: matrix.binding == 'PyQt6'
         run: python tools/check_engine_security.py
@@ -140,7 +142,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "PyQt6==6.11.0" "PyQt6-WebEngine==6.11.0" "cryptography>=48.0.1" "segno>=1.6.0" "pytest>=9.2.0" "hypothesis>=6.0" "pytest-randomly==3.16.0"
+          python -m pip install "PyQt6==6.12.2" "PyQt6-WebEngine==6.140.1" "cryptography>=48.0.1" "segno>=1.6.0" "pytest>=9.2.0" "hypothesis>=6.0" "pytest-randomly==3.16.0"
 
       - name: Tests (shuffled)
         timeout-minutes: 20

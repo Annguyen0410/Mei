@@ -236,10 +236,11 @@ def main() -> int:
         compat.headers.get("sec-ch-ua-full-version") == f'"{chrome}"',
         f"sec-ch-ua-full-version={compat.headers.get('sec-ch-ua-full-version')} vs engine {chrome}",
     )
+    ch_ua = compat.headers.get("sec-ch-ua", "")
     record(
-        "the client hints are Chrome-shaped, not Qt-shaped",
-        "Google Chrome" in compat.headers.get("sec-ch-ua", "") and "Chromium" in compat.headers.get("sec-ch-ua", ""),
-        compat.headers.get("sec-ch-ua", ""),
+        "the client hints are Chromium/Mei-shaped, not Qt-shaped",
+        "Chromium" in ch_ua and "Mei" in ch_ua and "Google Chrome" not in ch_ua,
+        ch_ua,
     )
 
     record("a loopback page loads", h.load_and_wait(origin + "/smoke.html"), origin + "/smoke.html")
@@ -344,10 +345,12 @@ def main() -> int:
         record("a second page builds on the same profile", False, repr(exc)[:200])
     if second_page is not None:
         record("a second page builds on the same profile", True, "BrowserPage(profile, view)")
+        after_names = [script.name() for script in h.profile.scripts().toList()]
         record(
             "the profile's scripts were not duplicated for it",
-            len(h.profile.scripts()) == before_scripts,
-            f"{before_scripts} -> {len(h.profile.scripts())} script(s)",
+            len(after_names) == len(set(after_names))
+            and after_names.count("mei-engine-smoke-scheme-probe") == 1,
+            f"{before_scripts} -> {len(after_names)} script(s), names={after_names}",
         )
         first_ok = h.load_and_wait(origin + "/smoke.html")
         second_ok = h.load_and_wait(origin + "/other.html", page=second_page)

@@ -305,7 +305,7 @@ async function connectBridge(options = {}) {
   if (raw) {
     const parsed = MeiBridge.parsePairingCode(raw);
     if (!parsed) {
-      throw new Error("Use a pairing code in the form MEI1|host|port|token (copy it from Mei → Settings → Mobile bridge).");
+      throw new Error("Use a pairing code in the form MEI1|host|port|token or MEI2|host|port|token|pin (copy it from Mei → Settings → Mobile bridge).");
     }
     // The code carries the LAN address so a phone can reach the desktop; this
     // extension runs on that same machine, so it takes the shortest road and
@@ -385,8 +385,15 @@ async function sendSelectionToMei() {
     setSendStatus("Not sent — check the Mei connection above.", true);
     return;
   }
-  if (!(await actionSupported(settings, "save_selection"))) {
-    setSendStatus("This Mei build does not support sending selections over the bridge.", true);
+  const mode = document.getElementById("selectionMode").value;
+  const action = mode === "highlight" ? "save_highlight" : "save_selection";
+  if (!(await actionSupported(settings, action))) {
+    setSendStatus(
+      action === "save_highlight"
+        ? "This Mei build does not support highlights over the bridge."
+        : "This Mei build does not support sending selections over the bridge.",
+      true,
+    );
     return;
   }
   const tab = await currentWebTab();
@@ -394,19 +401,74 @@ async function sendSelectionToMei() {
   if (!text) {
     throw new Error("No text selected — highlight text on the page and try again.");
   }
-  const payload = MeiBridge.selectionPayload({
-    text,
-    url: tab.url,
-    title: tab.title,
-    mode: document.getElementById("selectionMode").value,
-    tags: document.getElementById("tagsInput").value,
-  });
-  const reply = await MeiBridge.post(settings, "save_selection", payload);
+  const tags = document.getElementById("tagsInput").value;
+  const payload =
+    action === "save_highlight"
+      ? MeiBridge.highlightPayload({ text, url: tab.url, title: tab.title, tags })
+      : MeiBridge.selectionPayload({
+          text,
+          url: tab.url,
+          title: tab.title,
+          mode,
+          tags,
+        });
+  const reply = await MeiBridge.post(settings, action, payload);
+  setSendStatus(reply.message, !reply.ok);
+}
+
+async function sendReadingListToMei() {
+  const settings = await connectBridge({});
+  if (!settings) {
+    setSendStatus("Not sent — check the Mei connection above.", true);
+    return;
+  }
+  // Older Mei builds only know save_page; saving a page to the library is the
+  // same reading-list store, so fall back to it instead of refusing.
+  let action = "save_reading_list";
+  if (!(await actionSupported(settings, action))) {
+    if (!(await actionSupported(settings, "save_page"))) {
+      setSendStatus("This Mei build does not support the reading list over the bridge.", true);
+      return;
+    }
+    action = "save_page";
+  }
+  const tab = await currentWebTab();
+  const reply = await MeiBridge.post(settings, action, MeiBridge.readingListPayload(tab));
+  setSendStatus(reply.message, !reply.ok);
+}
+
+async function bookmarkPageInMei() {
+  const settings = await connectBridge({});
+  if (!settings) {
+    setSendStatus("Not sent — check the Mei connection above.", true);
+    return;
+  }
+  if (!(await actionSupported(settings, "create_bookmark"))) {
+    setSendStatus("This Mei build does not support bookmarks over the bridge.", true);
+    return;
+  }
+  const tab = await currentWebTab();
+  const reply = await MeiBridge.post(settings, "create_bookmark", MeiBridge.bookmarkPayload(tab));
+  setSendStatus(reply.message, !reply.ok);
+}
+
+async function createTaskFromTab() {
+  const settings = await connectBridge({});
+  if (!settings) {
+    setSendStatus("Not sent — check the Mei connection above.", true);
+    return;
+  }
+  if (!(await actionSupported(settings, "create_task"))) {
+    setSendStatus("This Mei build does not support tasks over the bridge.", true);
+    return;
+  }
+  const tab = await currentWebTab();
+  const reply = await MeiBridge.post(settings, "create_task", MeiBridge.taskPayload(tab));
   setSendStatus(reply.message, !reply.ok);
 }
 
 function setSendBusy(busy) {
-  ["connectBtn", "sendTabBtn", "sendSelectionBtn"].forEach(id => {
+  ["connectBtn", "sendTabBtn", "sendSelectionBtn", "readingListBtn", "bookmarkBtn", "taskBtn"].forEach(id => {
     document.getElementById(id).disabled = busy;
   });
 }
@@ -513,6 +575,25 @@ document.getElementById("sendSelectionBtn").addEventListener("click", async () =
     setSendBusy(false);
   }
 });
+
+function wireQuickSend(id, label, handler) {
+  document.getElementById(id).addEventListener("click", async () => {
+    setSendBusy(true);
+    try {
+      setSendStatus("Sending…");
+      await handler();
+    } catch (error) {
+      console.error(error);
+      setSendStatus(error.message || `Could not send the ${label}.`, true);
+    } finally {
+      setSendBusy(false);
+    }
+  });
+}
+
+wireQuickSend("readingListBtn", "page to the reading list", sendReadingListToMei);
+wireQuickSend("bookmarkBtn", "bookmark", bookmarkPageInMei);
+wireQuickSend("taskBtn", "task", createTaskFromTab);
 
 refreshStoredBatch().catch(error => {
   console.error(error);

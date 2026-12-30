@@ -151,29 +151,417 @@ def _default_blocked_domains():
 # (or as a subdomain of the exact host), never by registrable domain.
 
 
-def _filter_rule(line: str) -> tuple[str, str]:
-    """``(kind, domain)`` for one supported filter line, or ``("", "")``.
+_TWO_LEVEL_PUBLIC_SUFFIXES = frozenset({
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "co.jp", "ne.jp", "or.jp", "com.au",
+    "net.au", "org.au", "com.br", "com.cn", "com.vn", "net.vn", "org.vn",
+    "com.sg", "com.my", "co.id", "co.kr", "com.mx", "com.ar", "co.in",
+    "co.nz", "co.za", "com.tr", "com.tw", "com.hk",
+})
 
-    Supported network-rule shapes are ``||domain^`` and a bare ``domain``.  A
-    leading ``@@`` makes it an *exception* (allowlist) rule, which EasyList uses
-    to re-enable a site inside a broader blocked domain; ignoring those lines
-    silently over-blocked pages.  Cosmetic filters, regex rules, path rules and
-    ``$`` options remain unsupported and are skipped rather than guessed at.
+
+def _registrable_domain(host: str) -> str:
+    """Best-effort eTLD+1 for a host (last two labels, or three for known
+    two-level public suffixes). Used only by ``$third-party``/``$domain``
+    options, never for security decisions."""
+    host = (host or "").lower().rstrip(".")
+    labels = [label for label in host.split(".") if label]
+    if len(labels) <= 2:
+        return host
+    last_two = ".".join(labels[-2:])
+    if last_two in _TWO_LEVEL_PUBLIC_SUFFIXES and len(labels) >= 3:
+        return ".".join(labels[-3:])
+    return last_two
+
+
+def _parse_options(raw: str) -> tuple[dict, bool]:
+    """Parse an EasyList ``$option,option`` tail.
+
+    Returns ``(options, supported)``. Unsupported or negated-unsupported
+    options return ``supported=False`` so the rule is skipped rather than
+    guessed at. Supported keys: ``third-party``/``3p``, ``first-party``/``1p``,
+    ``domain=a|b``, ``script``, ``image``, ``stylesheet``, ``xmlhttprequest``,
+    ``subdocument``, ``media``, ``font``, ``document``, ``other``,
+    ``match-case``, ``important``.
+    """
+    options: dict = {}
+    if not raw:
+        return options, True
+    resource_types = set()
+    for part in raw.split(","):
+        token = part.strip().lower()
+        if not token:
+            continue
+        negated = token.startswith("~")
+        if negated:
+            token = token[1:].strip()
+        if token in ("third-party", "3p"):
+            if negated:
+                return {}, False
+            options["party"] = "third"
+        elif token in ("first-party", "1p"):
+            if negated:
+                return {}, False
+            options["party"] = "first"
+        elif token.startswith("domain="):
+            if negated:
+                return {}, False
+            value = token[len("domain="):]
+            include = []
+            exclude = []
+            for item in value.split("|"):
+                item = item.strip()
+                if not item:
+                    continue
+                if item.startswith("~"):
+                    cleaned = item[1:].strip().lstrip(".").rstrip(".")
+                    if not _DOMAIN_RE.fullmatch(cleaned):
+                        return {}, False
+                    exclude.append(cleaned)
+                else:
+                    cleaned = item.lstrip(".").rstrip(".")
+                    if not _DOMAIN_RE.fullmatch(cleaned):
+                        return {}, False
+                    include.append(cleaned)
+            if include:
+                options["domains"] = include
+            if exclude:
+                options["exclude_domains"] = exclude
+        elif token in (
+            "script", "image", "stylesheet", "xmlhttprequest", "subdocument",
+            "media", "font", "document", "other", "object", "ping", "websocket",
+        ):
+            if negated:
+                return {}, False
+            resource_types.add(token)
+        elif token in ("match-case", "important", "badfilter"):
+            if negated:
+                return {}, False
+            options[token.replace("-", "_")] = True
+        elif token.startswith("removeparam="):
+            if negated:
+                return {}, False
+            value = token[len("removeparam="):].strip()
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+                return {}, False
+            options["removeparam"] = value
+        else:
+            return {}, False
+    if resource_types:
+        options["types"] = resource_types
+    return options, True
+
+
+_RESOURCE_TYPE_ALIASES = {
+    "mainframe": "document",
+    "subframe": "subdocument",
+    "stylesheet": "stylesheet",
+    "script": "script",
+    "image": "image",
+    "font": "font",
+    "object": "object",
+    "media": "media",
+    "worker": "script",
+    "sharedworker": "script",
+    "serviceworker": "script",
+    "favicon": "image",
+    "xhr": "xmlhttprequest",
+    "ping": "ping",
+    "prefetch": "other",
+    "unknown": "other",
+}
+
+
+def _resource_type_from_info(info) -> str:
+    """Map a Qt ``QWebEngineUrlRequestInfo.resourceType()`` to EasyList's name."""
+    try:
+        raw = info.resourceType()
+    except Exception:
+        return ""
+    if raw is None:
+        return ""
+    name = getattr(raw, "name", None)
+    if not name:
+        text = str(raw)
+        name = text.rsplit(".", 1)[-1] if "." in text else text
+    key = str(name).strip().lower()
+    return _RESOURCE_TYPE_ALIASES.get(key, key)
+
+
+MAX_RULE_PATTERN_CHARS = 512
+MAX_RULE_WILDCARDS = 8
+_SEPARATOR_RE = r"(?:[^A-Za-z0-9_.%\-]|$)"
+MAX_REGEX_PATTERN_CHARS = 200
+MAX_REGEX_QUANTIFIERS = 6
+
+
+def _compile_safe_regex(pattern: str, flags: int = 0):
+    """Compile a regex filter only when it stays in a bounded, linear-ish subset.
+
+    Rejected constructs are backreferences, lookarounds/groups, alternation,
+    inline flags and unbounded nested quantifiers.  Character classes stay
+    simple (no nested classes/escapes) and quantifiers are capped; this keeps a
+    hostile subscription from turning into a ReDoS gadget while still accepting
+    common EasyList filters such as ``/ads[0-9]+/``.
+    """
+    if not isinstance(pattern, str) or not pattern or len(pattern) > MAX_REGEX_PATTERN_CHARS:
+        return None
+    index = 0
+    quantifiers = 0
+    after_quantifier = False
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\":
+            if index + 1 >= len(pattern):
+                return None
+            nxt = pattern[index + 1]
+            if nxt.isdigit() or nxt in "AbBzZGKkPpQRES":
+                return None
+            index += 2
+            after_quantifier = False
+            continue
+        if char in "()|":
+            return None
+        if char in "*+?":
+            if after_quantifier or index == 0:
+                return None
+            quantifiers += 1
+            if quantifiers > MAX_REGEX_QUANTIFIERS:
+                return None
+            after_quantifier = True
+            index += 1
+            continue
+        if char == "{":
+            match = re.match(r"\{(\d{1,3})(?:,(\d{1,3})?)?\}", pattern[index:])
+            if not match or index == 0 or after_quantifier:
+                return None
+            if "," in match.group(0) and match.group(2) is None:
+                return None  # unbounded {n,} can amplify backtracking
+            low = int(match.group(1))
+            high = int(match.group(2)) if match.group(2) else low
+            if max(low, high) > 100:
+                return None
+            quantifiers += 1
+            if quantifiers > MAX_REGEX_QUANTIFIERS:
+                return None
+            after_quantifier = True
+            index += match.end()
+            continue
+        if char in "}]":
+            return None
+        if char == "[":
+            cursor = index + 1
+            if cursor < len(pattern) and pattern[cursor] == "^":
+                cursor += 1
+            if cursor < len(pattern) and pattern[cursor] == "]":
+                cursor += 1
+            while cursor < len(pattern) and pattern[cursor] != "]":
+                if pattern[cursor] in "[\\":
+                    return None
+                cursor += 1
+            if cursor >= len(pattern) or cursor == index + 1:
+                return None
+            if cursor == index + 2 and pattern[index + 1] == "^":
+                return None
+            index = cursor + 1
+            after_quantifier = False
+            continue
+        if char == "^":
+            if index != 0:
+                return None
+            index += 1
+            after_quantifier = False
+            continue
+        if char == "$":
+            if index != len(pattern) - 1:
+                return None
+            index += 1
+            after_quantifier = False
+            continue
+        if _character_is_unsafe_literal(char):
+            return None
+        index += 1
+        after_quantifier = False
+    try:
+        return re.compile(pattern, flags)
+    except re.error:
+        return None
+
+
+def _character_is_unsafe_literal(char: str) -> bool:
+    """Whitespace/control characters are never valid inside a URL filter regex."""
+    return ord(char) < 32 or char.isspace()
+
+
+def _translate_url_pattern(pattern: str) -> str:
+    """Turn an EasyList wildcard pattern (``*``/``^``) into a regex fragment."""
+    out = []
+    for char in pattern:
+        if char == "*":
+            out.append(".*")
+        elif char == "^":
+            out.append(_SEPARATOR_RE)
+        else:
+            out.append(re.escape(char))
+    return "".join(out)
+
+
+def _literal_token(pattern: str) -> str:
+    """Longest literal chunk of a pattern, used as a cheap prefilter."""
+    chunks = re.split(r"[*^|]", pattern or "")
+    best = max(chunks, key=len) if chunks else ""
+    if len(best) < 3:
+        return ""
+    return best if re.search(r"[A-Za-z0-9]", best) else ""
+
+
+def _parse_filter_rule(line: str) -> dict | None:
+    """Parse one EasyList network rule into a dict, or ``None`` when unsupported.
+
+    Supported: ``||domain^`` / bare domains (optionally with supported ``$``
+    options), ``@@`` exceptions, path and wildcard URL patterns (``*``/``^``,
+    leading ``|`` start anchor, trailing ``|`` end anchor), ``$third-party``/
+    ``$first-party``, ``$domain=a|~b``, resource-type options, ``$match-case``
+    and ``$important``. Cosmetic filters, regex rules (``/…/``), patterns over
+    the bounded length/wildcard limits and any unsupported option are skipped
+    rather than guessed at.
     """
     text = str(line or "").strip()
     if not text or text.startswith(("!", "[")):
-        return "", ""
+        return None
+    if any(marker in text for marker in ("##", "#@#", "#?#", "#$#", "#%#")):
+        return None
     kind = "block"
     if text.startswith("@@"):
         kind = "allow"
         text = text[2:].strip()
-    text = text.removeprefix("||")
-    if "^" in text:
-        text = text.split("^", 1)[0]
-    domain = text.strip().lower()
-    if not _DOMAIN_RE.fullmatch(domain):
+    options_text = ""
+    if "$" in text:
+        text, options_text = text.split("$", 1)
+        text = text.strip()
+    options, supported = _parse_options(options_text)
+    if not supported or not text:
+        return None
+    badfilter = bool(options.pop("badfilter", False))
+    if options.get("removeparam") and kind == "allow":
+        return None
+    if text.startswith("/") and text.endswith("/") and len(text) > 2:
+        flags = 0 if options.get("match_case") else re.IGNORECASE
+        regex = _compile_safe_regex(text[1:-1], flags)
+        if regex is None:
+            return None
+        return {
+            "kind": kind,
+            "domain": "",
+            "options": options,
+            "regex": regex,
+            "token": "",
+            "plain": False,
+            "badfilter": badfilter,
+        }
+
+    anchor = ""
+    trailing = False
+    body = text
+    if body.startswith("||"):
+        anchor = "domain"
+        body = body[2:]
+    elif body.startswith("|"):
+        anchor = "start"
+        body = body[1:]
+    if body.endswith("|"):
+        trailing = True
+        body = body[:-1]
+    if (
+        not body
+        or len(body) > MAX_RULE_PATTERN_CHARS
+        or body.count("*") > MAX_RULE_WILDCARDS
+        or any(char.isspace() for char in body)
+        or any(marker in body for marker in ("<", ">", '"', "'", "`"))
+    ):
+        return None
+
+    domain = ""
+    rest = ""
+    if anchor == "domain":
+        match = re.match(r"^([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(.*)$", body)
+        if not match:
+            return None
+        candidate = match.group(1).strip().lower().rstrip(".")
+        if not _DOMAIN_RE.fullmatch(candidate):
+            return None
+        domain = candidate
+        rest = match.group(2)
+    elif anchor == "" and not trailing:
+        bare = body[:-1] if body.endswith("^") else body
+        if _DOMAIN_RE.fullmatch(bare.strip().lower()):
+            domain = bare.strip().lower()
+            rest = "^" if body.endswith("^") else ""
+
+    if domain:
+        if rest not in ("", "^"):
+            pattern = (
+                r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*\.)?"
+                + re.escape(domain)
+                + _translate_url_pattern(rest)
+            )
+            if trailing:
+                pattern += "$"
+            regex = re.compile(
+                pattern, 0 if options.get("match_case") else re.IGNORECASE
+            )
+        else:
+            regex = None
+        token = ""
+        plain = rest in ("", "^") and not options and not trailing
+        if rest in ("", "^") and trailing:
+            # ``domain|`` is a URL-end anchor, not a domain-suffix rule.
+            pattern = (
+                r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*\.)?"
+                + re.escape(domain)
+                + _SEPARATOR_RE
+            )
+            regex = re.compile(
+                pattern, 0 if options.get("match_case") else re.IGNORECASE
+            )
+    else:
+        if anchor == "" and body in ("*", "^") or not re.search(r"[A-Za-z0-9]", body):
+            return None
+        if anchor == "start":
+            pattern = "^" + _translate_url_pattern(body)
+        else:
+            pattern = _translate_url_pattern(body)
+        if trailing:
+            pattern += "$"
+        try:
+            regex = re.compile(
+                pattern, 0 if options.get("match_case") else re.IGNORECASE
+            )
+        except re.error:
+            return None
+        plain = False
+        token = _literal_token(body)
+    return {
+        "kind": kind,
+        "domain": domain,
+        "options": options,
+        "regex": regex,
+        "token": token,
+        "plain": plain,
+        "badfilter": badfilter,
+    }
+
+
+def _filter_rule(line: str) -> tuple[str, str]:
+    """``(kind, domain)`` for a plain domain filter line, or ``("", "")``.
+
+    Plain rule shapes are ``||domain^`` and a bare ``domain`` without options or
+    path patterns; these go into the fast domain-suffix sets. Option/path rules
+    are parsed and evaluated separately (see :func:`_parse_filter_rule`).
+    """
+    parsed = _parse_filter_rule(line)
+    if not parsed or not parsed.get("plain"):
         return "", ""
-    return kind, domain
+    return parsed["kind"], parsed["domain"]
 
 
 def _domain_from_filter_line(line: str) -> str:
@@ -189,6 +577,7 @@ def _matches_domain(host: str, domains) -> bool:
     """True when ``host`` is one of ``domains`` or a subdomain of one."""
     if not host or not domains:
         return False
+    host = str(host).lower()
     if host in domains:
         return True
     labels = host.split(".")
@@ -209,21 +598,53 @@ MAX_SUBSCRIPTIONS = 32
 _SUBSCRIPTION_LOCK = threading.Lock()
 
 
-def load_filter_file(path) -> tuple[set[str], set[str]]:
-    """Parse a bounded filter file into ``(blocked, allowed)`` domain sets.
+def _domain_rule_allows_domain(rule_domains, rule_excludes, page_host: str) -> bool:
+    if rule_excludes and _matches_domain(page_host, rule_excludes):
+        return False
+    if rule_domains and not _matches_domain(page_host, rule_domains):
+        return False
+    return True
 
-    Bounds are explicit because the file can come from a subscription: an
-    unbounded read is a memory-exhaustion path. Unsupported syntax is skipped
-    (see docs/audit/MEI_BROWSER_COMPATIBILITY_MATRIX.md) rather than guessed.
-    """
+
+def _rule_key(parsed: dict):
+    """Canonical identity of a parsed rule, used to apply ``$badfilter``."""
+    options = []
+    for key, value in sorted((parsed.get("options") or {}).items()):
+        if isinstance(value, (set, list, tuple)):
+            value = tuple(sorted(value))
+        options.append((key, value))
+    regex = parsed.get("regex")
+    return (
+        parsed.get("kind"),
+        parsed.get("domain") or "",
+        parsed.get("token") or "",
+        regex.pattern if regex is not None else "",
+        tuple(options),
+        bool(parsed.get("plain")),
+    )
+
+
+def _load_filter_compiled(path) -> tuple[set[str], set[str], list[dict]]:
+    """Parse a bounded filter file into domain sets plus option-bearing rules."""
     blocked: set[str] = set()
     allowed: set[str] = set()
+    conditional: list[dict] = []
     if not path or not os.path.isfile(path):
-        return blocked, allowed
+        return blocked, allowed, conditional
     try:
         if os.path.getsize(path) > MAX_FILTER_FILE_BYTES:
             _log.warning("filter file is larger than the parser accepts; ignoring it")
-            return blocked, allowed
+            return blocked, allowed, conditional
+        bad_keys = set()
+        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+            for index, line in enumerate(handle):
+                if index >= MAX_FILTER_LINES:
+                    break
+                if len(line) > MAX_FILTER_LINE_CHARS:
+                    continue
+                parsed = _parse_filter_rule(line)
+                if parsed and parsed.get("badfilter"):
+                    bad_keys.add(_rule_key(parsed))
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
             for index, line in enumerate(handle):
                 if index >= MAX_FILTER_LINES:
@@ -231,13 +652,172 @@ def load_filter_file(path) -> tuple[set[str], set[str]]:
                     break
                 if len(line) > MAX_FILTER_LINE_CHARS:
                     continue
-                kind, domain = _filter_rule(line)
-                if not domain:
+                parsed = _parse_filter_rule(line)
+                if not parsed or parsed.get("badfilter"):
                     continue
-                (allowed if kind == "allow" else blocked).add(domain)
+                if _rule_key(parsed) in bad_keys:
+                    continue
+                if parsed.get("plain"):
+                    (allowed if parsed["kind"] == "allow" else blocked).add(
+                        parsed["domain"]
+                    )
+                else:
+                    if len(conditional) >= MAX_MERGED_RULES:
+                        _log.warning("filter file exceeds the rule limit; truncated")
+                        break
+                    conditional.append(parsed)
     except OSError as exc:
         _log.warning("could not read the filter file (%s)", type(exc).__name__)
+    return blocked, allowed, conditional
+
+
+def load_filter_file(path) -> tuple[set[str], set[str]]:
+    """Parse a bounded filter file into ``(blocked, allowed)`` domain sets.
+
+    Bounds are explicit because the file can come from a subscription: an
+    unbounded read is a memory-exhaustion path. Option-bearing rules are kept
+    separately by :func:`_load_filter_compiled`; unsupported syntax is skipped
+    (see docs/audit/MEI_BROWSER_COMPATIBILITY_MATRIX.md) rather than guessed.
+    """
+    blocked, allowed, _conditional = _load_filter_compiled(path)
     return blocked, allowed
+
+
+MAX_COSMETIC_RULES = 20_000
+MAX_COSMETIC_SELECTOR_CHARS = 300
+MAX_COSMETIC_CSS_CHARS = 400_000
+_COSMETIC_SELECTOR_RE = re.compile(r"^[A-Za-z0-9 _.#:\[\]=\"'()~^$*+>,-]+$")
+
+
+def _parse_cosmetic_rule(line: str) -> dict | None:
+    """Parse ``domain##selector`` / ``domain#@#selector`` element-hiding rules.
+
+    Only plain CSS selectors made of identifier/attribute/combinator characters
+    are accepted: no ``{``/``}``/``;``/comments/newlines (so a rule can never
+    smuggle CSS declarations or break out of the injected ``<style>``), no
+    scriptlet syntax (``+js(...)``) and no extended syntax (``#?#``/``#$#``).
+    """
+    text = str(line or "").strip()
+    if not text or text.startswith(("!", "[")) or len(text) > 4096:
+        return None
+    if "#@#" in text:
+        marker = "#@#"
+        kind = "allow"
+    elif "##" in text and "#?#" not in text and "#$#" not in text and "#%#" not in text:
+        marker = "##"
+        kind = "hide"
+    else:
+        return None
+    domains_part, selector = text.split(marker, 1)
+    selector = selector.strip()
+    if (
+        not selector
+        or len(selector) > MAX_COSMETIC_SELECTOR_CHARS
+        or not _COSMETIC_SELECTOR_RE.fullmatch(selector)
+        or selector.startswith("@")
+        or "/*" in selector
+        or "+js(" in selector.lower()
+        or not re.search(r"[A-Za-z0-9]", selector)
+    ):
+        return None
+    include = []
+    exclude = []
+    if domains_part.strip():
+        for raw in domains_part.split(",")[:50]:
+            item = raw.strip()
+            if not item:
+                continue
+            negated = item.startswith("~")
+            domain = item[1:].strip() if negated else item
+            domain = domain.lstrip(".").rstrip(".").lower()
+            if not _DOMAIN_RE.fullmatch(domain):
+                return None
+            (exclude if negated else include).append(domain)
+        if not include and not exclude:
+            return None
+    return {"kind": kind, "domains": include, "exclude_domains": exclude, "selector": selector}
+
+
+def _load_cosmetic_rules(path) -> list[dict]:
+    """Parse bounded cosmetic filters from a filter file (empty on failure)."""
+    rules: list[dict] = []
+    if not path or not os.path.isfile(path):
+        return rules
+    try:
+        if os.path.getsize(path) > MAX_FILTER_FILE_BYTES:
+            return rules
+        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+            for index, line in enumerate(handle):
+                if index >= MAX_FILTER_LINES or len(rules) >= MAX_COSMETIC_RULES:
+                    break
+                if len(line) > MAX_FILTER_LINE_CHARS:
+                    continue
+                parsed = _parse_cosmetic_rule(line)
+                if parsed:
+                    rules.append(parsed)
+    except OSError as exc:
+        _log.warning("could not read cosmetic rules (%s)", type(exc).__name__)
+    return rules
+
+
+def cosmetic_css_for_url(rules, url_str: str) -> str:
+    """Return the element-hiding CSS for one page URL, or ``""``.
+
+    Domain-scoped rules match the host or its subdomains; ``~domain`` excludes
+    them; ``#@#`` exceptions cancel a matching hide rule. The output is capped
+    so a huge subscription cannot build an unbounded style sheet.
+    """
+    if not rules:
+        return ""
+    host = ""
+    try:
+        host = (QUrl(url_str).host() or "").lower().rstrip(".")
+    except Exception:
+        host = ""
+    hidden = []
+    allowed = set()
+    for rule in rules:
+        domains = rule.get("domains") or []
+        excludes = rule.get("exclude_domains") or []
+        if excludes and host and _matches_domain(host, excludes):
+            continue
+        if domains and not _matches_domain(host, domains):
+            continue
+        if rule.get("kind") == "allow":
+            allowed.add(rule.get("selector") or "")
+        else:
+            hidden.append(rule.get("selector") or "")
+    out = []
+    total = 0
+    seen = set()
+    for selector in hidden:
+        if not selector or selector in allowed or selector in seen:
+            continue
+        seen.add(selector)
+        block = f"{selector}{{display:none !important;}}\n"
+        total += len(block)
+        if total > MAX_COSMETIC_CSS_CHARS:
+            break
+        out.append(block)
+    return "".join(out)
+
+
+def build_cosmetic_css_js(css: str) -> str:
+    """JS that installs/removes the single cosmetic-filter style element."""
+    import json as _json
+
+    if not css:
+        return (
+            "var el=document.getElementById('mei-adblock-cosmetic');"
+            " if(el&&el.parentNode) el.parentNode.removeChild(el);"
+        )
+    return (
+        "(function(){try{var css=" + _json.dumps(css) + ";"
+        "var el=document.getElementById('mei-adblock-cosmetic');"
+        "if(!el){el=document.createElement('style');el.id='mei-adblock-cosmetic';"
+        "(document.head||document.documentElement).appendChild(el);}"
+        "if(el.textContent!==css) el.textContent=css;}catch(e){}})();"
+    )
 
 
 def load_domains_from_filter_file(path):
@@ -281,9 +861,10 @@ def _bounded_rules(text):
         line = raw.strip()
         if not line or line.startswith(("!", "[")):
             continue
-        if not _filter_rule(line)[1]:
-            # Unsupported syntax (cosmetic filters, regex, path rules, options)
-            # is skipped by design; it is not silently treated as a domain rule.
+        if not _parse_filter_rule(line):
+            # Unsupported syntax (cosmetic filters, unsafe regex, unsupported
+            # options) is skipped by design; it is not silently treated as a
+            # domain rule.
             continue
         if line in seen:
             continue
@@ -449,6 +1030,138 @@ def fetch_and_update_subscriptions(
         _SUBSCRIPTION_LOCK.release()
 
 
+_DNR_RESOURCE_MAP = {
+    "main_frame": "document",
+    "sub_frame": "subdocument",
+    "stylesheet": "stylesheet",
+    "script": "script",
+    "image": "image",
+    "font": "font",
+    "object": "object",
+    "xmlhttprequest": "xmlhttprequest",
+    "ping": "ping",
+    "csp_report": "other",
+    "media": "media",
+    "websocket": "websocket",
+    "webtransport": "websocket",
+    "webbundle": "other",
+    "other": "other",
+}
+
+
+def _compile_dnr_url_filter(url_filter: str, flags: int):
+    """Compile a declarativeNetRequest ``urlFilter``; returns regex or None.
+
+    ``None`` is also returned for a match-all rule; callers distinguish that
+    from a compile failure by checking the input before calling.
+    """
+    if not url_filter:
+        return None
+    body = url_filter
+    prefix = ""
+    trailing = False
+    if body.startswith("||"):
+        body = body[2:]
+        prefix = r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*\.)?"
+    elif body.startswith("|"):
+        body = body[1:]
+        prefix = "^"
+    if body.endswith("|"):
+        trailing = True
+        body = body[:-1]
+    if not body:
+        return None
+    pattern = prefix + _translate_url_pattern(body)
+    if trailing:
+        pattern += "$"
+    try:
+        return re.compile(pattern, flags)
+    except re.error:
+        return None
+
+
+def _compile_dnr_rule(rule: dict) -> dict | None:
+    """Compile one normalised DNR rule for fast interceptor matching."""
+    if not isinstance(rule, dict):
+        return None
+    action = str(rule.get("action") or "").lower()
+    if action not in ("block", "allow"):
+        return None
+    flags = 0 if rule.get("case_sensitive") else re.IGNORECASE
+    raw_filter = str(rule.get("url_filter") or "")
+    raw_regex = str(rule.get("regex_filter") or "")
+    regex = None
+    if raw_regex:
+        regex = _compile_safe_regex(raw_regex, flags)
+        if regex is None:
+            return None
+    elif raw_filter:
+        regex = _compile_dnr_url_filter(raw_filter, flags)
+        if raw_filter != "*" and regex is None:
+            # ``||``/``|`` with an empty body is malformed; a lone ``*`` is
+            # match-all and stays regex=None.
+            return None
+    else:
+        if not (
+            rule.get("request_domains") or rule.get("excluded_request_domains")
+            or rule.get("initiator_domains") or rule.get("excluded_initiator_domains")
+            or rule.get("resource_types") or rule.get("excluded_resource_types")
+            or rule.get("request_methods") or rule.get("excluded_request_methods")
+        ):
+            return None
+
+    def _frozen(values):
+        return frozenset(str(value).lower() for value in (values or []))
+
+    mapped_types = {_DNR_RESOURCE_MAP.get(value, value) for value in _frozen(rule.get("resource_types"))}
+    mapped_excluded = {_DNR_RESOURCE_MAP.get(value, value) for value in _frozen(rule.get("excluded_resource_types"))}
+    try:
+        priority = int(rule.get("priority", 1))
+    except (TypeError, ValueError):
+        priority = 1
+    return {
+        "extension_id": str(rule.get("extension_id") or ""),
+        "id": str(rule.get("id") or ""),
+        "priority": max(1, min(1000, priority)),
+        "action": action,
+        "regex": regex,
+        "request_domains": _frozen(rule.get("request_domains")),
+        "excluded_request_domains": _frozen(rule.get("excluded_request_domains")),
+        "initiator_domains": _frozen(rule.get("initiator_domains")),
+        "excluded_initiator_domains": _frozen(rule.get("excluded_initiator_domains")),
+        "resource_types": frozenset(mapped_types),
+        "excluded_resource_types": frozenset(mapped_excluded),
+        "request_methods": _frozen(rule.get("request_methods")),
+        "excluded_request_methods": _frozen(rule.get("excluded_request_methods")),
+    }
+
+
+def _dnr_rule_matches(rule: dict, url_str: str, host: str, page_host: str, resource_type: str, method: str) -> bool:
+    """Match one compiled DNR rule against a request."""
+    if rule["request_domains"] and not _matches_domain(host, rule["request_domains"]):
+        return False
+    if rule["excluded_request_domains"] and _matches_domain(host, rule["excluded_request_domains"]):
+        return False
+    if rule["initiator_domains"] and not _matches_domain(page_host, rule["initiator_domains"]):
+        return False
+    if rule["excluded_initiator_domains"] and _matches_domain(page_host, rule["excluded_initiator_domains"]):
+        return False
+    rtype = (resource_type or "").lower()
+    if rule["resource_types"] and rtype not in rule["resource_types"]:
+        return False
+    if rule["excluded_resource_types"] and rtype in rule["excluded_resource_types"]:
+        return False
+    method_lower = (method or "").lower()
+    if rule["request_methods"] and method_lower not in rule["request_methods"]:
+        return False
+    if rule["excluded_request_methods"] and method_lower in rule["excluded_request_methods"]:
+        return False
+    regex = rule.get("regex")
+    if regex is not None and not regex.search(url_str):
+        return False
+    return True
+
+
 class TrackingBlocker(QWebEngineUrlRequestInterceptor):
     def __init__(self, parent=None, base_dir=None):
         super().__init__(parent)
@@ -458,6 +1171,10 @@ class TrackingBlocker(QWebEngineUrlRequestInterceptor):
         self._blocked_domains = frozenset(_default_blocked_domains())
         self._filter_file_domains = set()
         self._filter_file_allowed = set()
+        self._filter_conditional = []
+        self._filter_cosmetic = []
+        self._extension_rules = []
+        self._conditional_index = None
         self._all_blocked_domains = self._blocked_domains
         self.shield_always = False
         self.shield_active = False
@@ -473,11 +1190,47 @@ class TrackingBlocker(QWebEngineUrlRequestInterceptor):
         try:
             from litebrowser.core import prefs
             path = prefs.get_adblock_filter_file(self._base_dir)
-            self._filter_file_domains, self._filter_file_allowed = load_filter_file(path)
+            (
+                self._filter_file_domains,
+                self._filter_file_allowed,
+                self._filter_conditional,
+            ) = _load_filter_compiled(path)
+            self._filter_cosmetic = _load_cosmetic_rules(path)
         except Exception:
             self._filter_file_domains = set()
             self._filter_file_allowed = set()
+            self._filter_conditional = []
+            self._filter_cosmetic = []
+        self._conditional_index = None
         self._all_blocked_domains = self._blocked_domains | frozenset(self._filter_file_domains)
+
+    def set_extension_rules(self, rules):
+        """Install compiled static DNR rules from enabled MV3 extensions.
+
+        Higher ``priority`` wins; at the same priority ``allow`` wins over
+        ``block`` (Chrome's tie-break for extension rules).
+        """
+        compiled = []
+        for rule in rules or []:
+            item = _compile_dnr_rule(rule)
+            if item is not None:
+                compiled.append(item)
+        compiled.sort(key=lambda item: (-item["priority"], 0 if item["action"] == "allow" else 1))
+        self._extension_rules = compiled
+
+    def _extension_decision(self, url_str: str, host: str, page_host: str, resource_type: str, method: str) -> str:
+        for rule in getattr(self, "_extension_rules", ()):
+            if _dnr_rule_matches(rule, url_str, host, page_host, resource_type, method):
+                return rule["action"]
+        return ""
+
+    def cosmetic_css_for_url(self, url_str: str) -> str:
+        """Element-hiding CSS for a page URL from the loaded filter file."""
+        return cosmetic_css_for_url(getattr(self, "_filter_cosmetic", ()), url_str)
+
+    def reload_privacy_prefs(self):
+        """Re-read privacy preferences after the user toggles them in a dialog."""
+        self._reload_privacy_prefs()
 
     def _reload_privacy_prefs(self):
         if not self._base_dir:
@@ -530,6 +1283,131 @@ class TrackingBlocker(QWebEngineUrlRequestInterceptor):
         if _matches_domain(host, getattr(self, "_filter_file_allowed", ())):
             return False
         return _matches_domain(host, self._all_blocked_domains)
+
+    def _conditional_index_for(self, rules):
+        index = getattr(self, "_conditional_index", None)
+        if index is not None and index.get("rules") is rules:
+            return index
+        by_domain = {}
+        generic = []
+        for rule in rules:
+            domain = rule.get("domain") or ""
+            if domain:
+                by_domain.setdefault(domain, []).append(rule)
+            else:
+                generic.append(rule)
+        index = {"rules": rules, "by_domain": by_domain, "generic": generic}
+        self._conditional_index = index
+        return index
+
+    def _conditional_candidates(self, rules, host: str) -> list[dict]:
+        index = self._conditional_index_for(rules)
+        candidates = list(index["generic"])
+        labels = host.split(".") if host else []
+        for position in range(len(labels)):
+            bucket = index["by_domain"].get(".".join(labels[position:]))
+            if bucket:
+                candidates.extend(bucket)
+        return candidates
+
+    def _conditional_rule_matches(self, rule, url_str: str, host: str, page_host: str, rtype: str, lowered: str) -> bool:
+        options = rule.get("options") or {}
+        if not _domain_rule_allows_domain(
+            options.get("domains"), options.get("exclude_domains"), page_host
+        ):
+            return False
+        page_reg = _registrable_domain(page_host) if page_host else ""
+        req_reg = _registrable_domain(host)
+        party = options.get("party")
+        if party == "third" and not (page_reg and req_reg and page_reg != req_reg):
+            return False
+        if party == "first" and page_reg and req_reg and page_reg != req_reg:
+            return False
+        types = options.get("types")
+        if types and rtype not in types:
+            return False
+        token = rule.get("token") or ""
+        if token:
+            haystack = url_str if options.get("match_case") else lowered
+            if token not in haystack:
+                return False
+        regex = rule.get("regex")
+        if regex is not None and not regex.search(url_str):
+            return False
+        return True
+
+    def _conditional_rule_blocks(self, url_str: str, host: str, page_host: str, resource_type: str) -> bool:
+        """Evaluate option/path rules (``$third-party``, ``$domain=``, types,
+        wildcard URL patterns, regex subset, ``@@`` exceptions).
+
+        Domain-anchored rules are bucketed by host suffix; generic URL rules
+        use a literal-token prefilter before their bounded regex. An ``@@``
+        exception still wins over every blocking rule. ``$removeparam`` rules
+        are applied as URL redirects, not blocks. ``page_host`` is the
+        first-party host when known; empty page_host only satisfies rules with
+        no domain restriction and treats party as first-party.
+        """
+        rules = getattr(self, "_filter_conditional", None)
+        if not rules:
+            return False
+        if _matches_domain(host, getattr(self, "_filter_file_allowed", ())):
+            return False
+        candidates = self._conditional_candidates(rules, host)
+        if not candidates:
+            return False
+        rtype = (resource_type or "").lower()
+        matched_allow = False
+        matched_block = False
+        lowered = url_str.lower()
+        for rule in candidates:
+            options = rule.get("options") or {}
+            if options.get("removeparam"):
+                continue
+            if not self._conditional_rule_matches(rule, url_str, host, page_host, rtype, lowered):
+                continue
+            if rule.get("kind") == "allow":
+                matched_allow = True
+            else:
+                matched_block = True
+        if matched_allow:
+            return False
+        return matched_block
+
+    def _conditional_removeparam_url(self, url_str: str, host: str, page_host: str, resource_type: str) -> str:
+        """Return a query-cleaned URL when a matching ``$removeparam`` rule applies."""
+        rules = getattr(self, "_filter_conditional", None)
+        if not rules:
+            return ""
+        if _matches_domain(host, getattr(self, "_filter_file_allowed", ())):
+            return ""
+        candidates = self._conditional_candidates(rules, host)
+        if not candidates:
+            return ""
+        rtype = (resource_type or "").lower()
+        lowered = url_str.lower()
+        remove_names: set[str] = set()
+        for rule in candidates:
+            options = rule.get("options") or {}
+            param = options.get("removeparam")
+            if not param:
+                continue
+            if not self._conditional_rule_matches(rule, url_str, host, page_host, rtype, lowered):
+                continue
+            remove_names.add(param.lower())
+        if not remove_names:
+            return ""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        try:
+            parts = urlsplit(url_str)
+            pairs = parse_qsl(parts.query, keep_blank_values=True)
+        except ValueError:
+            return ""
+        kept = [(key, value) for key, value in pairs if key.lower() not in remove_names]
+        if len(kept) == len(pairs):
+            return ""
+        new_url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept, doseq=True), parts.fragment))
+        return new_url if new_url != url_str else ""
 
     def _apply_compat_headers(self, info, host):
         """Real Client Hints for an allowlisted sign-in origin.
@@ -615,11 +1493,38 @@ class TrackingBlocker(QWebEngineUrlRequestInterceptor):
 
         if is_challenge:
             return
-        # Distraction Shield: silent-block social/autoplay while a pour runs
-        # (or when 'always on'). Checked after compat hosts so test pages work.
-        if self.shield_active and self._is_shielded_host(host):
+        try:
+            page_host = (info.firstPartyUrl().host() or "").lower()
+        except Exception:
+            page_host = ""
+        resource_type = _resource_type_from_info(info)
+        method = ""
+        try:
+            raw_method = info.requestMethod()
+            method = raw_method.decode("ascii", "ignore") if isinstance(raw_method, bytes) else str(raw_method)
+        except Exception:
+            method = ""
+        extension_decision = self._extension_decision(
+            url_str, host, page_host, resource_type, method
+        )
+        if extension_decision == "block":
             info.block(True)
             return
-        if self._is_blocked_host(host):
-            info.block(True)
+        if extension_decision != "allow":
+            # Distraction Shield: silent-block social/autoplay while a pour runs
+            # (or when 'always on'). Checked after compat hosts so test pages work.
+            if self.shield_active and self._is_shielded_host(host):
+                info.block(True)
+                return
+            if self._is_blocked_host(host):
+                info.block(True)
+                return
+            if self._conditional_rule_blocks(url_str, host, page_host, resource_type):
+                info.block(True)
+                return
+        redirected = self._conditional_removeparam_url(
+            url_str, host, page_host, resource_type
+        )
+        if redirected:
+            info.redirect(QUrl(redirected))
             return

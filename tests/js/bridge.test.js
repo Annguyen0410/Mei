@@ -54,12 +54,28 @@ test("surrounding whitespace and port boundaries are tolerated", () => {
   if (bridge.parsePairingCode("MEI1|h|65535|t").port !== 65535) throw new Error("port 65535 rejected");
 });
 
+test("a TLS MEI2 code carries a 43-char SPKI pin and selects https", () => {
+  const pin = "A".repeat(43);
+  const parsed = bridge.parsePairingCode(`MEI2|192.168.1.7|18444|tok|${pin}`);
+  if (!parsed || parsed.pin !== pin || parsed.token !== "tok") throw new Error("MEI2 parse failed: " + JSON.stringify(parsed));
+  const settings = bridge.normalizeSettings(parsed);
+  if (bridge.origin(settings) !== "https://192.168.1.7:18444") throw new Error("MEI2 origin must be https: " + bridge.origin(settings));
+  if (bridge.origin({ host: "127.0.0.1", port: 18444, pin: "short" }) !== "http://127.0.0.1:18444") {
+    throw new Error("an invalid pin must not switch to https");
+  }
+  if (bridge.parsePairingCode(`MEI2|h|18444|t|${"A".repeat(42)}`) !== null) throw new Error("42-char pin accepted");
+  if (bridge.parsePairingCode(`MEI2|h|18444|t|${"A".repeat(44)}`) !== null) throw new Error("44-char pin accepted");
+  if (bridge.parsePairingCode(`MEI2|h|18444|t|${"A".repeat(42)}!`) !== null) throw new Error("bad pin alphabet accepted");
+  if (bridge.parsePairingCode(`MEI1|h|18444|t|${pin}`) !== null) throw new Error("MEI1 with a pin accepted");
+});
+
 test("anything that is not a pairing code is refused", () => {
   const bad = [
     "",
     "not-a-code",
     "mei1|h|18444|t", // prefix is case-sensitive
     "MEI2|h|18444|t",
+    "MEI2|h|18444|t|" + "A".repeat(43) + "|extra",
     "MEI1|h|18444",
     "MEI1||18444|t", // no host
     "MEI1|h|18444|", // no token
@@ -216,6 +232,27 @@ test("the capability line mentions the version, the mode, and a missing action",
   if (full.includes("does not support")) throw new Error("a capable bridge must not be warned about");
   const old = bridge.capabilitiesLine({ version: "0.7.1.0", mode: "lan", capabilities: ["save_page"] });
   if (!old.includes("LAN") || !old.includes("does not support sending selections")) throw new Error("got " + old);
+});
+
+/* --- offline queue ------------------------------------------------------- */
+
+test("offline queue keeps order, bounds its size and survives junk entries", () => {
+  let queue = [];
+  for (let i = 0; i < bridge.QUEUE_MAX_ITEMS + 5; i += 1) {
+    queue = bridge.enqueueItem(queue, "save_page", { url: "https://x/" + i }, 1000 + i);
+  }
+  if (queue.length !== bridge.QUEUE_MAX_ITEMS) throw new Error("queue not bounded: " + queue.length);
+  if (queue[0].payload.url !== "https://x/5") throw new Error("oldest items should be dropped first");
+  const unchanged = bridge.enqueueItem(queue, "   ", { url: "https://x/y" }, 1);
+  if (unchanged.length !== queue.length) throw new Error("empty action must not be queued");
+  const first = bridge.dequeueItem(queue);
+  if (!first.item || first.item.action !== "save_page" || first.rest.length !== queue.length - 1) {
+    throw new Error("dequeue did not return the oldest item");
+  }
+  const empty = bridge.dequeueItem([]);
+  if (empty.item !== null || empty.rest.length !== 0) throw new Error("empty queue should return no item");
+  const junk = bridge.dequeueItem([{ payload: {} }, null]);
+  if (junk.item !== null || junk.rest.length !== 1) throw new Error("malformed head should be dropped");
 });
 
 /* --- parity with the desktop contract ------------------------------------ */
@@ -425,6 +462,61 @@ async function run() {
     }
   });
 
+  test("quick-send payloads match the desktop v1.5 actions", () => {
+    const reading = bridge.readingListPayload({ url: "https://x/a", title: "A" }, { summary: "sum" });
+    if (reading.url !== "https://x/a" || reading.summary !== "sum") throw new Error("reading payload lost");
+
+    const bookmark = bridge.bookmarkPayload({ url: "https://x/b" });
+    if (bookmark.url !== "https://x/b" || bookmark.title !== "https://x/b") {
+      throw new Error("bookmark title should fall back to the url");
+    }
+    const task = bridge.taskPayload({ url: "https://x/c", title: "Read C" }, { notes: "extra" });
+    if (task.title !== "Read C" || task.bucket !== "Inbox" || task.notes !== "extra") {
+      throw new Error("task payload lost");
+    }
+    const taskDefaultNotes = bridge.taskPayload({ url: "https://x/c" });
+    if (taskDefaultNotes.notes !== "https://x/c") throw new Error("task notes should carry the page url");
+    if (taskDefaultNotes.title !== "https://x/c") throw new Error("task title should fall back to the url");
+
+    const hi = bridge.highlightPayload({
+      text: "quote",
+      url: "https://x/h",
+      title: "H",
+      color: "green",
+      tags: "study, biology",
+    });
+    if (hi.text !== "quote" || hi.color !== "green" || hi.tags.join("|") !== "study|biology") {
+      throw new Error("highlight payload lost");
+    }
+    if ("as" in hi) throw new Error("save_highlight takes no as field");
+    const badColor = bridge.highlightPayload({ text: "q", color: "neon" });
+    if (badColor.color !== "yellow") throw new Error("unknown highlight color must default to yellow");
+
+    const selectedHighlight = bridge.selectionPayload({ text: "q", mode: "highlight", color: "blue" });
+    if (selectedHighlight.as !== "highlight" || selectedHighlight.color !== "blue") {
+      throw new Error("selection highlight mode lost");
+    }
+  });
+
+  test("replies explain the v1.5 quick actions", () => {
+    const reading = bridge.describeReply({ action: "save_reading_list", result: { title: "Read me" } });
+    if (!reading.includes("Read me")) throw new Error("got " + reading);
+    const highlight = bridge.describeReply({ action: "save_highlight", result: { color: "green", url: "https://x" } });
+    if (!highlight.includes("green") || !highlight.includes("https://x")) throw new Error("got " + highlight);
+    const bookmark = bridge.describeReply({ action: "create_bookmark", result: { url: "https://x", created: true } });
+    if (!bookmark.includes("https://x")) throw new Error("got " + bookmark);
+    const duplicate = bridge.describeReply({
+      action: "create_bookmark",
+      result: { url: "https://x", created: false },
+    });
+    if (!duplicate.toLowerCase().includes("already")) throw new Error("got " + duplicate);
+    const selectionHighlight = bridge.describeReply({
+      action: "save_selection",
+      result: { highlight_id: "h1", color: "blue" },
+    });
+    if (!selectionHighlight.toLowerCase().includes("highlight")) throw new Error("got " + selectionHighlight);
+  });
+
   await testAsync("an ingest request carries the replay pair alongside the token", async () => {
     const log = [];
     const reply = await bridge.post(
@@ -459,7 +551,10 @@ function parseCodesMode(payload) {
   const codes = JSON.parse(payload);
   const out = codes.map((code) => {
     const parsed = bridge.parsePairingCode(code);
-    return parsed ? { host: parsed.host, port: String(parsed.port), token: parsed.token } : null;
+    if (!parsed) return null;
+    const row = { host: parsed.host, port: String(parsed.port), token: parsed.token };
+    if (parsed.pin) row.pin = parsed.pin;
+    return row;
   });
   process.stdout.write(JSON.stringify(out));
 }

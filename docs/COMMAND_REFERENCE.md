@@ -85,7 +85,7 @@ command prefills the box so you can finish the argument.
 
 | Shortcut | Action |
 |---|---|
-| `F1` | Open the Help & Guide hub (features, shortcuts, every command) |
+| `F1` | Open Mei Hub (numbered tools + searchable features, shortcuts, every command) |
 | `Ctrl+K` | Focus the omnibar (select existing text) |
 | `Ctrl+1 … Ctrl+7` | Switch workspace: Home, Browser, History, AI, Personal, Library, Settings |
 | `Ctrl+Alt+M` | Quick Capture from anywhere in Windows (note, task, link, card, or optional local screen OCR) |
@@ -116,7 +116,7 @@ command prefills the box so you can finish the argument.
 | `Ctrl+Shift+K` | Quick switcher: commands, tabs, bookmarks, history |
 | `Ctrl+Shift+F` | Focus the tab-desk filter |
 | `Ctrl+Shift+E` | Extract page text |
-| `F1` | Help & Guide hub (searchable; runs a command on double-click) |
+| `F1` | Mei Hub (numbered tools + searchable reference; runs a command on double-click) |
 | `F12` | Developer tools |
 | `F11` | Fullscreen |
 

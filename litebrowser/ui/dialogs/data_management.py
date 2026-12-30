@@ -899,11 +899,16 @@ class DataManagementDialog(QDialog):
 
 
 def show_data_management(shell):
-    """Open the dialog for an AppShell (which owns ``profile_dir``)."""
-    base_dir = getattr(shell, "profile_dir", "")
+    """Open the dialog for an AppShell (or a browser page host).
+
+    AppShell owns ``profile_dir`` and a browser_page; calling from a SearchWindow
+    (Mei Hub opened over the browser) only has ``base_dir`` — accepting either
+    keeps the Hub's Data management row responsive instead of returning silently.
+    """
+    base_dir = getattr(shell, "profile_dir", "") or getattr(shell, "base_dir", "")
     if not base_dir:
         return
-    parent = getattr(shell, "browser_page", None)
+    parent = getattr(shell, "browser_page", None) or shell
     dialog = DataManagementDialog(base_dir, parent)
     dialog.exec_()
 

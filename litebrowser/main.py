@@ -232,7 +232,19 @@ def main(app_dir=None):
     if app_dir is None:
         app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     smoke_test = "--smoke-test" in sys.argv
-    qt_argv = [arg for arg in sys.argv if arg != "--smoke-test"]
+    startup_url = ""
+    qt_argv = []
+    _argv_iter = iter(sys.argv)
+    for arg in _argv_iter:
+        if arg == "--smoke-test":
+            continue
+        if arg == "--url":
+            startup_url = next(_argv_iter, "").strip()
+            continue
+        if not arg.startswith("-") and arg.lower().startswith(("http://", "https://", "file://")) and not startup_url:
+            startup_url = arg.strip()
+            continue
+        qt_argv.append(arg)
     # Taskbar identity must exist *before* QApplication and any window: Windows
     # groups taskbar buttons by this id, and setting it after Qt has created its
     # hidden helper windows can leave the taskbar entry anonymous with a blank
@@ -358,6 +370,16 @@ def main(app_dir=None):
     ]
     for window in windows:
         window.show()
+    if startup_url:
+        try:
+            from PyQt5.QtCore import QUrl
+
+            windows[0].browser_page.add_new_tab(QUrl(startup_url), startup_url, True)
+            windows[0].switch_workspace("browser")
+        except Exception as exc:  # noqa: BLE001  a bad CLI URL must not block startup
+            from litebrowser.core.log import get_logger as _get_logger
+
+            _get_logger("main").warning("could not open startup URL %r: %s", startup_url, exc)
     _write_update_health_marker()
     if smoke_test:
         # Release CI runs the frozen build with a throwaway data root and watches

@@ -7,6 +7,7 @@ hard-coded as fallbacks instead of living in the manifest.
 import json
 import os
 import unittest
+from unittest import mock
 
 from litebrowser.core import app_paths
 
@@ -104,6 +105,23 @@ class TestRemoteSites(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.isfile(PUBLISHED_CHAIN), "web_support/ is a build artefact, absent in a clean checkout")
+class TestBundledSearchRootCache(unittest.TestCase):
+    def test_roots_are_cached_returned_as_copy_and_invalidated_by_env(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"LITEBROWSER_WEB_SUPPORT_DIR": ""}):
+                first = app_paths._bundled_site_search_roots()
+                second = app_paths._bundled_site_search_roots()
+                self.assertEqual(first, second)
+                self.assertIsNot(first, second)
+                first.append("mutated-copy")
+                self.assertNotIn("mutated-copy", app_paths._bundled_site_search_roots())
+            with mock.patch.dict(os.environ, {"LITEBROWSER_WEB_SUPPORT_DIR": tmp}):
+                overridden = app_paths._bundled_site_search_roots()
+                self.assertEqual(overridden[0], tmp)
+
+
 class TestPublishedCopyMatches(unittest.TestCase):
     """web_support/chain.json is only a publishing copy — it must not drift."""
 

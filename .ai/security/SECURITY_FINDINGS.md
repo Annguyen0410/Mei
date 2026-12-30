@@ -35,7 +35,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | 01 | Incognito data leakage | **Partially fixed.** OTR storage/cache/permissions/session/AI already correct; downloads were persisted (F-20, fixed). No cache/indexedDB residue found. |
 | 02 | Profile context across tabs/split view | **Needs investigation.** `get_profile_for_url` returns the window's single profile by design; incognito is passed explicitly. Tab tear-off/duplication across windows was not exercised at runtime. |
 | 03 | Cookie policy vs behaviour | **Fixed** (F-22). Incognito profiles now receive the filter; sign-in exemption is narrow (6 exact hosts). |
-| 04 | Extension script isolation | **Confirmed open** (F-24). Scripts run in `MainWorld`; changing this breaks userscripts that need page globals, so it is documented, not silently changed. |
+| 04 | Extension script isolation | **Fixed for userscripts** (F-24, ADR-0015): userscripts default to isolated `UserWorld`; page-global scripts opt in via `@grant none`/`@mei-world main`. DOM-mutating app scripts remain main-world by design (F-38). |
 | 05 | Download metadata | **Fixed** (F-23). |
 | 06 | Monitoring/history/reading-progress inconsistency | **Not reproduced.** Single `activity_history.json`; no duplicate listener found. Runtime duplication was not exercised. |
 | 07 | Favicon caching | **Not reproducible as a security bug**: the app never fetches favicons; the engine supplies `iconChanged`. Cache growth keyed by URL is fixed (F-31 / R5): origin-keyed bounded LRU + disk prune. |
@@ -48,7 +48,7 @@ False positive · Needs investigation · Open (accepted, documented).
 | 14 | SafeHTTP origin validation | **No defect found.** Parsed URL equality, IDNA, ports, credentials, redirect revalidation, pinned IP; no prefix comparison. |
 | 15 | Workspace vs profile confusion | **Needs investigation.** Workspaces are string IDs inside one profile; no typed separation. No concrete cross-profile exposure found. |
 | 16 | Password manager | **Reviewed, no change.** PBKDF2 390k + Fernet, locked-vault protection, legacy migration. Memory zeroization is not claimed. |
-| 17 | Qt/QtWebEngine patch gap | **No defect today.** 6.11.0 / Chromium 140 / security version 146 = floor; CI gate exists. |
+| 17 | Qt/QtWebEngine patch gap | **No defect today.** 6.140.1 / Chromium 140.0.7339.264 / security version 158 = floor; CI gate exists. |
 | 18 | Proxy/DNS/WebRTC leak test | **Fixed (R8).** The check compares visible vs direct IP only; the UI copy now states that scope verbatim (label + both verdicts) and no longer implies DNS/WebRTC coverage. Pinned by `tests/test_vpn_leak_copy.py`. |
 | 19 | Other architecture/lifecycle issues | **Mixed.** Fixed download counter and test isolation; silent exception suppression remains (F-32). |
 
@@ -144,8 +144,10 @@ False positive · Needs investigation · Open (accepted, documented).
 
 ## Open items (not hidden)
 
-- **F-24** main-world script execution — architectural; requires an isolated-world design
-  that keeps userscripts working.
+- **F-24** main-world script execution — **addressed for userscripts** by ADR-0015
+  (isolated `UserWorld` default with explicit page-global opt-in); credential capture
+  remains in the isolated `ApplicationWorld` (ADR-0008). DOM-mutating app scripts stay
+  main-world by design (F-38).
 - **F-32** silent exception suppression — **closed**: 159 of 166 pass-only handlers now log or
   make the fallback explicit (data-integrity 27, browser 31, core/service 15, small-UI 20,
   large-UI 64, download path previously). The remaining 7 are terminal handlers that cannot
@@ -196,13 +198,18 @@ feed Mei Browser (MeiRemote/Android bridge, Mei extension import bridge).
   isolated worlds share web storage with the page; the bridge instead uses a per-document
   nonce and a native pull without touching page storage.
 
-## F-35 — Android bridge transport and identity (Medium, open)
+## F-35 — Android bridge transport and identity (Medium, open — optional TLS added)
 
 Verified controls (no defect):
 
 - Bearer token from `secret_store` (DPAPI on Windows), compared with
   `hmac.compare_digest`; 8 failed attempts/minute/IP.
 - Scope: loopback by default; LAN mode accepts loopback/private/link-local only.
+- Extension pairing: `pairing_code_for_device` issues a named per-device token that can
+  be revoked/rotated without invalidating the legacy shared token; CORS preflight
+  advertises replay headers; sync bundles are type- and size-validated before the
+  conflict-archiving merge. Optional TLS-on-LAN/SPKI pinning is implemented in
+  ADR-0022 (`bridge_tls.py`, `MEI2` codes); default LAN remains HTTP.
 - Limits: 120 requests/min, 10 MB JSON, 25 MB upload, 16 connection slots, 30 s socket
   timeout, chunked bodies refused, content type enforced.
 - Path safety: `safe_child_path`, `..` rejection, Windows-forbidden characters, reserved
@@ -229,6 +236,14 @@ Gaps (accepted for a loopback-first feature, must be stated):
 Recommendation: default stays loopback; require an explicit warning for LAN mode; add
 "rotate token / forget device" and HMAC-signed requests (`timestamp + nonce + body hash`)
 before advertising LAN use as secure. Do not claim VPN-grade privacy for this bridge.
+
+Update 2026-12-29 (ADR-0022): per-device tokens with listing/revocation/rotation
+and optional LAN TLS (`mobile_bridge_tls`, TLS 1.2+, profile-local self-signed
+P-256 cert, `MEI2|host|port|token|pin` pairing code with SPKI pin) now exist.
+The default LAN bridge is still plaintext HTTP, and browser extension `fetch`
+cannot custom-pin a self-signed cert, so MEI2 from the extension requires
+OS/browser trust and Android must verify the pin. The accepted residual risk
+is therefore unchanged unless the user enables TLS and the client pins it.
 
 ## F-39 — Autofill as its own credential boundary (High, fixed)
 
@@ -326,10 +341,11 @@ Fix, in `password_manager.AUTOFILL_SCRIPT` and `window.py`:
 
 ## F-38 — Remaining MainWorld scripts (Info, accepted)
 
-Forced-dark, text-highlight, WebGL-disable and user-authored userscripts run in
+Forced-dark, text-highlight and WebGL-disable scripts run in
 `MainWorld`. They manipulate the DOM — that is the feature — and hold no credentials or
-native handles. Userscripts are user-supplied code by definition; treat them as trusted
-user input and never feed them vault values. This is documented in
+native handles. User-authored userscripts now run in isolated `UserWorld` by default and
+only opt into `MainWorld` explicitly (`@grant none`/`@mei-world main`); they remain
+user-supplied code and must never receive vault values. This is documented in
 `architecture/SECURITY_BOUNDARIES.md`.
 
 ## Bridge conclusion

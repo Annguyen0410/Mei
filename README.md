@@ -11,7 +11,7 @@ exporting your work into four other applications.
 [![Release](https://img.shields.io/github/v/release/Annguyen0410/Mei?include_prereleases&sort=semver&label=release)](https://github.com/Annguyen0410/Mei/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5F6E55)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-302D27)
-![Engine](https://img.shields.io/badge/engine-QtWebEngine%206.11%20%C2%B7%20Chromium%20140-2F6F6B)
+![Engine](https://img.shields.io/badge/engine-QtWebEngine%206.140%20%C2%B7%20Chromium%20140-2F6F6B)
 
 **[Website](https://annguyen0410.github.io/Mei/)** ·
 **[Download](https://github.com/Annguyen0410/Mei/releases)** ·
@@ -119,6 +119,63 @@ local settings are packaged. A new user starts with an empty profile under
 updating or uninstalling the app never deletes notes, tasks, cards or the vault.
 Back the profile up before moving to another machine — see
 [Data Management](docs/audit/MEI_DATA_MANAGEMENT_GUIDE.md).
+
+### What is new in 1.3.3.0
+
+- **Local extension runtime v1.8:** open the simplified Extensions manager from
+  the topbar custom puzzle-piece icon (or Mei Hub → Extensions & userscripts, or
+  Control → Data, sync & extensions → Extensions): one **Install
+  extension…** button (Load unpacked folder / Install .crx), simple on/off
+  toggles that apply immediately, visible Open popup / Options / Remove
+  buttons, and a separate Userscripts section. Extensions can install an
+  unpacked MV3 folder or a local `.crx` (the container is unpacked; its
+  signature is not verified), with an options page, action popup, isolated
+  content scripts, token-gated `chrome.storage.local` (plus a local-only
+  `storage.sync` alias), read-only current-tab `chrome.tabs.query`/`getCurrent`,
+  `chrome.i18n`, static `declarativeNetRequest` rulesets, runtime
+  `updateEnabledRulesets`, and `getDynamicRules`/`updateDynamicRules` wired
+  into the adblocker. Chrome Web Store installation, service workers,
+  `webRequest` and full MV3 still do not run — Mei says so in the Extensions
+  dialog and docs.
+- **Faster startup:** cached bundled-site roots, no synchronous history IPC
+  during in-flight loads, and the application event filter installs after
+  first paint (offscreen AppShell construction 2.39 s → 1.03 s in the dev
+  profile probe).
+- **Mei Hub (one organized place):** the shell **☰ Hub** button, **F1** and the
+  Control menu open a single window with six numbered sections (**Browse & tabs**,
+  **Read & capture**, **Privacy & network**, **Data, account & sync**,
+  **Extensions & tools**, **Workspaces, settings & help**) plus the searchable
+  feature/shortcut/command reference. Every **Open** row resolves to a real
+  method or dialog; Settings categories now keep related cards together and
+  accept direct jumps from the Hub. Section pages are built lazily; the toolbar
+  shows an icon-only green/red lock (plus an HTTP warning strip) instead of a
+  Secure text box, and search providers moved to Settings → Appearance.
+- **Inline translate (default target: English):** Page → Translate translates the page's visible text in
+  place (restore available), and selection translation works from the selection
+  bubble. Text is sent to Google's public endpoint after a once-per-profile
+  consent; private tabs never save consent. No offline model.
+- **Media mini-player & PDF:** native HTML5 PiP is unavailable in this engine,
+  so an always-on-top mini-player controls the audible tab (play/pause, seek,
+  ±10 s, mute). Fullscreen restores the previous window state; Page → **Open
+  current PDF in system viewer** hands PDFs to the OS viewer (no bundled QtPdf).
+- **Vertical tabs/accessibility:** Ctrl+Alt+T focuses the vertical tab desk;
+  toolbar/tab accessible names expanded.
+- **Optional LAN bridge TLS (`MEI2`):** Settings → Mobile Bridge can serve the
+  LAN bridge over TLS 1.2+ with a self-signed P-256 certificate and
+  `MEI2|host|port|token|pin` pairing codes. Android must verify the SPKI pin;
+  the extension v1.7 stores the pin and uses HTTPS but browser `fetch` cannot
+  custom-pin, so it needs the certificate trusted by the OS/browser.
+- **Adblock:** bounded safe regex, `$removeparam` and `$badfilter` added;
+  scriptlets/`$redirect`/`$csp` remain unsupported.
+- **Folder auto-sync:** optional 1–240 min background interval for the existing
+  local-folder three-way sync (not realtime cloud sync).
+- **Evidence tools:** `tools/site_matrix.py`, `tools/soak_probe.py`,
+  `tools/memory_compare.py`, `tools/auth_diagnostics.py`; see
+  `docs/COMPATIBILITY_TESTING.md` for runs and honest limits.
+- **Still open honestly:** no Chrome Web Store/full MV3, no Widevine/PlayReady
+  or H.264/AAC bundling (external-browser handoff), native PiP unavailable, no
+  real-account Google sign-in/passkey ceremony proven, no realtime cloud sync
+  or official mobile browser, WPT and 8–72 h soak not run.
 
 ### What is new in 1.3.2.0
 
@@ -332,7 +389,7 @@ The 1.2.0.1 crash fix and 1.2.0.0 features remain:
 - See [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for the complete release notes.
 
 **Requirements:** Windows 10 or 11, 64-bit. The browser engine is bundled
-(QtWebEngine 6.11 / Chromium 140); no separate runtime is installed.
+(QtWebEngine 6.140 / Chromium 140, security stream 158); no separate runtime is installed.
 
 ## Run from source
 

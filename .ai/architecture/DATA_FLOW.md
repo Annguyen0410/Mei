@@ -22,6 +22,7 @@ bounded and every reader treats a malformed file as "skip this row", not "crash"
 | Filters cache | `adblock_cache/*.txt` | `browser/adblock.py` | interceptor |
 | Watch list | `monitors.json` | `services/page_monitor.py` | page monitor |
 | Extension imports | `extension_imports.json` | `services/extension_bridge.py` | tab import UI |
+| Local MV3 extension runtime state | `Extensions/mv3/<id>/storage.json`, `dynamic_rules.json`, `rulesets.json`, root `extensions.json` | `services/extension_runtime.py` (token-gated `handle_storage_message`) | injected shim, `TrackingBlocker`, Extensions dialog |
 | Favicons | `favicons/*.png` | engine (`iconChanged` → file) | tab rows, new tab |
 | Logs | `logs/` | `core/log.py` | diagnostics |
 | Web highlights / annotations | `highlights.json` (v1) | `services/highlight_service.py` | Highlights dialog, page-load repaint, Library search |

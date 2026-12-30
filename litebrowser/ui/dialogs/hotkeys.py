@@ -33,6 +33,7 @@ HOTKEYS = (
     ("Ctrl+Shift+E", "Capture", "Extract text from page"),
     ("Ctrl+S", "Capture", "Screenshot the visible page"),
     ("Ctrl+Shift+S", "Capture", "Save page as PDF"),
+    ("Ctrl+Alt+S", "Capture", "Save page as a single-file MHTML archive"),
     ("Ctrl+P", "Capture", "Print page"),
     ("Ctrl+D", "Bookmark", "Bookmark current page"),
     ("Ctrl+Shift+L", "Privacy", "Fill the saved login for this page (offered, never automatic)"),

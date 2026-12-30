@@ -84,6 +84,14 @@ def _checkbox_with_hint(checkbox, hint_text: str) -> QWidget:
     return holder
 
 
+SETTINGS_SECTIONS = (
+    "Appearance",
+    "Account & privacy",
+    "Sync & devices",
+    "Tools & maintenance",
+)
+
+
 class SettingsPage(QWidget):
     def __init__(self, shell):
         super().__init__()
@@ -230,6 +238,16 @@ class SettingsPage(QWidget):
         self.spin_max_live_tabs = QSpinBox()
         self.spin_max_live_tabs.setRange(1, 32)
         self.spin_max_live_tabs.setToolTip("Fewer live tabs = lighter RAM/CPU when hundreds of tabs are open.")
+        self.cmb_search_engine = _shrinkable_combo(QComboBox())
+        self.cmb_search_engine.addItems(list(prefs.SEARCH_ENGINE_NAMES))
+        _initial_engine = prefs.get_search_engine(self.shell.profile_dir)
+        _initial_engine_idx = self.cmb_search_engine.findText(_initial_engine)
+        if _initial_engine_idx >= 0:
+            self.cmb_search_engine.setCurrentIndex(_initial_engine_idx)
+        self.cmb_search_engine.setToolTip(
+            "Search engine used by the address bar and new tabs. "
+            "These are search providers (Google, DuckDuckGo, Bing, Startpage, Brave Search, Ecosia), not browsers."
+        )
         self.chk_auto_theme = QCheckBox("Day / night schedule (06:00–18:00)")
         self.chk_auto_theme.setToolTip(
             "On: day palettes from 6:00 to 18:00, their night siblings otherwise.\n"
@@ -246,6 +264,7 @@ class SettingsPage(QWidget):
                 ("Density", self.cmb_density),
                 ("Motion", self.cmb_motion),
                 ("Live tab limit", self.spin_max_live_tabs),
+                ("Search engine", self.cmb_search_engine),
             )
         ):
             field = QWidget()
@@ -433,7 +452,7 @@ class SettingsPage(QWidget):
         google_layout.setContentsMargins(12, 12, 12, 12)
         google_layout.setSpacing(6)
         google_layout.addWidget(
-            components.section_header("Google account", "Device-code sign-in — no password ever reaches Mei")
+            components.section_header("Google account", "Browser sign-in (PKCE loopback) — no password ever reaches Mei")
         )
         self.lbl_google_status = QLabel("")
         self.lbl_google_status.setWordWrap(True)
@@ -550,9 +569,11 @@ class SettingsPage(QWidget):
         )
         mobile_help = QLabel(
             "Loopback mode is reachable only from this PC. “Listen on LAN” opens the bridge to "
-            "your Wi‑Fi/LAN using unencrypted HTTP: anyone who can capture traffic or read the "
-            "token can act as a paired device. Enable it only on a network you trust (or through "
-            "a VPN), and use your PC’s IPv4 in the app (e.g. 192.168.x.x)."
+            "your Wi‑Fi/LAN: without TLS it uses plain HTTP, so anyone who can capture traffic or "
+            "read the token can act as a paired device. Enable “HTTPS with SPKI pin” to serve "
+            "TLS with a local self-signed certificate and get MEI2 pairing codes that pin the key "
+            "(the Android app must verify the pin; a browser extension needs the cert trusted by "
+            "the OS/browser). Otherwise keep LAN to a network you trust or a VPN."
         )
         mobile_help.setWordWrap(True)
         mobile_help.setObjectName("MutedLabel")
@@ -567,6 +588,18 @@ class SettingsPage(QWidget):
         port_row.addWidget(self.spin_mobile_port)
         port_row.addStretch(1)
         mobile_layout.addLayout(port_row)
+        self.chk_mobile_tls = QCheckBox("Use HTTPS with SPKI pin (MEI2 pairing code)")
+        self.chk_mobile_tls.setToolTip(
+            "Generate a local self-signed certificate, serve the bridge over TLS, and put "
+            "its SHA-256 SPKI pin in MEI2 pairing codes."
+        )
+        mobile_layout.addWidget(
+            _checkbox_with_hint(
+                self.chk_mobile_tls,
+                "TLS 1.2+ with a self-signed cert; MEI2 codes carry the pin. Browser "
+                "extensions still need the certificate trusted to use HTTPS.",
+            )
+        )
         self.chk_mobile_lan = QCheckBox("Listen on LAN")
         self.chk_mobile_lan.setToolTip("Listen on 0.0.0.0 — reachable from Wi-Fi devices on your local network.")
         mobile_layout.addWidget(
@@ -603,9 +636,18 @@ class SettingsPage(QWidget):
         mobile_layout.addWidget(
             components.section_header("Quick pairing", "Scan with Mei Remote, or paste the code into the Mei Bridge extension")
         )
+        pairing_actions = QHBoxLayout()
         self.btn_copy_pairing = QPushButton("Copy pairing code")
         self.btn_copy_pairing.setObjectName("TopAccentButton")
-        mobile_layout.addWidget(self.btn_copy_pairing, 0, Qt.AlignLeft)
+        pairing_actions.addWidget(self.btn_copy_pairing)
+        self.btn_extension_pairing = QPushButton("New extension pairing code")
+        self.btn_extension_pairing.setToolTip(
+            "Registers (or rotates) a separate 'Mei Bridge extension' device, so the browser "
+            "extension never needs the shared token used by the phone."
+        )
+        pairing_actions.addWidget(self.btn_extension_pairing)
+        pairing_actions.addStretch(1)
+        mobile_layout.addLayout(pairing_actions)
         self.lbl_pairing_code = QLabel("")
         self.lbl_pairing_code.setObjectName("MutedLabel")
         self.lbl_pairing_code.setWordWrap(True)
@@ -646,7 +688,15 @@ class SettingsPage(QWidget):
         self.btn_data_management.setToolTip(
             "Versioned backups, verified restore, integrity checks and sync conflicts"
         )
-        backup_layout.addWidget(self.btn_data_management, 0, Qt.AlignLeft)
+        self.btn_import_chromium = ghost_button(
+            "Import from Chrome / Edge…",
+            "Copy bookmarks, history and an exported password CSV into this profile",
+        )
+        backup_actions = QHBoxLayout()
+        backup_actions.addWidget(self.btn_data_management)
+        backup_actions.addWidget(self.btn_import_chromium)
+        backup_actions.addStretch(1)
+        backup_layout.addLayout(backup_actions)
         content_layout.addWidget(backup_card)
 
         guide_card = QFrame()
@@ -659,7 +709,9 @@ class SettingsPage(QWidget):
         guide_copy.setWordWrap(True)
         guide_copy.setObjectName("MutedLabel")
         guide_layout.addWidget(guide_copy)
-        self.btn_open_help_tools = QPushButton("Open help && browser tools")
+        self.btn_open_help_tools = QPushButton("Open Mei Hub")
+        self.btn_open_help_tools.setToolTip("All browser tools, settings shortcuts and help in one place (F1)")
+        self.btn_open_help_tools.setAccessibleName("Open Mei Hub")
         guide_layout.addWidget(self.btn_open_help_tools, 0, Qt.AlignLeft)
         content_layout.addWidget(guide_card)
 
@@ -724,6 +776,21 @@ class SettingsPage(QWidget):
         folder_actions.addWidget(self.btn_apply_sync)
         folder_actions.addStretch(1)
         folder_layout.addLayout(folder_actions)
+        auto_row = QHBoxLayout()
+        auto_row.setSpacing(8)
+        self.chk_folder_auto_sync = QCheckBox("Auto-sync in background every")
+        self.spin_folder_auto_minutes = QSpinBox()
+        self.spin_folder_auto_minutes.setRange(1, 240)
+        self.spin_folder_auto_minutes.setValue(15)
+        self.spin_folder_auto_minutes.setSuffix(" min")
+        self.spin_folder_auto_minutes.setToolTip(
+            "Periodically merge changes with the chosen folder while Mei is open. "
+            "Each sync still previews the merge in memory and snapshots stores before writing."
+        )
+        auto_row.addWidget(self.chk_folder_auto_sync)
+        auto_row.addWidget(self.spin_folder_auto_minutes)
+        auto_row.addStretch(1)
+        folder_layout.addLayout(auto_row)
         self.lbl_sync_status = QLabel("")
         self.lbl_sync_status.setObjectName("MutedLabel")
         self.lbl_sync_status.setWordWrap(True)
@@ -808,6 +875,7 @@ class SettingsPage(QWidget):
         self.btn_manage_devices.clicked.connect(self._open_device_manager)
         self.btn_save_mobile.clicked.connect(self.save_mobile_bridge)
         self.btn_copy_pairing.clicked.connect(self._copy_pairing)
+        self.btn_extension_pairing.clicked.connect(self._new_extension_pairing)
         self.btn_google_sign_in.clicked.connect(self._google_sign_in)
         self.btn_google_verify.clicked.connect(self._google_verify)
         self.btn_lock_now.clicked.connect(self._lock_now)
@@ -822,6 +890,8 @@ class SettingsPage(QWidget):
         self.btn_clear_sync_folder.clicked.connect(self._clear_sync_folder)
         self.btn_preview_sync.clicked.connect(self._preview_sync)
         self.btn_apply_sync.clicked.connect(self._apply_sync)
+        self.chk_folder_auto_sync.toggled.connect(self._save_folder_auto_sync)
+        self.spin_folder_auto_minutes.valueChanged.connect(self._save_folder_auto_sync)
         self.btn_run_plugin.clicked.connect(self._run_selected_plugin)
         self.btn_open_plugins_folder.clicked.connect(self._open_plugins_folder)
         self.btn_open_log_folder.clicked.connect(self._open_log_folder)
@@ -832,6 +902,9 @@ class SettingsPage(QWidget):
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(app_paths.data_root(self.shell.app_dir)))
         )
         self.btn_data_management.clicked.connect(lambda: dialogs.show_data_management(self.shell))
+        self.btn_import_chromium.clicked.connect(
+            lambda: dialogs.show_browser_import_dialog(getattr(self.shell, "browser_page", self.shell))
+        )
         # Paint the folder and plugin cards once at build time, so a profile
         # without a folder cannot show an enabled "Sync now" for a sync that has
         # nowhere to go, and the plugin list is never empty-but-claimed.
@@ -840,9 +913,9 @@ class SettingsPage(QWidget):
         self._refresh_engine_notice()
         # Keep all capabilities, but show one focused settings category at a time.
         groups = {
-            "Appearance": (ui_card, extras_card, study_card),
-            "Account & privacy": (account_card, google_card, security_card),
-            "Sync & devices": (sync_card, mobile_card),
+            "Appearance": (ui_card, extras_card),
+            "Account & privacy": (account_card, google_card, security_card, monitors_card),
+            "Sync & devices": (sync_card, mobile_card, folder_card),
         }
         assigned = {card for cards in groups.values() for card in cards}
         groups["Tools & maintenance"] = tuple(content_layout.itemAt(i).widget() for i in range(content_layout.count()) if content_layout.itemAt(i).widget() and content_layout.itemAt(i).widget() not in assigned)
@@ -891,6 +964,13 @@ class SettingsPage(QWidget):
         header_layout = getattr(self, "_settings_header_layout", None)
         if header_layout is not None:
             header_layout.setContentsMargins(pad, 0, pad, 0)
+
+    def select_section(self, section: str) -> bool:
+        """Show one Settings category by name; used by Mei Hub shortcuts."""
+        if section not in getattr(self, "_settings_groups", {}):
+            return False
+        self._select_settings_section(section)
+        return True
 
     def _select_settings_section(self, section):
         for name, tab in getattr(self, "settings_section_buttons", {}).items():
@@ -1087,6 +1167,10 @@ class SettingsPage(QWidget):
         if accent_idx >= 0:
             self.cmb_accent.setCurrentIndex(accent_idx)
         self.spin_max_live_tabs.setValue(prefs.get_max_live_tabs(self.shell.profile_dir))
+        engine = prefs.get_search_engine(self.shell.profile_dir)
+        engine_idx = self.cmb_search_engine.findText(engine)
+        if engine_idx >= 0:
+            self.cmb_search_engine.setCurrentIndex(engine_idx)
         self.chk_new_tab_steam.setChecked(prefs.get_new_tab_steam(self.shell.profile_dir))
         self.chk_new_tab_greeting.setChecked(prefs.get_new_tab_greeting(self.shell.profile_dir))
         self.chk_show_brief.setChecked(prefs.get_show_morning_brief(self.shell.profile_dir))
@@ -1109,6 +1193,7 @@ class SettingsPage(QWidget):
         self.chk_mobile_bridge.setChecked(prefs.get_mobile_bridge_enabled(self.shell.profile_dir))
         self.spin_mobile_port.setValue(prefs.get_mobile_bridge_port(self.shell.profile_dir))
         self.chk_mobile_lan.setChecked(prefs.get_mobile_bridge_lan(self.shell.profile_dir))
+        self.chk_mobile_tls.setChecked(prefs.get_mobile_bridge_tls(self.shell.profile_dir))
         self.ed_mobile_token.setText(prefs.get_mobile_bridge_token(self.shell.profile_dir))
         self._refresh_mobile_bridge_status()
         self._refresh_pairing()
@@ -1201,9 +1286,30 @@ class SettingsPage(QWidget):
             "had private pages open: Mei logs page titles at debug level.",
         )
 
+    def _load_folder_auto_sync_controls(self, folder_enabled):
+        minutes = prefs.get_folder_sync_auto_minutes(self.shell.profile_dir)
+        self.chk_folder_auto_sync.blockSignals(True)
+        self.spin_folder_auto_minutes.blockSignals(True)
+        self.chk_folder_auto_sync.setChecked(minutes > 0)
+        self.spin_folder_auto_minutes.setValue(minutes if minutes > 0 else 15)
+        self.chk_folder_auto_sync.setEnabled(folder_enabled)
+        self.spin_folder_auto_minutes.setEnabled(folder_enabled and minutes > 0)
+        self.chk_folder_auto_sync.blockSignals(False)
+        self.spin_folder_auto_minutes.blockSignals(False)
+
+    def _save_folder_auto_sync(self):
+        enabled = self.chk_folder_auto_sync.isChecked()
+        minutes = self.spin_folder_auto_minutes.value() if enabled else 0
+        self.spin_folder_auto_minutes.setEnabled(enabled and self.chk_folder_auto_sync.isEnabled())
+        prefs.set_folder_sync_auto_minutes(self.shell.profile_dir, minutes)
+        configure = getattr(self.shell, "_configure_folder_auto_sync", None)
+        if callable(configure):
+            configure()
+
     def _refresh_folder_sync(self):
         """Paint the folder card from the service's own status."""
         state = sync_folder.status(self.shell.profile_dir)
+        self._load_folder_auto_sync_controls(bool(state["enabled"]))
         if getattr(self, "_folder_sync_running", False):
             for button in (self.btn_apply_sync, self.btn_preview_sync, self.btn_choose_sync_folder, self.btn_clear_sync_folder):
                 button.setEnabled(False)
@@ -1475,10 +1581,12 @@ class SettingsPage(QWidget):
             token_note = "token cached" if cached.get("access_token") else "no cached token"
             self.lbl_google_status.setText(f"Signed in as {label} · {token_note}.")
         elif self._google_client_id():
-            self.lbl_google_status.setText("Client ID set — use “Sign in with Google” to mint a device-code token.")
+            self.lbl_google_status.setText(
+                "Client ID set — use “Sign in with Google” to sign in through your browser (PKCE loopback, device-code fallback)."
+            )
         else:
             self.lbl_google_status.setText(
-                "Not signed in yet. Set a client ID, then sign in with a device code — no password is typed into Mei."
+                "Not signed in yet. Set a client ID, then sign in through your browser — no password is typed into Mei."
             )
         self.btn_google_verify.setEnabled(bool(cached.get("access_token")))
         if self.google_sign_out_action is not None:
@@ -1493,8 +1601,26 @@ class SettingsPage(QWidget):
         self.btn_google_sign_in.setEnabled(False)
         self.lbl_google_status.setText("Waiting for Google — finish the sign-in in the browser window that just opened…")
         self.shell.run_in_background(
-            lambda: google_auth.sign_in_via_device_code(client_id), self._finish_google_sign_in
+            lambda: self._background_google_sign_in(client_id), self._finish_google_sign_in
         )
+
+    @staticmethod
+    def _background_google_sign_in(client_id):
+        """Loopback PKCE first (system browser), device-code fallback.
+
+        Loopback Authorization Code + PKCE is the RFC 8252 flow for native apps
+        and does not rely on Google accepting Mei's embedded engine. A Desktop
+        client that cannot use a loopback redirect, or a busy local port, still
+        gets the device-code flow. A user denial/timeout is raised unchanged so
+        the UI can say what happened instead of silently retrying.
+        """
+        try:
+            return google_auth.sign_in_via_loopback(client_id)
+        except google_auth.GoogleAuthDenied:
+            raise
+        except google_auth.GoogleAuthError as exc:
+            _log.warning("Loopback Google sign-in unavailable (%s); falling back to device code", exc)
+            return google_auth.sign_in_via_device_code(client_id)
 
     def _finish_google_sign_in(self, future):
         self.btn_google_sign_in.setEnabled(True)
@@ -1622,16 +1748,17 @@ class SettingsPage(QWidget):
     def _refresh_mobile_bridge_status(self):
         port = prefs.get_mobile_bridge_port(self.shell.profile_dir)
         lan = prefs.get_mobile_bridge_lan(self.shell.profile_dir)
+        scheme = "https" if prefs.get_mobile_bridge_tls(self.shell.profile_dir) else "http"
         if android_bridge_service.is_running():
             ip_hint = self._local_ipv4_hint()
             if lan and ip_hint:
                 self.lbl_mobile_status.setText(
-                    f"Running — point the Android app at http://{ip_hint}:{port}/ (LAN). Emulator: http://10.0.2.2:{port}/"
+                    f"Running {scheme} — point the Android app at {scheme}://{ip_hint}:{port}/ (LAN). Emulator: {scheme}://10.0.2.2:{port}/"
                 )
             elif lan:
-                self.lbl_mobile_status.setText(f"Running on 0.0.0.0:{port} — use this PC’s LAN IPv4 in the app.")
+                self.lbl_mobile_status.setText(f"Running on 0.0.0.0:{port} ({scheme}) — use this PC’s LAN IPv4 in the app.")
             else:
-                self.lbl_mobile_status.setText(f"Running on 127.0.0.1:{port} — phone must use LAN mode + firewall if testing from another device.")
+                self.lbl_mobile_status.setText(f"Running on 127.0.0.1:{port} ({scheme}) — phone must use LAN mode + firewall if testing from another device.")
         else:
             self.lbl_mobile_status.setText("Stopped — enable and save, or fix port conflict.")
         self.lbl_mobile_status.updateGeometry()
@@ -1639,16 +1766,9 @@ class SettingsPage(QWidget):
         if parent and parent.layout():
             parent.layout().activate()
 
-    def _refresh_pairing(self):
-        self._current_pairing_code = android_bridge_service.pairing_code(
-            self.shell.profile_dir, lan_ip=self._local_ipv4_hint()
-        )
-        self.lbl_pairing_code.setText(
-            "Pairing code — paste into Mei Remote (Settings) or the Mei Bridge extension "
-            "in Chrome / Opera GX. It contains your access token, so treat it like a password "
-            "and never post it publicly:\n" + self._current_pairing_code
-        )
-        code = self._current_pairing_code
+    def _display_pairing_code(self, code: str, introduction: str):
+        self._current_pairing_code = code
+        self.lbl_pairing_code.setText(introduction + "\n" + code)
         cached_code = getattr(self, "_pairing_qr_code", None)
         cached_pixmap = getattr(self, "_pairing_qr_pixmap", None)
         if code == cached_code and cached_pixmap is not None:
@@ -1667,6 +1787,55 @@ class SettingsPage(QWidget):
             self._pairing_qr_pixmap = None
             self.lbl_pairing_qr.clear()
 
+    def _refresh_pairing(self):
+        code = android_bridge_service.pairing_code(
+            self.shell.profile_dir, lan_ip=self._local_ipv4_hint()
+        )
+        tls_note = (
+            "TLS mode: MEI2 codes include the certificate SPKI pin (verify it in the Android app; "
+            "browser extensions need the Mei cert trusted). "
+            if prefs.get_mobile_bridge_tls(self.shell.profile_dir)
+            else ""
+        )
+        self._display_pairing_code(
+            code,
+            tls_note
+            + "Pairing code — paste into Mei Remote (Settings). For the Mei Bridge extension "
+            "in Chrome / Opera GX, use “New extension pairing code” so it gets its own revocable "
+            "device token. A pairing code contains an access token, so treat it like a password "
+            "and never post it publicly:",
+        )
+
+    def _new_extension_pairing(self):
+        try:
+            code = android_bridge_service.pairing_code_for_device(
+                self.shell.profile_dir,
+                "Mei Bridge extension",
+                lan_ip=self._local_ipv4_hint(),
+            )
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Extension pairing",
+                f"Could not create an extension pairing code: {exc}",
+            )
+            return
+        self._display_pairing_code(
+            code,
+            "Extension pairing code — paste into the Mei Bridge extension (Extensions/tab-window-bridge) "
+            "in Chrome / Opera GX. It rotates the “Mei Bridge extension” device token; the previous "
+            "extension pairing stops working, while phones stay connected. Contains an access token: "
+            "treat it like a password:",
+        )
+        QGuiApplication.clipboard().setText(code)
+        QMessageBox.information(
+            self,
+            "Extension pairing",
+            "Extension pairing code generated and copied. It belongs to its own paired device, "
+            "so you can revoke or rotate it under Manage paired devices… without disconnecting "
+            "your phone. Paired devices rotate the extension token the next time you press this button.",
+        )
+
     def _copy_pairing(self):
         code = getattr(self, "_current_pairing_code", "")
         if code:
@@ -1681,7 +1850,7 @@ class SettingsPage(QWidget):
     def _open_device_manager(self):
         from litebrowser.ui.dialogs.device_manager import show_device_manager_dialog
 
-        show_device_manager_dialog(self, self.base_dir)
+        show_device_manager_dialog(self, self.shell.profile_dir)
 
     def _generate_mobile_token(self):
         self.ed_mobile_token.setText(prefs.generate_mobile_bridge_token())
@@ -1695,14 +1864,27 @@ class SettingsPage(QWidget):
     def save_mobile_bridge(self):
         was_lan = prefs.get_mobile_bridge_lan(self.shell.profile_dir)
         enabling_lan = self.chk_mobile_lan.isChecked() and not was_lan
+        tls_on = self.chk_mobile_tls.isChecked()
         if enabling_lan:
+            if tls_on:
+                warning_text = (
+                    "LAN mode with HTTPS uses a local self-signed certificate and puts its SPKI "
+                    "pin in MEI2 pairing codes. The bearer token and data are encrypted in transit, "
+                    "but a client that ignores the pin or trusts the cert can still be spoofed; "
+                    "only the Android app verifies the MEI2 pin. Browser extensions need the cert "
+                    "trusted to connect over HTTPS.\n\nEnable LAN mode?"
+                )
+            else:
+                warning_text = (
+                    "LAN mode uses plain HTTP. The bearer token and the data you send travel "
+                    "unencrypted across the network, and anyone who reads the token can act as "
+                    "a paired device.\n\nUse this only on a network you trust, or through a VPN. "
+                    "Keep loopback mode for this PC only.\n\nEnable LAN mode?"
+                )
             answer = QMessageBox.warning(
                 self,
                 "Enable LAN mode?",
-                "LAN mode uses plain HTTP. The bearer token and the data you send travel "
-                "unencrypted across the network, and anyone who reads the token can act as "
-                "a paired device.\n\nUse this only on a network you trust, or through a VPN. "
-                "Keep loopback mode for this PC only.\n\nEnable LAN mode?",
+                warning_text,
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -1729,6 +1911,7 @@ class SettingsPage(QWidget):
         prefs.set_mobile_bridge_enabled(self.shell.profile_dir, self.chk_mobile_bridge.isChecked())
         prefs.set_mobile_bridge_port(self.shell.profile_dir, self.spin_mobile_port.value())
         prefs.set_mobile_bridge_lan(self.shell.profile_dir, self.chk_mobile_lan.isChecked())
+        prefs.set_mobile_bridge_tls(self.shell.profile_dir, tls_on)
         from litebrowser.core import secret_store
 
         try:
@@ -1825,6 +2008,7 @@ class SettingsPage(QWidget):
         prefs.set_accent(self.shell.profile_dir, accent_id)
         prefs.save_pref(self.shell.profile_dir, "reduced_motion", self.cmb_motion.currentData() or "system")
         prefs.set_max_live_tabs(self.shell.profile_dir, self.spin_max_live_tabs.value())
+        prefs.set_search_engine(self.shell.profile_dir, self.cmb_search_engine.currentText())
         prefs.set_new_tab_steam(self.shell.profile_dir, self.chk_new_tab_steam.isChecked())
         prefs.set_new_tab_greeting(self.shell.profile_dir, self.chk_new_tab_greeting.isChecked())
         prefs.set_show_morning_brief(self.shell.profile_dir, self.chk_show_brief.isChecked())

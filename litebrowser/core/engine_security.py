@@ -3,7 +3,7 @@
 Two numbers matter for a browser, and only one of them is visible in a version
 string:
 
-* the **Chromium base** (140 for the whole Qt 6.11 WebEngine line), and
+* the **Chromium base** (140 for the Qt 6.11 and Qt 6.140 WebEngine lines), and
 * the **security version** — how much of Qt's backported patch stream is in the
   build.
 
@@ -12,17 +12,13 @@ runtime is read from Qt rather than from ``importlib.metadata`` because the
 wheel label is a package version while the security version follows the Qt
 patch stream that wheel actually imports.
 
-The pinned ``PyQt6-WebEngine==6.11.0`` reports runtime ``6.11.0`` — both in this
-project's venv (``QT_VERSION_STR``) and in CI's engine report — which is security
-version 146, exactly the current floor. An earlier revision of this comment
-claimed the wheel imported Qt 6.11.1 and therefore carried 148; that was never
-what the runtime reported, so it was corrected here rather than left to make a
-future upgrade plan look one patch stream rosier than it is.
+The pinned ``PyQt6-WebEngine==6.140.1`` reports runtime ``6.140.1`` (Qt 6.12's
+new WebEngine version scheme) and Chromium ``140.0.7339.264``. Qt's published
+table lists that runtime at security version 158, which is the current floor.
+The older Qt 6.11 line stays in the table for diagnostics, but its last
+released runtime (6.11.3, security 155) is below this floor.
 
-Qt ships 6.11.0 at 146, 6.11.1 at 148, 6.11.2 at 151 and 6.11.3 at 155, all on
-Chromium base 140. PyPI publishes no 6.11.1/6.11.2/6.11.3 *wheels*, so "bump the
-pin to 6.11.3" is not an installable instruction; a version missing from this
-table reports ``UNKNOWN`` instead of a guess.
+A version missing from this table reports ``UNKNOWN`` instead of a guess.
 
 Pure module: no Qt import, so it is testable on any interpreter.
 """
@@ -39,16 +35,16 @@ __all__ = [
 
 UNKNOWN = None
 
-#: Chromium major the whole Qt 6.11 WebEngine line is built on.
+#: Chromium major the Qt 6.11 and Qt 6.140 WebEngine lines are built on.
 CHROMIUM_BASE = 140
 
 #: Oldest security version this project is willing to ship.
 #:
-#: Qt 6.11.0 is the oldest runtime the pinned wheel can resolve to, so 146 is the
-#: floor Mei can actually meet today. Raising this constant is the release
+#: The pinned wheel resolves to QtWebEngine 6.140.1 (security 158), so that is
+#: the floor Mei actually meets today. Raising this constant is the release
 #: decision: check Qt's published table for the runtime that ships, then raise
 #: it — CI fails until the runtime really carries it.
-MIN_SECURITY_VERSION = 146
+MIN_SECURITY_VERSION = 158
 
 #: Qt WebEngine runtime version -> (Chromium base, security version).
 #:
@@ -59,6 +55,8 @@ _KNOWN: dict[str, tuple[int, int]] = {
     "6.11.1": (140, 148),
     "6.11.2": (140, 151),
     "6.11.3": (140, 155),
+    "6.140.0": (140, 157),
+    "6.140.1": (140, 158),
 }
 
 

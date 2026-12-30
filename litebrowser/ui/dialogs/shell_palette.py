@@ -54,7 +54,7 @@ _QUICK_ACTIONS = (
     ("digest-tabs", "Digest open tabs", "Distill several open tabs into one digest", "▤", "digest tabs summarize open tabs"),
     ("open-settings", "Open settings", "Open Settings workspace", "⚙", "settings preferences options"),
     ("hotkeys", "Keyboard shortcuts", "Open the hotkeys reference", "⌨", "hotkeys shortcuts keyboard keys"),
-    ("help", "Help & guide", "Open the feature and shortcut guide", "?", "help guide documentation features"),
+    ("help", "Mei Hub", "Open every browser tool, the guide and the reference", "☰", "help guide hub tools documentation features"),
 )
 
 

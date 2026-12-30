@@ -2,15 +2,20 @@
 
 ## 1. Status
 
-**No performance measurements were taken in this session.** The environment is a
-headless coding session without an interactive Windows desktop, GPU inspection
-or a stable way to drive 5–50 real tabs through a packaged build. Reporting
-numbers here would be fabrication, so this document records the method and the
-gap instead.
+**No full-browser performance measurements were taken in this session.** The
+environment is a headless coding session without an interactive Windows desktop,
+GPU inspection or a stable way to drive 5–50 real tabs through a packaged build.
+Reporting GUI/renderer numbers here would be fabrication, so this document
+records the method and the gap instead.
 
-What *was* done: the hibernation decision is now conservative (a policy module),
-which can only reduce forced renderer disposal. No performance improvement is
-claimed from it, because it was not measured.
+What *was* measured: the offline pure-Python hot-path baseline via
+`tools/benchmark_suite.py` (see §7; JSON in
+`docs/reports/benchmark-baseline.json`) and the offline engine probe via
+`tools/compat_suite.py` (`docs/reports/compat-baseline.json`). Those cover
+prefs/adblock/manifest/hibernation-policy code only — not Chromium memory,
+startup paint, GPU decode or soak stability. Hibernation policy is now
+conservative and adaptive (`adaptive_live_tab_limit`); no performance
+improvement is claimed from it because the renderer effect was not measured.
 
 ## 2. Method (run this on a real desktop)
 
@@ -23,8 +28,8 @@ GPU:            <model, driver>
 Disk:           <SSD/HDD, free GB>
 OS:             <Windows build>
 Python:         3.11.x
-PyQt6:          6.11.0
-QtWebEngine:    6.11.0 (Chromium 140.x)
+PyQt6:          6.12.2
+QtWebEngine:    6.140.1 (Chromium 140.0.7339.264, security 158)
 Mei version:    1.0.1.0
 Profile:        fresh test profile (never the user's real profile)
 ```
@@ -108,10 +113,33 @@ Known code-level risks to watch:
 3. Truthful UA/Client Hints reduces header fabrication but does not change
    network volume materially.
 
-## 7. Adaptive memory policy — not implemented
+## 7. Adaptive memory policy — policy implemented, full tuning unmeasured
 
-`MEMORY_SAVER_RSS_THRESHOLD_MB = 800` is a fixed constant in
-`ui/main_window/window.py`. Replacing it with a policy based on total/available
-RAM and renderer count is P1 work; it must not be done by polling faster than
-once every few seconds, and it must never override the hibernation policy's
-safety blockers.
+`hibernation_policy.adaptive_live_tab_limit` now scales the live-tab limit with
+the current process RSS when the opt-in `adaptive_hibernation` pref is enabled
+(never below 2; base unlimited is left untouched; safety blockers still win).
+`current_process_rss_mb` reads psapi on Windows and `/proc/self/statm` on Linux.
+The older fixed `MEMORY_SAVER_RSS_THRESHOLD_MB = 800` remains in
+`ui/main_window/window.py` and is **not** replaced by total/available-RAM
+polling yet; tuning still requires the real-desktop matrix in §2.
+
+## 8. Offline hot-path baseline (measured)
+
+Captured with `python tools/benchmark_suite.py --quick` on Windows 10 build
+26300, Python 3.11.9, AMD64, after the Qt 6.140.1 engine upgrade (see
+`docs/reports/benchmark-baseline.json`; numbers vary by run):
+
+| Measurement | Value |
+|---|---|
+| cold import `litebrowser` | 103.07 ms |
+| prefs save | 5.644 ms/call |
+| prefs read | 0.055 ms/call |
+| adblock compile (1,750 synthetic rules) | 9.35 ms |
+| cosmetic rules load (500 rules) | 2.92 ms |
+| cosmetic lookup | 0.2653 ms/call |
+| manifest parse | 0.0108 ms/call |
+| hibernation policy decision | 0.00039 ms/call |
+
+Run non-quick mode twice on the same machine before comparing releases. These
+numbers are a regression tripwire for Mei's own Python paths, not a comparison
+against Chrome, Firefox or Edge memory/CPU.

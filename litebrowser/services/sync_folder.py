@@ -42,6 +42,7 @@ import hashlib
 import json
 import math
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -854,8 +855,17 @@ def _write_payload(base_dir: str, payload: dict) -> bool:
     return True
 
 
-@profile_transaction
+_SYNC_LOCK = threading.Lock()
+
+
 def sync(base_dir: str, apply: bool = True) -> dict:
+    """Serialize sync runs across windows/threads, then merge with the folder."""
+    with _SYNC_LOCK:
+        return _sync_locked(base_dir, apply)
+
+
+@profile_transaction
+def _sync_locked(base_dir: str, apply: bool = True) -> dict:
     """Merge with the folder (``apply=False`` is exactly ``preview``).
 
     With ``apply`` the affected stores are snapshotted first, the merged rows are

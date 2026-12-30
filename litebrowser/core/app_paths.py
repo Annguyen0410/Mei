@@ -216,7 +216,40 @@ def _dev_sibling_roots(app_dir: str | None = None) -> list[str]:
     return roots
 
 
+_bundled_site_roots_cache: dict[tuple, tuple[str, ...]] = {}
+_bundled_site_roots_lock = threading.RLock()
+
+
 def _bundled_site_search_roots(app_dir: str | None = None) -> list[str]:
+    """Return the bundled-site search roots, cached by layout/env identity.
+
+    Building this list touches the filesystem and path helpers several times;
+    ``bundled_site_url`` calls it once per built-in site (~30 per shell), so
+    the previous uncached version dominated startup. The key includes every
+    external input (dev sibling roots, runtime dir, support root) so tests or
+    an env override still invalidate it, while callers get a fresh list copy.
+    """
+    env_ws = os.environ.get("LITEBROWSER_WEB_SUPPORT_DIR", "").strip()
+    frozen = bool(getattr(sys, "frozen", False))
+    meipass = getattr(sys, "_MEIPASS", None) or ""
+    support_root = web_support_root(app_dir)
+    sibling_roots = tuple(_dev_sibling_roots(app_dir)) if not frozen else ()
+    key = (
+        os.path.abspath(app_dir) if app_dir else "",
+        env_ws,
+        frozen,
+        meipass,
+        app_runtime_dir(app_dir),
+        data_root(app_dir) if frozen else "",
+        project_root() if not frozen else "",
+        sibling_roots,
+        support_root,
+    )
+    with _bundled_site_roots_lock:
+        cached = _bundled_site_roots_cache.get(key)
+        if cached is not None:
+            return list(cached)
+
     roots: list[str] = []
     seen: set[str] = set()
 
@@ -234,23 +267,25 @@ def _bundled_site_search_roots(app_dir: str | None = None) -> list[str]:
     #   2. frozen: persistent data-root bundle, then the copy inside the EXE,
     #      then legacy beside-the-exe folders from older builds
     #   3. dev: live source folders next to the checkout, then the repo copy
-    env_ws = os.environ.get("LITEBROWSER_WEB_SUPPORT_DIR", "").strip()
     if env_ws:
         add(env_ws)
-    if getattr(sys, "frozen", False):
+    if frozen:
         add(os.path.join(data_root(app_dir), "web_support"))
-        meipass = getattr(sys, "_MEIPASS", None)
         if meipass:
             add(os.path.join(meipass, "web_support"))
-    for base in _dev_sibling_roots(app_dir):
+    for base in sibling_roots:
         add(base)
     exe_dir = app_runtime_dir(app_dir)
     add(os.path.join(exe_dir, "web_support"))
     add(exe_dir)
-    if not getattr(sys, "frozen", False):
+    if not frozen:
         add(project_root())
         add(os.path.join(project_root(), "web_support"))
-    add(web_support_root(app_dir))
+    add(support_root)
+    with _bundled_site_roots_lock:
+        if len(_bundled_site_roots_cache) > 64:
+            _bundled_site_roots_cache.clear()
+        _bundled_site_roots_cache[key] = tuple(roots)
     return roots
 
 
@@ -268,24 +303,54 @@ def _folder_candidates(spec: dict, app_dir: str | None = None) -> tuple[str, ...
     return tuple(result)
 
 
+_bundled_site_index_cache: dict[tuple, str] = {}
+_bundled_site_url_cache: dict[tuple, str] = {}
+_bundled_site_cache_lock = threading.RLock()
+
+
 def bundled_site_index_path(key: str, app_dir: str | None = None) -> str:
-    """Absolute path to a bundled site's index.html ('' when not found)."""
+    """Absolute path to a bundled site's index.html ('' when not found).
+
+    Resolution used to re-stat every root for every folder candidate (~30 sites
+    × roots × aliases) on each shell/page construction. The candidate list is
+    computed once and positive hits are cached by the resolved search-root
+    tuple, so an env/frozen/layout change invalidates naturally.
+    """
     spec = next((item for item in BUNDLED_SITES if item["key"] == key), None)
     if not spec:
         return ""
-    for root in _bundled_site_search_roots(app_dir):
-        for folder_name in _folder_candidates(spec, app_dir):
+    roots = tuple(_bundled_site_search_roots(app_dir))
+    folders = _folder_candidates(spec, app_dir)
+    cache_key = (key, roots, folders)
+    with _bundled_site_cache_lock:
+        cached = _bundled_site_index_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    for root in roots:
+        for folder_name in folders:
             candidate = os.path.join(root, folder_name)
-            if os.path.isfile(os.path.join(candidate, "index.html")):
-                return os.path.join(candidate, "index.html")
+            index_path = os.path.join(candidate, "index.html")
+            if os.path.isfile(index_path):
+                with _bundled_site_cache_lock:
+                    _bundled_site_index_cache[cache_key] = index_path
+                return index_path
     return ""
 
 
 def bundled_site_url(key: str, app_dir: str | None = None) -> str:
+    roots = tuple(_bundled_site_search_roots(app_dir))
+    cache_key = (key, roots)
+    with _bundled_site_cache_lock:
+        cached = _bundled_site_url_cache.get(cache_key)
+    if cached is not None:
+        return cached
     path = bundled_site_index_path(key, app_dir)
     if not path:
         return ""
-    return Path(path).resolve().as_uri()
+    url = Path(path).resolve().as_uri()
+    with _bundled_site_cache_lock:
+        _bundled_site_url_cache[cache_key] = url
+    return url
 
 
 def chain_manifest_path(app_dir: str | None = None) -> str:

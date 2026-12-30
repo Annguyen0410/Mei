@@ -1,0 +1,70 @@
+{
+  "tool": "tools/data_safety_evidence.py",
+  "generated_at": "2026-12-30T19:16:26+00:00",
+  "profile_kind": "synthetic temporary profiles only",
+  "checks": [
+    {
+      "name": "backup_created_and_verified_manifest",
+      "ok": true,
+      "detail": "path=mei-manual-20261230T191625Z-729ef68c.mei-backup.zip files=3 leaked=[]"
+    },
+    {
+      "name": "restore_preview_ok_and_unconfirmed_refused",
+      "ok": true,
+      "detail": "preview_status=ready unconfirmed_refused=True"
+    },
+    {
+      "name": "confirmed_restore_with_pre_restore_backup_and_journal",
+      "ok": true,
+      "detail": "ok=True titles=['Synthetic task'] pre_restore_verified=True journal_state=COMMITTED"
+    },
+    {
+      "name": "interrupted_restore_rolls_back",
+      "ok": true,
+      "detail": "crashed=True recovered=rolled_back bytes_restored=True journal=ROLLED_BACK"
+    },
+    {
+      "name": "record_restore_confirmation_and_as_new_does_not_overwrite",
+      "ok": true,
+      "detail": "preview_ok=True unconfirmed_refused=True restored=True as_new_ok=True as_new_id_distinct=True count=2"
+    },
+    {
+      "name": "corrupt_store_warning_and_preserved_backup",
+      "ok": true,
+      "detail": "status=malformed_json write_refused=True preserved=1 unavailable=['tasks.json'] healthy=False"
+    },
+    {
+      "name": "migration_coverage_3_of_25_journaled",
+      "ok": true,
+      "detail": "journaled=3 total=25 legacy=22"
+    },
+    {
+      "name": "scheduled_backup_runs_once",
+      "ok": true,
+      "detail": "first=created second=not_due last_success=1700000000"
+    },
+    {
+      "name": "scheduled_failure_does_not_advance_success",
+      "ok": true,
+      "detail": "status=failed last_success=0"
+    },
+    {
+      "name": "recovery_required_blocks_scheduler",
+      "ok": true,
+      "detail": "status=blocked_restore_review backups=[]"
+    },
+    {
+      "name": "conflict_archive_deduplicated_and_history_recorded",
+      "ok": true,
+      "detail": "archives=1/1 resolution_ok=True history=1"
+    }
+  ],
+  "not_tested": [
+    "real_gui_click_interaction",
+    "real_disk_full",
+    "real_power_loss",
+    "live_two_device_sync",
+    "real_user_profile_migration"
+  ],
+  "ok": true
+}

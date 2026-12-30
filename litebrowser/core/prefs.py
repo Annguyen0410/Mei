@@ -1028,6 +1028,52 @@ def set_sync_enabled(base_dir, value):
     save_prefs(base_dir, data)
 
 
+def get_folder_sync_auto_minutes(base_dir):
+    """Background folder-sync interval in minutes; 0 means manual only."""
+    try:
+        value = int(_prefs_value(base_dir, "folder_sync_auto_minutes", 0) or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(240, value))
+
+
+@profile_transaction
+def set_folder_sync_auto_minutes(base_dir, value):
+    try:
+        minutes = int(value)
+    except (TypeError, ValueError):
+        minutes = 0
+    minutes = max(0, min(240, minutes))
+    data = load_prefs(base_dir)
+    data["folder_sync_auto_minutes"] = minutes
+    save_prefs(base_dir, data)
+
+
+def get_inline_translate_ack(base_dir):
+    """Whether the user accepted sending page text to the translate endpoint."""
+    return bool(_prefs_value(base_dir, "inline_translate_ack", False))
+
+
+@profile_transaction
+def set_inline_translate_ack(base_dir, value):
+    data = load_prefs(base_dir)
+    data["inline_translate_ack"] = bool(value)
+    save_prefs(base_dir, data)
+
+
+def get_translate_target_language(base_dir):
+    value = str(_prefs_value(base_dir, "translate_target_language", "en") or "en").strip()
+    return value if value and len(value) <= 16 else "en"
+
+
+@profile_transaction
+def set_translate_target_language(base_dir, value):
+    data = load_prefs(base_dir)
+    text = str(value or "en").strip()[:16]
+    data["translate_target_language"] = text or "en"
+    save_prefs(base_dir, data)
+
+
 def get_browser_data_saver(base_dir):
     """Whether new page loads should avoid heavyweight image transfers."""
     return bool(_prefs_value(base_dir, "browser_data_saver", False))
@@ -1050,6 +1096,42 @@ def get_disable_webgl(base_dir):
 def set_disable_webgl(base_dir, enabled):
     data = load_prefs(base_dir)
     data["disable_webgl"] = bool(enabled)
+    save_prefs(base_dir, data)
+
+
+def get_webrtc_public_only(base_dir):
+    """Limit WebRTC to public interfaces (prevents private LAN IP leaks)."""
+    return bool(_prefs_value(base_dir, "webrtc_public_only", True))
+
+
+@profile_transaction
+def set_webrtc_public_only(base_dir, enabled):
+    data = load_prefs(base_dir)
+    data["webrtc_public_only"] = bool(enabled)
+    save_prefs(base_dir, data)
+
+
+def get_adaptive_hibernation(base_dir):
+    """Scale the live-tab budget with process RAM (see hibernation_policy)."""
+    return bool(_prefs_value(base_dir, "adaptive_hibernation", False))
+
+
+@profile_transaction
+def set_adaptive_hibernation(base_dir, enabled):
+    data = load_prefs(base_dir)
+    data["adaptive_hibernation"] = bool(enabled)
+    save_prefs(base_dir, data)
+
+
+def get_web_spellcheck_enabled(base_dir):
+    """Whether the engine spell-checker is enabled for editable page fields."""
+    return bool(_prefs_value(base_dir, "web_spellcheck_enabled", True))
+
+
+@profile_transaction
+def set_web_spellcheck_enabled(base_dir, enabled):
+    data = load_prefs(base_dir)
+    data["web_spellcheck_enabled"] = bool(enabled)
     save_prefs(base_dir, data)
 
 
@@ -1527,6 +1609,18 @@ def ensure_mobile_bridge_token(base_dir):
     token = generate_mobile_bridge_token()
     set_mobile_bridge_token(base_dir, token)
     return token
+
+
+def get_mobile_bridge_tls(base_dir):
+    """Whether the LAN bridge serves HTTPS with an SPKI-pinned self-signed cert."""
+    return bool(_prefs_value(base_dir, "mobile_bridge_tls", False))
+
+
+@profile_transaction
+def set_mobile_bridge_tls(base_dir, value):
+    data = load_prefs(base_dir)
+    data["mobile_bridge_tls"] = bool(value)
+    save_prefs(base_dir, data)
 
 
 def get_mobile_bridge_lan(base_dir):

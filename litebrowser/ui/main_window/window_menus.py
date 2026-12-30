@@ -51,6 +51,39 @@ def _tab_is_incognito(browser, item) -> bool:
 class MenusMixin:
     """Tab/bookmark context menus, options menu, extension import center."""
 
+    def _host_app_shell(self):
+        """The AppShell above this embedded browser window, when one exists."""
+        current = self.parent()
+        while current is not None:
+            if callable(getattr(current, "switch_workspace", None)) and callable(
+                getattr(current, "open_command_palette", None)
+            ):
+                return current
+            current = current.parent()
+        host = getattr(self, "_host_shell", lambda: None)()
+        if host is not None and callable(getattr(host, "switch_workspace", None)):
+            return host
+        return None
+
+    def _open_command_palette_from_browser(self):
+        """Open the shell command palette from an embedded browser window."""
+        shell = self._host_app_shell()
+        opener = getattr(shell, "open_command_palette", None) if shell is not None else None
+        if callable(opener):
+            return opener()
+        return dialogs.show_quick_switcher(self)
+
+    def _open_settings_from_browser(self):
+        """Jump the owning shell to the Settings workspace."""
+        shell = self._host_app_shell()
+        switcher = getattr(shell, "switch_workspace", None) if shell is not None else None
+        if callable(switcher):
+            return switcher("settings")
+        flash = getattr(self, "_flash_status", None)
+        if callable(flash):
+            flash("Open Settings from the Mei Hub or the left rail")
+        return False
+
     def _build_options_menu(self):
         menu = QMenu(self)
         hub_menu = menu.addMenu("Project Hub \u2014 App Chain")
@@ -61,42 +94,54 @@ class MenusMixin:
                 lambda checked, site_key=site["key"]: self.open_bundled_site(site_key)
             )
         menu.addAction("Open Project Hub").triggered.connect(self.open_project_hub)
-        menu.addAction("Help & Browser tools...").triggered.connect(lambda: dialogs.show_browser_control_center(self))
+        menu.addAction("Mei Hub — all tools, settings & help... (F1)").triggered.connect(
+            lambda: dialogs.show_browser_control_center(self)
+        )
+        menu.addAction("Command Palette... (Ctrl+Shift+P)").triggered.connect(
+            lambda: self._open_command_palette_from_browser()
+        )
         menu.addAction(f"Check for updates ({app_version.APP_VERSION})...").triggered.connect(self._check_for_updates_from_browser)
         menu.addSeparator()
 
-        sessions_menu = menu.addMenu("Sessions & Spaces")
-        sessions_menu.addAction("New Incognito Tab (Ctrl+Shift+N)").triggered.connect(lambda: self.add_new_tab(is_incognito=True))
-        sessions_menu.addAction("Workspaces...").triggered.connect(lambda: dialogs.show_workspace_dialog(self))
-        sessions_menu.addAction("Profiles...").triggered.connect(lambda: dialogs.show_profiles_dialog(self, getattr(self, "app_dir", self.base_dir)))
-        sessions_menu.addAction("On Startup...").triggered.connect(lambda: dialogs.show_startup_dialog(self))
-        sessions_menu.addAction("Reopen Closed Tab (Ctrl+Shift+T)").triggered.connect(self.reopen_closed_tab)
-        sessions_menu.addAction("Reopen Closed Window").triggered.connect(self.reopen_closed_window)
-        sessions_menu.addAction("Quick Switcher (Ctrl+Shift+K)").triggered.connect(lambda: dialogs.show_quick_switcher(self))
-        sessions_menu.addAction("Save Research Workspace...").triggered.connect(
+        tabs_sessions_menu = menu.addMenu("Tabs & sessions")
+        tabs_sessions_menu.addAction("New Incognito Tab (Ctrl+Shift+N)").triggered.connect(lambda: self.add_new_tab(is_incognito=True))
+        tabs_sessions_menu.addAction("Workspaces...").triggered.connect(lambda: dialogs.show_workspace_dialog(self))
+        tabs_sessions_menu.addAction("Profiles...").triggered.connect(lambda: dialogs.show_profiles_dialog(self, getattr(self, "app_dir", self.base_dir)))
+        tabs_sessions_menu.addAction("On Startup...").triggered.connect(lambda: dialogs.show_startup_dialog(self))
+        tabs_sessions_menu.addAction("Reopen Closed Tab (Ctrl+Shift+T)").triggered.connect(self.reopen_closed_tab)
+        tabs_sessions_menu.addAction("Reopen Closed Window").triggered.connect(self.reopen_closed_window)
+        tabs_sessions_menu.addAction("Quick Switcher (Ctrl+Shift+K)").triggered.connect(lambda: dialogs.show_quick_switcher(self))
+        tabs_sessions_menu.addAction("Save Research Workspace...").triggered.connect(
             lambda: dialogs.show_save_research_workspace_dialog(self)
         )
-        sessions_menu.addAction("Save Current Tab Set...").triggered.connect(self.save_current_tab_set)
-        sessions_menu.addAction("Restore Tab Set...").triggered.connect(lambda: dialogs.show_tab_sets_dialog(self))
-
-        tabs_menu = menu.addMenu("Tab Center")
-        tabs_menu.addAction("Find tab (Ctrl+Shift+F)").triggered.connect(self.focus_tab_filter)
-        tabs_menu.addAction("Suspend background tabs (Ctrl+Shift+M)").triggered.connect(
+        tabs_sessions_menu.addAction("Save Current Tab Set...").triggered.connect(self.save_current_tab_set)
+        tabs_sessions_menu.addAction("Restore Tab Set...").triggered.connect(lambda: dialogs.show_tab_sets_dialog(self))
+        tabs_sessions_menu.addSeparator()
+        tabs_sessions_menu.addAction("Vertical tabs: focus tab desk (Ctrl+Alt+T)").triggered.connect(self.focus_tab_filter)
+        tabs_sessions_menu.addAction("Find tab (Ctrl+Shift+F)").triggered.connect(self.focus_tab_filter)
+        tabs_sessions_menu.addAction("Suspend background tabs (Ctrl+Shift+M)").triggered.connect(
             lambda: self.tab_manager.optimize_memory()
         )
-        tabs_menu.addAction("Close duplicate URLs in this workspace").triggered.connect(self.close_duplicate_tabs)
-        tabs_menu.addAction("Copy visible workspace URLs").triggered.connect(self.copy_workspace_urls)
-        tabs_menu.addAction("Group tabs by domain").triggered.connect(self.group_tabs_action)
+        tabs_sessions_menu.addAction("Close duplicate URLs in this workspace").triggered.connect(self.close_duplicate_tabs)
+        tabs_sessions_menu.addAction("Copy visible workspace URLs").triggered.connect(self.copy_workspace_urls)
+        tabs_sessions_menu.addAction("Group tabs by domain").triggered.connect(self.group_tabs_action)
 
-        capture_menu = menu.addMenu("Read & Save")
+        capture_menu = menu.addMenu("Read & capture")
         capture_menu.addAction("Capture Web Screenshot (Ctrl+S)").triggered.connect(self.capture_screenshot)
         capture_menu.addAction("Extract All Text (Ctrl+Shift+E)").triggered.connect(self.extract_text)
         capture_menu.addAction("Print Page").triggered.connect(self.print_page)
         capture_menu.addAction("Save PDF").triggered.connect(self.save_page_pdf)
+        capture_menu.addAction("Save Page as MHTML (Ctrl+Alt+S)").triggered.connect(self.save_page_mhtml)
         capture_menu.addAction("Save Page to Library").triggered.connect(self.save_current_page_to_library)
+        capture_menu.addAction("Save Page Offline (HTML snapshot)").triggered.connect(self.save_current_page_offline)
         capture_menu.addAction("Create Note from Current Page").triggered.connect(self.capture_page_as_note)
+        capture_menu.addSeparator()
+        capture_menu.addAction("Reader mode").triggered.connect(self.toggle_reader_mode)
+        capture_menu.addAction("Translate page inline").triggered.connect(lambda: self.toggle_inline_translate())
+        capture_menu.addAction("Media mini-player").triggered.connect(self.open_media_mini_player)
+        capture_menu.addAction("Open current PDF in system viewer").triggered.connect(self.open_current_pdf_external)
 
-        privacy_menu = menu.addMenu("Privacy & Performance")
+        privacy_menu = menu.addMenu("Privacy & network")
         privacy_menu.addAction("Security (HTTPS, Adblock, Passwords)...").triggered.connect(lambda: dialogs.show_privacy_dialog(self))
         privacy_menu.addAction("VPN / Proxy (Quick)...").triggered.connect(lambda: dialogs.show_vpn_hub(self))
         privacy_menu.addAction("VPN / Proxy (Detailed)...").triggered.connect(lambda: dialogs.show_vpn_dialog(self))
@@ -131,8 +176,9 @@ class MenusMixin:
         self.act_block_3p_cookies.triggered.connect(self.toggle_block_third_party_cookies)
         privacy_menu.addAction("Refresh adblock filters").triggered.connect(self._refresh_adblock_now)
         privacy_menu.addAction("Save Password for This Page").triggered.connect(lambda: dialogs.show_save_password_dialog(self))
+        privacy_menu.addAction("Fill Saved Login (Ctrl+Shift+L)").triggered.connect(self.fill_saved_login)
 
-        data_menu = menu.addMenu("Data & Tools")
+        data_menu = menu.addMenu("Data, sync & extensions")
         data_menu.addAction("History").triggered.connect(self.show_history_dialog)
         data_menu.addAction("Bookmarks").triggered.connect(self.show_bookmarks_dialog)
         data_menu.addAction("Downloads").triggered.connect(self.show_downloads_dialog)
@@ -140,12 +186,22 @@ class MenusMixin:
         data_menu.addAction("Safe Vault").triggered.connect(self.show_vault)
         data_menu.addAction("Open LinkLumina Backup Folder...").triggered.connect(self.open_linklumina_archive_folder)
         data_menu.addAction("Extension Import Center").triggered.connect(self.show_extension_import_center)
+        data_menu.addAction("Import from Chrome / Edge…").triggered.connect(
+            lambda: dialogs.show_browser_import_dialog(self)
+        )
         account_menu = data_menu.addMenu("Google account")
         account_menu.addAction("Configure OAuth Client ID...").triggered.connect(self.configure_google_oauth_client_id)
         account_menu.addAction("Test OAuth configuration...").triggered.connect(self.test_google_oauth_configuration)
         account_menu.addAction("Sign in for Mei...").triggered.connect(self.start_google_oauth_sign_in)
         account_menu.addAction("Show signed-in account").triggered.connect(self.show_google_account_status)
         account_menu.addAction("Sign out").triggered.connect(self.sign_out_google_account)
+
+        settings_menu = menu.addMenu("Settings & help")
+        settings_menu.addAction("Open Settings").triggered.connect(self._open_settings_from_browser)
+        settings_menu.addAction("Keyboard shortcuts...").triggered.connect(lambda: dialogs.show_hotkeys_hub(self))
+        settings_menu.addAction("Mei Hub — all tools & guide...").triggered.connect(
+            lambda: dialogs.show_browser_control_center(self)
+        )
         return menu
 
     def show_tab_context_menu(self, pos):

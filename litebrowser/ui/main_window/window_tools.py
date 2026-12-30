@@ -3,7 +3,9 @@
 # Extracted from window.py so each concern stays reviewable; the methods only
 # touch SearchWindow-owned attributes (browsers, tab_manager, base_dir, ...).
 
-from PyQt5.QtCore import QObject, Qt, pyqtSignal
+import json
+
+from PyQt5.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
     QFileDialog,
@@ -12,8 +14,12 @@ from PyQt5.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
+    QSlider,
     QShortcut,
     QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from litebrowser.core.log import get_logger
@@ -85,6 +91,190 @@ class _WorkerRelay(QObject):
             _log.warning("background task on the GUI thread failed (%s): %s", type(exc).__name__, exc)
 
 
+def _media_control_js(action: str, value=None) -> str:
+    """Build page JS for the media mini-player (state, play/pause, seek, mute)."""
+    act = json.dumps(str(action or "state"))
+    val = json.dumps(value)
+    return r"""
+    (function() {
+        'use strict';
+        try {
+            var action = __ACTION__;
+            var value = __VALUE__;
+            var els = document.querySelectorAll('video,audio');
+            var media = null;
+            for (var i = 0; i < els.length; i++) {
+                var candidate = els[i];
+                if (candidate.readyState > 0 || candidate.currentSrc || candidate.src) { media = candidate; break; }
+            }
+            if (!media && els.length) media = els[0];
+            if (!media) return JSON.stringify({found: false});
+            function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+            if (action === 'toggle') {
+                if (media.paused) { var p = media.play(); if (p && p.catch) p.catch(function() {}); }
+                else { media.pause(); }
+            } else if (action === 'back') {
+                if (isFinite(media.duration)) media.currentTime = clamp(media.currentTime - 10, 0, media.duration);
+            } else if (action === 'fwd') {
+                if (isFinite(media.duration)) media.currentTime = clamp(media.currentTime + 10, 0, media.duration);
+            } else if (action === 'seek_fraction') {
+                if (isFinite(media.duration)) media.currentTime = clamp(Number(value) || 0, 0, 1) * media.duration;
+            } else if (action === 'mute') {
+                media.muted = !media.muted;
+            } else if (action === 'volume') {
+                media.volume = clamp(Number(value) || 0, 0, 1);
+            }
+            return JSON.stringify({
+                found: true,
+                paused: Boolean(media.paused),
+                muted: Boolean(media.muted),
+                ended: Boolean(media.ended),
+                currentTime: Number(media.currentTime) || 0,
+                duration: isFinite(media.duration) ? Number(media.duration) : 0,
+                volume: Number(media.volume) || 0,
+                title: document.title || location.hostname || 'Media'
+            });
+        } catch (e) {
+            return JSON.stringify({found: false});
+        }
+    })();
+    """.replace("__ACTION__", act).replace("__VALUE__", val)
+
+
+def _parse_media_state(raw):
+    """Parse the JSON state returned by ``_media_control_js``."""
+    if isinstance(raw, dict):
+        data = raw
+    else:
+        try:
+            data = json.loads(raw or "{}")
+        except (TypeError, ValueError):
+            data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return {
+        "found": bool(data.get("found")),
+        "paused": bool(data.get("paused", True)),
+        "muted": bool(data.get("muted", False)),
+        "ended": bool(data.get("ended", False)),
+        "currentTime": float(data.get("currentTime") or 0.0),
+        "duration": float(data.get("duration") or 0.0),
+        "volume": float(data.get("volume") or 0.0),
+        "title": str(data.get("title") or "Media"),
+    }
+
+
+def _format_media_time(seconds: float) -> str:
+    total = max(0, int(seconds or 0))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+class MediaMiniPlayer(QWidget):
+    """Always-on-top playback control window for the active audio/video tab.
+
+    QtWebEngine 6.140 exposes ``HTMLVideoElement.requestPictureInPicture`` but
+    reports ``document.pictureInPictureEnabled === false``, so native video
+    PiP cannot be used.  This window provides the practical part: play/pause,
+    ±10 s, seek, mute, volume and title controls for the active media tab
+    without keeping the tab in front.
+    """
+
+    def __init__(self, host):
+        super().__init__(None, Qt.Window | Qt.WindowStaysOnTopHint)
+        self._host = host
+        self._dragging = False
+        self.setObjectName("MediaMiniPlayer")
+        self.setWindowTitle("Mei media mini-player")
+        self.resize(360, 148)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(6)
+        self.lbl_title = QLabel("Media")
+        self.lbl_title.setObjectName("SectionTitle")
+        self.lbl_title.setWordWrap(False)
+        self.lbl_title.setAccessibleName("Now playing")
+        layout.addWidget(self.lbl_title)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.btn_back = QPushButton("−10s")
+        self.btn_play = QPushButton("▶")
+        self.btn_fwd = QPushButton("+10s")
+        self.btn_mute = QPushButton("🔇")
+        self.btn_close = QPushButton("✕")
+        self.btn_back.setAccessibleName("Back 10 seconds")
+        self.btn_play.setAccessibleName("Play or pause media")
+        self.btn_fwd.setAccessibleName("Forward 10 seconds")
+        self.btn_mute.setAccessibleName("Mute or unmute media")
+        self.btn_close.setAccessibleName("Close media mini-player")
+        for button in (self.btn_back, self.btn_play, self.btn_fwd, self.btn_mute, self.btn_close):
+            button.setAutoDefault(False)
+            row.addWidget(button)
+        layout.addLayout(row)
+        seek_row = QHBoxLayout()
+        seek_row.setSpacing(6)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, 1000)
+        self.slider.setAccessibleName("Playback position")
+        self.lbl_time = QLabel("0:00 / 0:00")
+        self.lbl_time.setObjectName("MutedLabel")
+        seek_row.addWidget(self.slider, 1)
+        seek_row.addWidget(self.lbl_time)
+        layout.addLayout(seek_row)
+        self.btn_back.clicked.connect(lambda: self._host._media_action("back"))
+        self.btn_play.clicked.connect(lambda: self._host._media_action("toggle"))
+        self.btn_fwd.clicked.connect(lambda: self._host._media_action("fwd"))
+        self.btn_mute.clicked.connect(lambda: self._host._media_action("mute"))
+        self.btn_close.clicked.connect(self.close)
+        self.slider.sliderPressed.connect(self._on_slider_pressed)
+        self.slider.sliderReleased.connect(self._on_slider_released)
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self.refresh)
+        self._timer.start()
+
+    def _on_slider_pressed(self):
+        self._dragging = True
+
+    def _on_slider_released(self):
+        self._dragging = False
+        self._host._media_action("seek_fraction", self.slider.value() / 1000.0)
+
+    def refresh(self):
+        if not self.isVisible():
+            return
+        try:
+            self._host._media_refresh_player(self)
+        except Exception as exc:  # noqa: BLE001  closed host during shutdown
+            _log.debug("media mini-player refresh failed: %s", exc)
+
+    def update_state(self, raw):
+        state = _parse_media_state(raw)
+        if not state["found"]:
+            self.lbl_title.setText("No active media")
+            self.lbl_time.setText("0:00 / 0:00")
+            self.btn_play.setText("▶")
+            return
+        title = state["title"]
+        self.lbl_title.setText(title[:60] + ("…" if len(title) > 60 else ""))
+        self.lbl_title.setToolTip(title)
+        self.btn_play.setText("▶" if state["paused"] else "⏸")
+        self.btn_mute.setText("🔇" if state["muted"] else "🔊")
+        duration = state["duration"]
+        position = state["currentTime"]
+        self.lbl_time.setText(
+            f"{_format_media_time(position)} / {_format_media_time(duration)}"
+        )
+        if not self._dragging:
+            fraction = (position / duration) if duration > 0 else 0.0
+            self.slider.blockSignals(True)
+            self.slider.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
+            self.slider.blockSignals(False)
+
+    def closeEvent(self, event):
+        self._timer.stop()
+        super().closeEvent(event)
+
+
 class WindowToolsMixin:
     """Find-in-page, media mini-player, downloads pipeline, password capture."""
 
@@ -99,16 +289,83 @@ class WindowToolsMixin:
                 continue
         return None
 
+    def _media_target_browser(self):
+        browser = self._first_audible_browser()
+        if browser is not None:
+            return browser
+        last = getattr(self, "_last_media_browser", None)
+        try:
+            if last is not None and last in getattr(self, "browsers", []):
+                return last
+        except Exception:
+            pass
+        getter = getattr(self, "current_browser", None)
+        if callable(getter):
+            try:
+                return getter()
+            except Exception:
+                return None
+        return None
+
+    def _media_action(self, action, value=None):
+        browser = self._media_target_browser()
+        if browser is None:
+            self._flash_status("No media tab is open")
+            return
+
+        def _done(raw):
+            player = getattr(self, "_media_mini_player", None)
+            if player is not None:
+                try:
+                    player.update_state(raw)
+                except Exception as exc:  # noqa: BLE001
+                    _log.debug("media mini-player update failed: %s", exc)
+
+        try:
+            browser.page().runJavaScript(_media_control_js(action, value), _done)
+        except Exception as exc:  # noqa: BLE001  hibernated/dead tab
+            _log.debug("media control failed: %s", exc)
+
+    def _media_refresh_player(self, player):
+        browser = self._media_target_browser()
+        if browser is None:
+            player.update_state({"found": False})
+            return
+
+        def _done(raw):
+            player.update_state(raw)
+
+        try:
+            browser.page().runJavaScript(_media_control_js("state"), _done)
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("media state query failed: %s", exc)
+            player.update_state({"found": False})
+
+    def open_media_mini_player(self):
+        player = getattr(self, "_media_mini_player", None)
+        if player is None:
+            player = MediaMiniPlayer(self)
+            self._media_mini_player = player
+        player.show()
+        player.raise_()
+        player.activateWindow()
+        player.refresh()
+
     def on_audible_changed(self, audible: bool, browser=None):
         """Show/hide the mini-player; the flag also drives the row chip."""
         try:
             if browser is not None:
                 browser.setProperty("audible", bool(audible))
+                if audible:
+                    self._last_media_browser = browser
         except Exception as exc:  # noqa: BLE001  the row chip still follows the signal
             _log.debug("could not stamp the audible flag on the tab: %s", exc)
         has_audio = audible or self._first_audible_browser() is not None
         self.btn_media_play.setVisible(has_audio)
         self.btn_media_mute.setVisible(has_audio)
+        pip_button = getattr(self, "btn_media_pip", None)
+        if pip_button is not None:
+            pip_button.setVisible(has_audio)
         if browser is not None:
             self.tab_manager.refresh_row_state_labels()
 

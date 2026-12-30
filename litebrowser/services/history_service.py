@@ -39,6 +39,62 @@ def save_activity(base_dir: str, data):
 
 
 @profile_transaction
+def import_visits(base_dir: str, entries) -> int:
+    """Merge imported browser visits into the activity history.
+
+    Used by Chrome/Edge import.  Existing events keep their order relative to
+    each other; newly added visits are placed by their original timestamp
+    (newest first), capped at the same 3000-event bound as :func:`log_event`.
+    URLs already present as a ``browser-visit`` are skipped so re-importing the
+    same Chromium profile does not duplicate rows.
+    """
+    data = load_activity(base_dir)
+    events = data.get("events", [])
+    seen = set()
+    for event in events:
+        if (event.get("kind") or "").lower() != "browser-visit":
+            continue
+        meta = event.get("meta") if isinstance(event.get("meta"), dict) else {}
+        url = str(meta.get("url") or event.get("detail") or "").strip().lower()
+        if url:
+            seen.add(url)
+    added = 0
+    now = int(time.time())
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("url") or "").strip()
+        if not url or url.lower() in seen:
+            continue
+        if not (url.lower().startswith("http://") or url.lower().startswith("https://")):
+            continue
+        try:
+            stamp = int(entry.get("visited_at") or 0)
+        except (TypeError, ValueError):
+            stamp = 0
+        if stamp <= 0:
+            stamp = now
+        title = str(entry.get("title") or "").strip() or url
+        events.append(
+            {
+                "id": uuid.uuid4().hex,
+                "ts": stamp,
+                "kind": "browser-visit",
+                "title": title,
+                "detail": url,
+                "meta": {"url": url, "imported_from": "chromium"},
+            }
+        )
+        seen.add(url.lower())
+        added += 1
+    if added:
+        events.sort(key=lambda item: int(item.get("ts", 0) or 0), reverse=True)
+        data["events"] = events[:3000]
+        save_activity(base_dir, data)
+    return added
+
+
+@profile_transaction
 def clear_activity(base_dir: str) -> int:
     """Delete every activity record; returns how many events were removed."""
     removed = len(load_activity(base_dir).get("events", []))

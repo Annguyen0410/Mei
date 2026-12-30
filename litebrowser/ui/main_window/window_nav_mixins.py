@@ -2,8 +2,8 @@
 
 Moved verbatim; ``SearchWindow`` mixes these in, so the public API is unchanged.
 """
-import json
 import os
+import secrets
 import subprocess
 import sys
 
@@ -21,7 +21,7 @@ QApplication = QtWidgets.QApplication
 QLabel = QtWidgets.QLabel
 QMessageBox = QtWidgets.QMessageBox
 
-from litebrowser.services import (history_service)
+from litebrowser.services import (extension_runtime, history_service, userscript_service)
 from litebrowser.core import app_paths, prefs
 from litebrowser.ui import dialogs
 from litebrowser.ui.personal_support import (_log)
@@ -386,7 +386,13 @@ class NavLifecycleMixin:
         if browser != self.current_browser():
             return
         url_str = q.toString()
-        self.sync_navigation(browser)
+        # Skip the synchronous history IPC while a load is in progress; the
+        # committed URL can still be provisional and loadFinished will refresh
+        # back/forward state once.
+        self.sync_navigation(
+            browser,
+            update_history=not bool(browser.property("mei_loading")),
+        )
         self.url_bar.setText(url_str)
         self.url_bar.setCursorPosition(0)
         if hasattr(self, "lbl_site_state"):
@@ -445,28 +451,138 @@ class NavLifecycleMixin:
             return cached[1]
         scripts = []
         try:
-            ext_conf_file = os.path.join(self.ext_path, "extensions.json")
-            ext_config = {}
-            if os.path.exists(ext_conf_file):
-                with open(ext_conf_file, "r", encoding="utf-8") as f:
-                    ext_config = json.load(f)
-            ext_dir = self.ext_path
-            for file_name in sorted(os.listdir(ext_dir)):
-                if file_name.endswith(".js") and ext_config.get(file_name, False):
-                    fpath = os.path.join(ext_dir, file_name)
-                    with open(fpath, "r", encoding="utf-8") as f:
-                        source = f.read()
-                    matches, excludes, name = extension_patterns.parse_user_script_metadata(source)
-                    scripts.append({
-                        "name": name or file_name,
-                        "source": source,
-                        "matches": matches,
-                        "excludes": excludes,
-                    })
-        except Exception as e:
-            print("Extension load error:", e)
+            for script in userscript_service.enabled_scripts(self.ext_path):
+                scripts.append({
+                    "name": script.get("name") or script.get("file_name", ""),
+                    "source": script.get("source", ""),
+                    "matches": list(script.get("matches") or []),
+                    "excludes": list(script.get("excludes") or []),
+                    "world": script.get("world") or "isolated",
+                })
+        except Exception as exc:
+            _log.warning("could not load userscripts from %s: %s", self.ext_path, exc)
         self._user_extension_scripts_cache = (signature, scripts)
         return scripts
+
+    def _inject_user_script(self, browser, source, world="isolated"):
+        """Run a userscript in the isolated user world when supported.
+
+        Header scripts default to ``UserWorld`` (DOM access, no page JS globals);
+        ``@grant none`` / ``@mei-world main`` / legacy headerless scripts opt
+        into the main world.  On a binding that only exposes the one-argument
+        ``runJavaScript`` (or a test double), fall back to main world rather
+        than dropping the script.
+        """
+        page = browser.page() if browser is not None else None
+        if page is None:
+            return "main"
+        if world == "isolated":
+            script_class = getattr(QtWebEngineCore, "QWebEngineScript", None)
+            script_enum = getattr(script_class, "ScriptWorldId", None)
+            world_id = getattr(script_enum, "UserWorld", None)
+            if world_id is not None:
+                try:
+                    page.runJavaScript(source, worldId=int(world_id))
+                    return "isolated"
+                except TypeError:
+                    if isinstance(page, QWebEnginePage):
+                        try:
+                            page.runJavaScript(source, int(world_id))
+                            return "isolated"
+                        except TypeError:
+                            pass
+                except Exception as exc:
+                    _log.debug("isolated userscript injection failed (%s); using main world", exc)
+        try:
+            page.runJavaScript(source)
+        except Exception as exc:
+            _log.debug("userscript injection failed: %s", exc)
+        return "main"
+
+    def _mv3_cache_signature(self):
+        root = os.path.join(self.ext_path, extension_runtime.MV3_DIRNAME)
+        if not os.path.isdir(root):
+            return ()
+        entries = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            for name in sorted(filenames):
+                if name.startswith("."):
+                    continue
+                path = os.path.join(dirpath, name)
+                try:
+                    entries.append((os.path.relpath(path, root), os.path.getmtime(path)))
+                except OSError:
+                    continue
+        return tuple(entries)
+
+    def _get_cached_mv3_extensions(self):
+        signature = self._mv3_cache_signature()
+        cached = getattr(self, "_mv3_extensions_cache", None)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+        extensions = []
+        try:
+            extensions = extension_runtime.enabled_extensions(self.ext_path)
+        except Exception as exc:
+            _log.warning("could not load Manifest V3 extensions from %s: %s", self.ext_path, exc)
+        self._mv3_extensions_cache = (signature, extensions)
+        return extensions
+
+    def _inject_mv3_extensions(self, browser):
+        """Inject matching Manifest V3 content scripts into the isolated world."""
+        try:
+            page = browser.page()
+        except Exception:
+            return
+        if page is None:
+            return
+        try:
+            page_url = browser.url().toString()
+        except Exception:
+            return
+        if not page_url.startswith(("http://", "https://")):
+            return
+        extensions = self._get_cached_mv3_extensions()
+        if not extensions:
+            return
+        token = getattr(page, "_mei_ext_token", "")
+        if not token:
+            token = secrets.token_urlsafe(18)
+            try:
+                page._mei_ext_token = token
+            except Exception:
+                return
+        for ext in extensions:
+            storage = ext.get("storage") or {}
+            for entry in ext.get("content_scripts") or []:
+                if not extension_patterns.script_matches(
+                    page_url, entry.get("matches") or [], entry.get("excludes") or []
+                ):
+                    continue
+                try:
+                    source = extension_runtime.build_extension_content_js(ext, entry, storage, token)
+                except Exception as exc:
+                    _log.warning("could not build extension %s content script: %s", ext.get("id"), exc)
+                    continue
+                self._inject_user_script(browser, source, "isolated")
+
+    def _sync_extension_dnr_rules(self):
+        """Install enabled MV3 static DNR rules into the request interceptor."""
+        interceptor = getattr(self, "interceptor", None)
+        if interceptor is None or not hasattr(interceptor, "set_extension_rules"):
+            return
+        signature = self._mv3_cache_signature()
+        cached = getattr(self, "_mv3_dnr_cache", None)
+        if cached is not None and cached[0] == signature:
+            return
+        rules = []
+        try:
+            rules = extension_runtime.enabled_dnr_rules(self.ext_path)
+        except Exception as exc:
+            _log.warning("could not load MV3 declarativeNetRequest rules: %s", exc)
+        interceptor.set_extension_rules(rules)
+        self._mv3_dnr_cache = (signature, rules)
 
     def invalidate_extension_cache(self):
         """Drop the cached user scripts; the next page load re-reads Extensions/.
@@ -476,6 +592,9 @@ class NavLifecycleMixin:
         on the spot instead of waiting for the file mtime to settle.
         """
         self._user_extension_scripts_cache = None
+        self._mv3_extensions_cache = None
+        self._mv3_dnr_cache = None
+        self._sync_extension_dnr_rules()
 
     def on_load_finished(self, ok, browser):
         browser.setProperty("mei_loading", False)
@@ -496,15 +615,31 @@ class NavLifecycleMixin:
             js_queue.append(self._browser_compat_patch_js())
         if self.act_dark_mode.isChecked():
             js_queue.append(self._dark_mode_js(True))
-        if not preserve_native_ui:
-            page_url = browser.url().toString()
-            js_queue.extend(
-                ext["source"]
-                for ext in self._get_cached_user_extension_scripts()
-                if extension_patterns.script_matches(page_url, ext["matches"], ext["excludes"])
-            )
+        if browser.url().scheme() in ("http", "https"):
+            try:
+                from litebrowser.browser.browser_page import build_drm_watch_js
+
+                js_queue.append(build_drm_watch_js())
+            except Exception as exc:
+                _log.debug("could not build the DRM failure watcher: %s", exc)
         for js in js_queue:
             browser.page().runJavaScript(js)
+        # Element-hiding (cosmetic) adblock rules (bounded subset, see ADR-0019).
+        try:
+            interceptor = getattr(self, "interceptor", None)
+            if interceptor is not None and hasattr(interceptor, "cosmetic_css_for_url"):
+                from litebrowser.browser.adblock import build_cosmetic_css_js
+
+                css = interceptor.cosmetic_css_for_url(browser.url().toString())
+                browser.page().runJavaScript(build_cosmetic_css_js(css))
+        except Exception as exc:
+            _log.debug("could not apply cosmetic adblock rules: %s", exc)
+        if not preserve_native_ui:
+            page_url = browser.url().toString()
+            for ext in self._get_cached_user_extension_scripts():
+                if extension_patterns.script_matches(page_url, ext["matches"], ext["excludes"]):
+                    self._inject_user_script(browser, ext["source"], ext.get("world", "isolated"))
+            self._inject_mv3_extensions(browser)
         self._apply_page_highlights(browser)
         self._ensure_reading_progress_timer()
         try:
@@ -546,24 +681,57 @@ class NavLifecycleMixin:
             elif on_accounts_google and any(token in hay for token in google_block_tokens):
                 if not already_notified:
                     self._compat_notified_hosts.add(host_l)
-                    QMessageBox.information(
-                        self,
-                        "Google sign-in",
-                        "Google often blocks sign-in inside embedded browsers (Qt WebEngine).\n\n"
-                        "Use the page menu (Page) > Open externally to sign in with Chrome or Edge, "
-                        "then use Mei for everything else if you prefer.",
-                    )
-
-                    if QMessageBox.question(
-                        self,
-                        "Open externally",
-                        "Mei cannot complete Google sign-in here.\n\nOpen this page in Chrome or Edge now?",
-                        QMessageBox.Yes | QMessageBox.No,
-                        QMessageBox.Yes,
-                    ) == QMessageBox.Yes:
-                        self.open_url_in_external_browser(browser.url().toString())
+                    self._offer_google_sign_in_recovery(browser)
         self._maybe_local_workspace_perf_hints(browser)
         self._track_reading_progress(browser)
+
+    def _offer_google_sign_in_recovery(self, browser):
+        """Offer a scoped compatibility retry first, then the external browser.
+
+        Enabling ``chrome_compat_shim`` sends the engine's real Chromium Client
+        Hints to the allowlisted sign-in origins only; it never changes
+        ``navigator.*`` or WebGL and never applies to ordinary browsing.
+        """
+        compat_on = False
+        try:
+            compat_on = bool(prefs.get_chrome_compat_shim(self.base_dir))
+        except Exception:
+            compat_on = False
+        if not compat_on:
+            choice = QMessageBox.question(
+                self,
+                "Google sign-in",
+                "Google may block sign-in inside embedded browsers.\n\n"
+                "Yes — enable sign-in compatibility headers (real Chromium Client Hints, "
+                "allowlisted sign-in origins only) and reload this page.\n"
+                "No — open this page in Chrome or Edge.",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+                QMessageBox.Yes,
+            )
+            if choice == QMessageBox.Yes:
+                try:
+                    prefs.set_chrome_compat_shim(self.base_dir, True)
+                    interceptor = getattr(self, "interceptor", None)
+                    if interceptor is not None and hasattr(interceptor, "reload_privacy_prefs"):
+                        interceptor.reload_privacy_prefs()
+                    self._flash_status("Sign-in compatibility enabled for allowlisted sign-in origins")
+                    browser.reload()
+                except Exception as exc:
+                    _log.warning("could not enable sign-in compatibility headers: %s", exc)
+                    QMessageBox.warning(self, "Google sign-in", f"Could not enable compatibility headers:\n{exc}")
+                return
+            if choice == QMessageBox.No:
+                self.open_url_in_external_browser(browser.url().toString())
+            return
+        if QMessageBox.question(
+            self,
+            "Open externally",
+            "Compatibility headers are already on, but Google still blocks sign-in here.\n\n"
+            "Open this page in Chrome or Edge now?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        ) == QMessageBox.Yes:
+            self.open_url_in_external_browser(browser.url().toString())
 
     def _browser_compat_patch_js(self):
         return """

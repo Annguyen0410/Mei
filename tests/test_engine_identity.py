@@ -14,6 +14,7 @@ compatibility fix, and these tests keep it from coming back:
 """
 import os
 import unittest
+import unittest.mock
 
 from litebrowser.browser import engine_identity
 
@@ -138,8 +139,8 @@ class TestSingleProductionEngine(unittest.TestCase):
         text = self._read("pyproject.toml")
         project = text.split("[project]", 1)[1].split("[project.optional-dependencies]", 1)[0]
         deps = project.split("dependencies = [", 1)[1].split("]", 1)[0]
-        self.assertIn('"PyQt6==6.11.0"', deps)
-        self.assertIn('"PyQt6-WebEngine==6.11.0"', deps)
+        self.assertIn('"PyQt6==6.12.2"', deps)
+        self.assertIn('"PyQt6-WebEngine==6.140.1"', deps)
         self.assertNotIn("PyQt5", deps, "a default install must not pick Chromium 87")
 
     def test_pyqt5_is_documented_as_legacy_only(self):
@@ -149,8 +150,8 @@ class TestSingleProductionEngine(unittest.TestCase):
 
     def test_requirements_pin_the_same_engine(self):
         text = self._read("requirements.txt")
-        self.assertIn("PyQt6==6.11.0", text)
-        self.assertIn("PyQt6-WebEngine==6.11.0", text)
+        self.assertIn("PyQt6==6.12.2", text)
+        self.assertIn("PyQt6-WebEngine==6.140.1", text)
         self.assertNotIn("PyQt5>=", text)
 
 

@@ -207,8 +207,9 @@ POTENTIAL, NOT AN ISSUE, ALREADY FIXED, BLOCKED.
 * **Regression**: `tests/test_adblock_subscriptions.py` (21 cases) and the
   existing `tests/test_adblock.py` hot-path test.
 * **PARTIAL**: the parser still supports only `||domain^` / bare-domain lines.
-  Cosmetic filters, regex rules, options and scriptlets are skipped, not
-  emulated. This is documented in the compatibility matrix; full EasyList/uBlock
+  Cosmetic filters, regex rules, scriptlets and unsupported options are
+  skipped, not emulated (domain, bounded path/wildcard and common `$` option
+  rules are supported). This is documented in the compatibility matrix; full EasyList/uBlock
   compatibility is not claimed.
 
 ### F-11 — Giant UI modules (P2) — CONFIRMED, OPEN

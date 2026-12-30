@@ -1,0 +1,307 @@
+{
+  "generated_at": "2026-12-30T09:19:18",
+  "engine": {
+    "qtwebengine": "6.140.1",
+    "chromium": "140.0.7339.264"
+  },
+  "results": [
+    {
+      "url": "https://example.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Example Domain",
+        "readyState": "complete",
+        "bodyChars": 917,
+        "forms": 0,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.73
+    },
+    {
+      "url": "https://www.google.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Google",
+        "readyState": "complete",
+        "bodyChars": 155,
+        "forms": 1,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.88
+    },
+    {
+      "url": "https://www.microsoft.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Microsoft – AI, Cloud, Productivity, Computing, Gaming & Apps",
+        "readyState": "complete",
+        "bodyChars": 2949,
+        "forms": 1,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 14.47
+    },
+    {
+      "url": "https://chatgpt.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "ChatGPT: Chat, Work, Create & Code with AI",
+        "readyState": "complete",
+        "bodyChars": 371,
+        "forms": 7,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.22
+    },
+    {
+      "url": "https://github.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "GitHub · Change is constant. GitHub keeps you ahead. · GitHub · GitHub",
+        "readyState": "complete",
+        "bodyChars": 5012,
+        "forms": 2,
+        "mediaElements": 2,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 4.09
+    },
+    {
+      "url": "https://www.notion.so",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "A shared brain for your team and agents | Notion",
+        "readyState": "complete",
+        "bodyChars": 4247,
+        "forms": 0,
+        "mediaElements": 1,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 7.98
+    },
+    {
+      "url": "https://www.youtube.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "YouTube",
+        "readyState": "complete",
+        "bodyChars": 0,
+        "forms": 1,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 3.41
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Web_browser",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Web browser - Wikipedia",
+        "readyState": "complete",
+        "bodyChars": 20155,
+        "forms": 2,
+        "mediaElements": 1,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 2.17
+    },
+    {
+      "url": "https://get.webgl.org/",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "",
+        "readyState": "complete",
+        "bodyChars": 386,
+        "forms": 0,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 1.23
+    },
+    {
+      "url": "https://www.w3.org/TR/webrtc/",
+      "status": "error",
+      "error": "loadFinished(false)",
+      "facts": {},
+      "elapsed_s": 1.27
+    },
+    {
+      "url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+      "status": "error",
+      "error": "loadFinished(false)",
+      "facts": {},
+      "elapsed_s": 3.33
+    },
+    {
+      "url": "https://www.netflix.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Netflix - Watch TV Shows Online, Watch Movies Online",
+        "readyState": "complete",
+        "bodyChars": 1752,
+        "forms": 2,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 7.44
+    },
+    {
+      "url": "https://open.spotify.com",
+      "status": "loaded",
+      "error": "",
+      "facts": {
+        "title": "Spotify – Web Player",
+        "readyState": "complete",
+        "bodyChars": 70,
+        "forms": 1,
+        "mediaElements": 0,
+        "h264": "",
+        "widevineApi": true,
+        "webauthnApi": true,
+        "secureContext": true,
+        "serviceWorker": true,
+        "pictureInPicture": false,
+        "pdfViewer": false,
+        "viewport": {
+          "w": 0,
+          "h": 0
+        }
+      },
+      "elapsed_s": 3.12
+    }
+  ],
+  "summary": {
+    "total": 13,
+    "counts": {
+      "loaded": 11,
+      "timeout": 0,
+      "error": 2
+    },
+    "failed": [
+      {
+        "url": "https://www.w3.org/TR/webrtc/",
+        "status": "error",
+        "error": "loadFinished(false)"
+      },
+      {
+        "url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+        "status": "error",
+        "error": "loadFinished(false)"
+      }
+    ]
+  }
+}

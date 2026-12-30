@@ -9,13 +9,13 @@
 # Qt comes from the façade (litebrowser.qt) rather than PyQt5 directly, so this
 # file stays out of the binding allowlist in tests/test_qt_facade.py.
 
-from litebrowser.core import prefs
 from litebrowser.qt import QtCore, QtGui, QtWidgets
+from litebrowser.core import prefs
 from litebrowser.ui import dialogs
+from litebrowser.ui.icons import extension_icon, lock_pixmap
 
 Qt = QtCore.Qt
 QApplication = QtWidgets.QApplication
-QComboBox = QtWidgets.QComboBox
 QLineEdit = QtWidgets.QLineEdit
 QMenu = QtWidgets.QMenu
 QPushButton = QtWidgets.QPushButton
@@ -133,20 +133,6 @@ class TopBarMixin:
         self.btn_vpn_hub.clicked.connect(lambda: dialogs.show_vpn_hub(self))
         self.topbar_layout.addWidget(self.btn_vpn_hub)
         self.topbar_layout.addSpacing(4)
-        self.search_engine = QComboBox()
-        self.search_engine.setObjectName("SearchEngine")
-        self.search_engine.addItems(list(prefs.SEARCH_ENGINE_NAMES))
-        self.search_engine.setEditable(False)
-        saved_engine = prefs.get_search_engine(self.base_dir)
-        saved_index = self.search_engine.findText(saved_engine)
-        if saved_index >= 0:
-            self.search_engine.setCurrentIndex(saved_index)
-        self.search_engine.setMinimumWidth(78)
-        self.search_engine.setMaximumWidth(118)
-        self.search_engine.setToolTip("Choose the search engine")
-        self.search_engine.setAccessibleName("Search engine")
-        self.search_engine.currentIndexChanged.connect(self._on_search_engine_changed)
-        self.topbar_layout.addWidget(self.search_engine)
         # One address field: the connection pill and the address used to be two
         # separate boxes side by side, which is most of why a 40px toolbar read
         # as a row of unrelated controls.
@@ -198,6 +184,15 @@ class TopBarMixin:
         self.btn_panels.setAccessibleName("Web panels")
         self.btn_panels.clicked.connect(self.show_web_panel_menu)
         self.topbar_layout.addWidget(self.btn_panels)
+        self.btn_extensions = QToolButton()
+        self.btn_extensions.setObjectName("TopIconButton")
+        self.btn_extensions.setText("")
+        self.btn_extensions.setIcon(extension_icon(getattr(self, "app_dir", None)))
+        self.btn_extensions.setIconSize(QtCore.QSize(18, 18))
+        self.btn_extensions.setToolTip("Extensions — local extensions and userscripts")
+        self.btn_extensions.setAccessibleName("Extensions")
+        self.btn_extensions.clicked.connect(self.show_extensions_dialog)
+        self.topbar_layout.addWidget(self.btn_extensions)
         self._build_zoom_label()
         self.btn_ai = QToolButton()
         self.btn_ai.setObjectName("TopIconButton")
@@ -225,6 +220,22 @@ class TopBarMixin:
         self.topbar_layout.addWidget(self.btn_toggle_topbar)
         self.topbar_layout.setStretchFactor(self.address_cluster, 1)
         self.content_layout.addWidget(self.topbar, 0)
+        # Plain-HTTP warning strip: the lock icon alone is easy to miss, so an
+        # insecure page also carries a readable warning across the top of the page.
+        self.security_warning = QFrame(self)
+        self.security_warning.setObjectName("SecurityWarningBar")
+        self.security_warning.setAccessibleName("Connection warning")
+        warning_layout = QHBoxLayout(self.security_warning)
+        warning_layout.setContentsMargins(10, 5, 10, 5)
+        warning_layout.setSpacing(6)
+        self.lbl_security_warning = QLabel("")
+        self.lbl_security_warning.setObjectName("SecurityWarningText")
+        self.lbl_security_warning.setWordWrap(True)
+        warning_layout.addWidget(self.lbl_security_warning, 1)
+        self.security_warning.hide()
+        self.content_layout.addWidget(self.security_warning, 0)
+        if hasattr(self, "lbl_site_state"):
+            self._apply_site_state_pill(self.url_bar.text() if hasattr(self, "url_bar") else "")
 
     def _reload_or_stop(self):
         browser = self.current_browser()
@@ -234,7 +245,7 @@ class TopBarMixin:
             else:
                 browser.reload()
 
-    def sync_navigation(self, browser=None):
+    def sync_navigation(self, browser=None, *, update_history=True):
         browser = browser or self.current_browser()
         if browser is not self.current_browser():
             return
@@ -243,9 +254,14 @@ class TopBarMixin:
             self.btn_forward.setEnabled(False)
             self.btn_reload.setEnabled(False)
             return
-        history = browser.history()
-        self.btn_back.setEnabled(history.canGoBack())
-        self.btn_forward.setEnabled(history.canGoForward())
+        if update_history:
+            # QWebEngineHistory.canGoBack/canGoForward are synchronous IPC to
+            # the renderer (~70 ms on a cold page). During a load the history
+            # state cannot change until commit; wait for loadFinished instead
+            # of paying two extra round-trips at every tab creation/navigation.
+            history = browser.history()
+            self.btn_back.setEnabled(history.canGoBack())
+            self.btn_forward.setEnabled(history.canGoForward())
         self.btn_reload.setEnabled(True)
         loading = bool(browser.property("mei_loading"))
         self.btn_reload.setText("×" if loading else "↻")
@@ -254,62 +270,77 @@ class TopBarMixin:
 
     def on_load_started(self, browser):
         browser.setProperty("mei_loading", True)
-        self.sync_navigation(browser)
+        self.sync_navigation(browser, update_history=False)
         if browser is self.current_browser():
             self.load_progress.setValue(1)
             self.load_progress.show()
 
     def _build_site_pill(self, cluster_layout):
-        """Address-bar connection pill: 🔒 Secure / ⚠ HTTP / Local / File / Search.
+        """Address-bar connection icon: a green or red lock asset only.
 
-        One fixed width for all five states — the label used to be as wide as
-        whatever text it currently held, so every navigation nudged the address
-        bar sideways by a few pixels.
+        The old text pill ("🔒 Secure") took a lot of horizontal room for one
+        bit of information. The lock now uses our own 64px PNG assets and is
+        green on HTTPS, red on plain HTTP; an HTTP page also shows a warning
+        strip under the toolbar (see ``_apply_site_state_pill``).
         """
-        self.lbl_site_state = QLabel(SITE_PILL_LABELS["search"])
-        self.lbl_site_state.setObjectName("SiteStatePill")
+        self.lbl_site_state = QLabel("")
+        self.lbl_site_state.setObjectName("SiteLockIcon")
         self.lbl_site_state.setAlignment(Qt.AlignCenter)
-        # The font lives here (not in QSS) because the width below is measured
-        # from it — a stylesheet font would only land after the first polish.
-        pill_font = QFont("Segoe UI", 8)
-        pill_font.setWeight(600)
-        self.lbl_site_state.setFont(pill_font)
-        metrics = self.lbl_site_state.fontMetrics()
-        widest = max(metrics.horizontalAdvance(text) for text in SITE_PILL_LABELS.values())
-        self.lbl_site_state.setFixedWidth(widest + SITE_PILL_SLACK_PX)
+        self.lbl_site_state.setFixedSize(22, 22)
         self.lbl_site_state.setToolTip(SITE_PILL_TIPS["search"])
-        # The pill leads the address field: a little air before the text, a hair
-        # after it so it never touches the address itself.
-        cluster_layout.setContentsMargins(4, 0, 2, 0)
+        # The icon leads the address field with a little air, not a box.
+        cluster_layout.setContentsMargins(5, 0, 2, 0)
         cluster_layout.addWidget(self.lbl_site_state)
-        cluster_layout.setSpacing(3)
+        cluster_layout.setSpacing(2)
         self._site_pill_state = "search"
         self._apply_site_state_pill("")
 
     def _apply_site_state_pill(self, url_str: str):
-        """Paint the pill for ``url_str``.
+        """Update the lock icon and the plain-HTTP warning for ``url_str``.
 
-        Every state gets the same pill treatment (text + tinted background); the
-        two 'plain' states used to fall back to the generic ``#AddressHint`` QSS
-        and rendered as bare uppercase accent text, so the indicator changed shape
-        depending on the scheme of whatever was open.
-
-        States that repeat what the address bar already shows (an ``about:`` page,
-        an empty omnibar) hide the chip entirely: see
-        ``SITE_PILL_INFORMATIVE_STATES``.
+        Non-web states (about:, file:, empty omnibar) hide the icon entirely —
+        a padlock there answers a question nobody asked. HTTPS gets the green
+        lock asset; plain HTTP gets the red lock asset plus a visible warning
+        strip across the top of the page.
         """
         state = site_state_key(url_str)
         self._site_pill_state = state
-        self.lbl_site_state.setText(SITE_PILL_LABELS[state])
-        text_key, bg_key = SITE_PILL_COLORS[state]
-        # Pill, not a rounded box: same value as the RADIUS_PILL token in the
-        # stylesheet, so state chip and zoom chip have the same silhouette.
-        self.lbl_site_state.setStyleSheet(
-            "color: %s; background-color: %s; border-radius: 999px; padding: 2px 9px;"
-            % (self._palette_lookup(text_key), self._palette_lookup(bg_key))
-        )
+        self.lbl_site_state.setProperty("siteState", state)
+        pixmap = lock_pixmap(state, 16, getattr(self, "app_dir", None))
+        if pixmap.isNull():
+            self.lbl_site_state.clear()
+        else:
+            self.lbl_site_state.setPixmap(pixmap)
+        self.lbl_site_state.setAccessibleName(SITE_PILL_LABELS[state])
         self.lbl_site_state.setToolTip(SITE_PILL_TIPS[state])
+        self._apply_security_warning(state)
         self._sync_site_pill_visibility()
+
+    def _apply_security_warning(self, state: str):
+        """Show the on-screen warning strip only for plain HTTP pages."""
+        warning = getattr(self, "security_warning", None)
+        if warning is None:
+            return
+        insecure = state == "insecure"
+        if not insecure:
+            warning.hide()
+            return
+        lookup = getattr(self, "_palette_lookup", None)
+        danger = "#B23A3A"
+        if callable(lookup):
+            try:
+                danger = str(lookup("DANGER"))
+            except Exception:
+                danger = "#B23A3A"
+        self.lbl_security_warning.setText(
+            "Not secure — this page is served over plain HTTP. "
+            "Don't enter passwords, payment details, or personal information."
+        )
+        warning.setStyleSheet(
+            "QFrame#SecurityWarningBar { background-color: %s; border: none; }"
+            "QLabel#SecurityWarningText { color: #ffffff; font-size: 12px; font-weight: 600; }" % danger
+        )
+        warning.show()
 
     def _sync_url_clear_visibility(self, focused=None):
         """One clear "x", shown only while the address field has focus.
@@ -446,6 +477,8 @@ class TopBarMixin:
         menu.addAction("Monitor this page for changes").triggered.connect(self._monitor_current_page)
         menu.addAction("Find in page\tCtrl+F").triggered.connect(self.find_text)
         menu.addAction("Reader mode").triggered.connect(self.toggle_reader_mode)
+        menu.addAction("Media mini-player").triggered.connect(self.open_media_mini_player)
+        menu.addAction("Open current PDF in system viewer").triggered.connect(self.open_current_pdf_external)
         menu.addSeparator()
         self.act_text_highlight = menu.addAction("✎ Highlight text to copy")
         self.act_text_highlight.setCheckable(True)
@@ -455,7 +488,7 @@ class TopBarMixin:
         menu.addSeparator()
         menu.addAction("Open externally").triggered.connect(self.open_current_in_external_browser)
         menu.addAction("Site permissions...").triggered.connect(lambda: dialogs.show_permissions_manager(self))
-        menu.addAction("Help & guide\tF1").triggered.connect(lambda: dialogs.show_browser_control_center(self))
+        menu.addAction("Mei Hub (Help & guide)\tF1").triggered.connect(lambda: dialogs.show_browser_control_center(self))
         menu.addAction("Hotkeys...").triggered.connect(lambda: dialogs.show_hotkeys_hub(self))
         menu.addAction("Open accounts.google.com in Chrome / Edge").triggered.connect(
             lambda: self.open_url_in_external_browser("https://accounts.google.com/")
@@ -466,8 +499,12 @@ class TopBarMixin:
         menu.addAction("Reset zoom\tCtrl+0").triggered.connect(self.zoom_reset)
         menu.addSeparator()
         trans_menu = menu.addMenu("Translate")
-        trans_menu.addAction("Translate this page (Google)").triggered.connect(lambda: self._translate_page("google"))
-        trans_menu.addAction("Translate this page (Bing)").triggered.connect(lambda: self._translate_page("bing"))
+        trans_menu.addAction("Translate this page inline").triggered.connect(lambda: self.toggle_inline_translate())
+        trans_menu.addAction("Translate selection inline").triggered.connect(lambda: self.translate_selection_inline())
+        trans_menu.addAction("Restore original page text").triggered.connect(self.restore_inline_translate)
+        trans_menu.addSeparator()
+        trans_menu.addAction("Open Google Translate tab").triggered.connect(lambda: self._translate_page("google"))
+        trans_menu.addAction("Open Bing Translate tab").triggered.connect(lambda: self._translate_page("bing"))
         menu.addSeparator()
         self.act_page_disable_webgl = menu.addAction("Lite Rendering (Disable WebGL)")
         self.act_page_disable_webgl.setCheckable(True)

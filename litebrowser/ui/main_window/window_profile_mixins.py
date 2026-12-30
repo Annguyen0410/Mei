@@ -57,8 +57,9 @@ class ProfileMixin:
             self,
             "Google OAuth",
             "Client ID saved."
-            "\n\nMei uses the Device Code flow to sign in to Google  "
-            "you only need a Client ID, no Redirect URI configuration."
+            "\n\nMei signs in through your system browser with OAuth PKCE loopback "
+            "(and falls back to a device code if loopback is unavailable). "
+            "You only need a Desktop-app Client ID."
             f"\n\n{bad_format_hint}",
         )
 
@@ -76,7 +77,7 @@ class ProfileMixin:
             )
         else:
             lines.append(f"Client ID looks valid: {client_id[:30]}")
-            lines.append("\nMei uses Device Code flow (no Redirect URI needed).")
+            lines.append("\nMei uses OAuth PKCE loopback via the system browser (device-code fallback).")
         QMessageBox.information(self, "Google OAuth check", "\n".join(lines))
 
     def start_google_oauth_sign_in(self):
@@ -91,7 +92,14 @@ class ProfileMixin:
                 return
         self._google_auth_running = True
         self._google_client_id = client_id
-        future = self._executor.submit(google_auth.request_device_code, client_id)
+        self._google_auth_mode = "loopback"
+        future = self._executor.submit(google_auth.sign_in_via_loopback, client_id)
+        future.add_done_callback(lambda done: self._worker_relay.post(lambda: self._finish_google_auth(done)))
+
+    def _start_device_code_sign_in(self):
+        """Fallback when the loopback PKCE listener cannot start."""
+        self._google_auth_mode = "device"
+        future = self._executor.submit(google_auth.request_device_code, self._google_client_id or "")
         future.add_done_callback(lambda done: self._worker_relay.post(lambda: self._on_device_code_ready(done)))
 
     def _on_device_code_ready(self, future):
@@ -126,7 +134,22 @@ class ProfileMixin:
         self._google_auth_running = False
         try:
             result = future.result()
+        except google_auth.GoogleAuthDenied as exc:
+            QMessageBox.warning(self, "Google OAuth", str(exc))
+            return
         except google_auth.GoogleAuthError as exc:
+            if getattr(self, "_google_auth_mode", "") == "loopback":
+                answer = QMessageBox.question(
+                    self,
+                    "Google OAuth",
+                    f"Browser sign-in could not start:\n{exc}\n\nUse the device-code fallback instead?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.Yes,
+                )
+                if answer == QMessageBox.Yes:
+                    self._google_auth_running = True
+                    self._start_device_code_sign_in()
+                return
             QMessageBox.warning(self, "Google OAuth", str(exc))
             return
         except Exception as exc:
@@ -324,6 +347,22 @@ class ProfileMixin:
             profile.setHttpCacheMaximumSize(64 * 1024 * 1024)
         if hasattr(QWebEngineSettings, "HyperlinkAuditingEnabled"):
             settings.setAttribute(QWebEngineSettings.HyperlinkAuditingEnabled, False)
+        if hasattr(QWebEngineSettings, "WebRTCPublicInterfacesOnly"):
+            try:
+                settings.setAttribute(
+                    QWebEngineSettings.WebRTCPublicInterfacesOnly,
+                    bool(prefs.get_webrtc_public_only(self.base_dir)),
+                )
+            except Exception as exc:
+                _log.debug("could not apply the WebRTC interface policy: %s", exc)
+        try:
+            spell_on = bool(prefs.get_web_spellcheck_enabled(self.base_dir))
+            if hasattr(profile, "setSpellCheckEnabled"):
+                profile.setSpellCheckEnabled(spell_on)
+            if spell_on and hasattr(profile, "setSpellCheckLanguages"):
+                profile.setSpellCheckLanguages(["en-US"])
+        except Exception as exc:
+            _log.debug("could not configure the spell checker: %s", exc)
 
     def get_profile_for_url(self, qurl=None, is_incognito=False):
         return self.profile

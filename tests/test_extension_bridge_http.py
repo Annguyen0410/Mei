@@ -87,7 +87,10 @@ class TestExtensionCors(_Bridge):
         response = self._call("/api/mobile/ingest", method="OPTIONS", origin=EXTENSION_ORIGIN, token="")
         self.assertEqual(response.status, 204)
         self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), EXTENSION_ORIGIN)
-        self.assertIn("Authorization", response.headers.get("Access-Control-Allow-Headers", ""))
+        allowed = response.headers.get("Access-Control-Allow-Headers", "")
+        self.assertIn("Authorization", allowed)
+        self.assertIn(android_bridge_service.REPLAY_HEADER_TIMESTAMP, allowed)
+        self.assertIn(android_bridge_service.REPLAY_HEADER_NONCE, allowed)
         self.assertIn("POST", response.headers.get("Access-Control-Allow-Methods", ""))
         self.assertEqual(response.headers.get("Vary"), "Origin")
 
@@ -131,6 +134,57 @@ class TestExtensionCors(_Bridge):
             with self.subTest(origin=sent):
                 response = self._call("/api/mobile/ping", origin=sent)
                 self.assertIsNone(response.headers.get("Access-Control-Allow-Origin"), "nothing to reflect")
+
+
+class TestBridgeV15Http(_Bridge):
+    def test_sync_snapshot_round_trips_over_http(self):
+        personal_service.create_note(self.base, "Phone note", "from the bridge")
+        response = self._call("/api/mobile/sync", origin=EXTENSION_ORIGIN)
+        self.assertEqual(response.status, 200)
+        snapshot = json.loads(response.read().decode("utf-8"))
+        self.assertTrue(snapshot["ok"])
+        self.assertIn("notes", snapshot)
+        self.assertIn("highlights", snapshot)
+        # The bridge advertises the endpoint and the v1.5 actions.
+        caps = json.loads(
+            self._call("/api/mobile/capabilities", origin=EXTENSION_ORIGIN)
+            .read()
+            .decode("utf-8")
+        )
+        self.assertEqual(caps["sync"]["endpoint"], "/api/mobile/sync")
+        self.assertIn("study_session_start", caps["actions"])
+        self.assertIn("save_highlight", caps["actions"])
+        self.assertEqual(caps["read"]["study"], "/api/mobile/study")
+
+    def test_http_sync_merges_incoming_bundle(self):
+        response = self._call(
+            "/api/mobile/sync",
+            method="POST",
+            data={
+                "tasks": [
+                    {
+                        "id": "task-remote",
+                        "title": "Remote task",
+                        "bucket": "Inbox",
+                        "created_at": 1,
+                        "updated_at": 1,
+                    }
+                ]
+            },
+            origin=EXTENSION_ORIGIN,
+        )
+        self.assertEqual(response.status, 200)
+        body = json.loads(response.read().decode("utf-8"))
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["applied"]["tasks"], 1)
+        self.assertEqual(
+            [t["title"] for t in life_service.load_tasks(self.base)], ["Remote task"]
+        )
+
+    def test_http_sync_requires_token(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self._call("/api/mobile/sync", token="")
+        self.assertEqual(ctx.exception.code, 401)
 
 
 class TestSendSelection(_Bridge):

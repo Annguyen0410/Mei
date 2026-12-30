@@ -80,9 +80,10 @@ its name, or corrupts the list on a failed update.
 re-validation, 8 MiB body cap, line/rule caps, sanitized cache filename, atomic
 replacement, last-known-good preservation on any failure, per-subscription
 isolation, and a non-blocking refresh lock.
-*Residual*: the filter parser is domain-only (`||domain^` / bare domain).
-Cosmetic filters, regex rules, options and scriptlets are silently skipped, not
-emulated; no full EasyList/uBlock compatibility is claimed.
+*Residual*: the parser supports domain rules, bounded path/wildcard URL
+patterns and common `$` options (`$third-party`, `$domain=`, resource types,
+`$match-case`); regex, cosmetic filters, scriptlets and unsupported options are
+skipped, not emulated; no full EasyList/uBlock compatibility is claimed.
 
 ### T-05 Secret disclosure through logs/diagnostics/backups — partially mitigated
 

@@ -53,6 +53,10 @@ PAIRING_CASES = (
     "MEI1|host,other|18444|tok",
     "MEI1|127.0.0.1|18444|" + "t" * 512,
     "MEI1|127.0.0.1|18444|" + "t" * 513,
+    "MEI2|192.168.1.7|18444|tok|" + "A" * 43,
+    "MEI2|127.0.0.1|18444|tok|" + "A" * 42,
+    "MEI2|127.0.0.1|18444|tok|" + "A" * 43 + "=",
+    "MEI1|127.0.0.1|18444|tok|" + "A" * 43,
     "not-a-code",
     "",
 )
@@ -102,9 +106,13 @@ class TestPackedExtension(unittest.TestCase):
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertEqual(
             sorted(manifest["permissions"]),
-            ["activeTab", "downloads", "scripting", "storage"],
-            "activeTab replaces the standing access the popup never needed",
+            ["activeTab", "contextMenus", "downloads", "scripting", "storage"],
+            "activeTab replaces the standing access the popup never needed; "
+            "contextMenus only powers the explicit right-click actions",
         )
+        self.assertIn("background.js", _read(os.path.join(EXTENSION_DIR, "manifest.json")))
+        self.assertTrue(os.path.isfile(os.path.join(EXTENSION_DIR, "background.js")))
+        self.assertIn("importScripts(\"bridge.js\")", _read(os.path.join(EXTENSION_DIR, "background.js")))
         self.assertEqual(
             manifest.get("host_permissions", []),
             [],
@@ -112,8 +120,8 @@ class TestPackedExtension(unittest.TestCase):
         )
         self.assertEqual(
             manifest.get("optional_host_permissions"),
-            ["http://*/*"],
-            "the bridge origin is granted at pairing time, not installed up front",
+            ["http://*/*", "https://*/*"],
+            "the bridge origin (HTTP or TLS) is granted at pairing time, not installed up front",
         )
         popup = _read(os.path.join(EXTENSION_DIR, "popup.js"))
         self.assertIn("chrome.permissions", popup, "the optional bridge origin has to be asked for")
@@ -160,7 +168,13 @@ class TestBridgeHelpersUnderNode(unittest.TestCase):
         expected = []
         for code in PAIRING_CASES:
             parsed = android_bridge_service.parse_pairing_code(code)
-            expected.append({"host": parsed["host"], "port": parsed["port"], "token": parsed["token"]} if parsed else None)
+            if not parsed:
+                expected.append(None)
+                continue
+            row = {"host": parsed["host"], "port": parsed["port"], "token": parsed["token"]}
+            if "pin" in parsed:
+                row["pin"] = parsed["pin"]
+            expected.append(row)
         self.assertEqual(self._parse_codes_in_node(PAIRING_CASES), expected)
 
     def test_a_code_the_app_just_showed_you_parses_in_the_extension(self):
@@ -172,6 +186,21 @@ class TestBridgeHelpersUnderNode(unittest.TestCase):
             self._parse_codes_in_node([code]),
             [{"host": "192.168.1.5", "port": "18444", "token": token}],
             "the extension must accept the exact code Mei → Settings → Copy pairing code produces",
+        )
+
+    def test_a_tls_code_from_the_app_parses_with_its_pin_in_the_extension(self):
+        from litebrowser.services import bridge_tls
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = prefs.ensure_profile_layout(os.path.join(tmp, "profile"))
+            prefs.set_mobile_bridge_tls(base, True)
+            code = android_bridge_service.pairing_code(base, lan_ip="192.168.1.5")
+            token = prefs.ensure_mobile_bridge_token(base)
+            pin = bridge_tls.ensure_certificate(base)["pin"]
+        self.assertTrue(code.startswith("MEI2|192.168.1.5|18444|"))
+        self.assertEqual(
+            self._parse_codes_in_node([code]),
+            [{"host": "192.168.1.5", "port": "18444", "token": token, "pin": pin}],
         )
 
 

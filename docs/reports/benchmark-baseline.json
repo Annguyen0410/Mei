@@ -1,0 +1,21 @@
+{
+  "engine": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64"
+  },
+  "measurements": {
+    "cold_import_litebrowser_ms": 156.05,
+    "prefs_save_ms_per_call": 6.421,
+    "prefs_read_ms_per_call": 0.0713,
+    "adblock_compile_ms_for_rules": 138.16,
+    "adblock_rules_in_file": 7000,
+    "adblock_compiled_domains": 5000,
+    "cosmetic_load_ms_for_rules": 18.45,
+    "cosmetic_rules_loaded": 2000,
+    "cosmetic_lookup_ms_per_call": 2.1326,
+    "cosmetic_lookup_css_chars": 78890,
+    "manifest_parse_ms_per_call": 0.0285,
+    "hibernation_policy_ms_per_call": 0.00052
+  }
+}

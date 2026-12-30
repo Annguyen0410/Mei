@@ -91,7 +91,7 @@
   <div class="card">
     <div class="small"><span class="step">①</span> Connect to Mei (once)</div>
     <div class="row">
-      <input id="pairingInput" type="text" placeholder="MEI1|127.0.0.1|18444|token…">
+      <input id="pairingInput" type="text" placeholder="MEI1|127.0.0.1|18444|token… or MEI2|…|pin">
       <button id="connectBtn" class="secondary compact">Connect</button>
     </div>
     <div id="bridgeStatus" class="status"></div>
@@ -103,16 +103,23 @@
       <button id="sendTabBtn" class="primary wide">Send this tab to Mei</button>
     </div>
     <div class="row">
+      <button id="readingListBtn" class="ghost">Reading list</button>
+      <button id="bookmarkBtn" class="ghost">Bookmark</button>
+      <button id="taskBtn" class="ghost">Task</button>
+    </div>
+    <div class="row">
       <select id="selectionMode">
         <option value="note">Note (Clippings)</option>
         <option value="card">Flashcard</option>
         <option value="saved_page">Saved page</option>
+        <option value="highlight">Highlight</option>
       </select>
       <button id="sendSelectionBtn" class="secondary compact">Send selection</button>
     </div>
     <div class="row">
       <input id="tagsInput" type="text" placeholder="Tags, separated by commas (networking, exam prep)">
     </div>
+    <div class="small">Right-click a page/selection in Chrome or Opera, or press Alt+Shift+S (reading list), Alt+Shift+H (highlight), Alt+Shift+T (task).</div>
     <div id="sendStatus" class="status"></div>
   </div>
 

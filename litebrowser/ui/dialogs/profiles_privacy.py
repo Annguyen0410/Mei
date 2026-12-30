@@ -144,6 +144,21 @@ def show_privacy_dialog(parent):
     )
     layout.addWidget(chk_chrome_shim)
 
+    chk_webrtc_public = QCheckBox("Limit WebRTC to public interfaces (hide LAN IP addresses)")
+    chk_webrtc_public.setChecked(prefs.get_webrtc_public_only(base_dir))
+    chk_webrtc_public.setToolTip(
+        "Sets QWebEngineSettings.WebRTCPublicInterfacesOnly, so WebRTC cannot enumerate "
+        "private LAN IPs. Voice/video calls on public addresses keep working; takes effect on reload/new tabs."
+    )
+    layout.addWidget(chk_webrtc_public)
+
+    chk_spellcheck = QCheckBox("Spell-check text fields in web pages")
+    chk_spellcheck.setChecked(prefs.get_web_spellcheck_enabled(base_dir))
+    chk_spellcheck.setToolTip(
+        "Enables the engine's built-in spell checker for editable fields (uses the profile languages)."
+    )
+    layout.addWidget(chk_spellcheck)
+
     layout.addSpacing(6)
     lbl_adblock = QLabel("Adblock filter file")
     lbl_adblock.setObjectName("SectionTitle")
@@ -168,8 +183,13 @@ def show_privacy_dialog(parent):
     layout.addLayout(row_file)
 
     lbl_adblock_limits = QLabel(
-        "Supported rules: ||domain^ and plain domain names. Cosmetic filters, "
-        "$ options, and regex rules are not applied."
+        "Supported rules: ||domain^, plain domain names, path/wildcard URL "
+        "patterns, network $ options ($third-party, $domain=, resource types, "
+        "$removeparam, $badfilter, $important), a bounded safe regex rules "
+        "subset, and a bounded subset of Cosmetic filters (element hiding: "
+        "##selector / domain##selector / #@# exception). Extension static "
+        "declarativeNetRequest block/allow rules are applied too. Remaining "
+        "gaps: scriptlets, $redirect/$csp and unsupported $ options are not applied."
     )
     lbl_adblock_limits.setObjectName("MutedLabel")
     lbl_adblock_limits.setWordWrap(True)
@@ -252,6 +272,8 @@ def show_privacy_dialog(parent):
         prefs.set_strip_client_hints(base_dir, chk_strip_ch.isChecked())
         prefs.set_block_third_party_cookies(base_dir, chk_3p_cookie_priv.isChecked())
         prefs.set_chrome_compat_shim(base_dir, chk_chrome_shim.isChecked())
+        prefs.set_webrtc_public_only(base_dir, chk_webrtc_public.isChecked())
+        prefs.set_web_spellcheck_enabled(base_dir, chk_spellcheck.isChecked())
         prefs.set_adblock_filter_file(base_dir, edit_filter.text().strip())
         prefs.set_password_manager_enabled(base_dir, chk_pw_mgr.isChecked())
         prefs.set_autofill_passwords(base_dir, chk_autofill.isChecked())

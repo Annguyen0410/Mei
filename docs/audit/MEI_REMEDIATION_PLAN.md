@@ -25,7 +25,7 @@ Status legend: DONE, PARTIAL, OPEN, BLOCKED, NOT STARTED.
 | P1-4 | Scheduled/versioned backup, restore preview | **NOT STARTED** | export exists; retention/independence from sync missing |
 | P1-5 | Sync coverage transparency | **PARTIAL** | table in `MEI_DATA_INTEGRITY_AUDIT.md`; no in-product view |
 | P1-6 | Conflict Center | **NOT STARTED** | no compare/keep-both UI |
-| P1-7 | Adblock subscription network safety | **DONE** (network) / **PARTIAL** (grammar) | HTTPS-only, pinned IP, caps, atomic cache, last-known-good; parser stays domain-only |
+| P1-7 | Adblock subscription network safety | **DONE** (network) / **PARTIAL** (grammar) | HTTPS-only, pinned IP, caps, atomic cache, last-known-good; parser supports domain/path/wildcard and common options |
 | P1-8 | Page Monitor DNS/IP validation (SSRF) | **DONE** | `safe_http` resolves once, validates every answer, connects to the validated IP, re-validates redirects |
 | P1-9 | Incognito persistence audit | **DONE** (permissions/hibernation) / **PARTIAL** | broader metadata audit pending |
 | P1-10 | Browser Diagnostics page | **DONE** | Settings → Diagnostics → Browser diagnostics; `services/engine_diagnostics.py` |
@@ -35,7 +35,7 @@ Status legend: DONE, PARTIAL, OPEN, BLOCKED, NOT STARTED.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | P1-11 | Website compatibility suite | **NOT STARTED** | no interactive desktop/session; no test accounts |
-| P1-12 | Adblock parser upgrade / engine decision | **NOT STARTED** | current grammar is domain-suffix, not EasyList |
+| P1-12 | Adblock parser upgrade / engine decision | **PARTIAL** | `_parse_filter_rule` supports domain anchors, bounded path/wildcard patterns (`*`, `^`, `|` anchors) and `$third-party`/`$domain=`/resource-type/`$match-case` options; regex, cosmetic and unsupported options are still skipped; no full EasyList/uBlock claim |
 | P1-13 | Adaptive hibernation thresholds | **NOT STARTED** | fixed `MEMORY_SAVER_RSS_THRESHOLD_MB = 800` |
 | P1-14 | Performance benchmark suite | **NOT STARTED** | methodology in `MEI_PERFORMANCE_BASELINE.md`; zero measurements |
 | P1-15 | Renderer recovery hardening | **PARTIAL** | one auto-reload then "[Crashed]" status exists; no crash-loop budget test |

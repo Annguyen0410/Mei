@@ -1,15 +1,15 @@
 """State the WebEngine security version CI is about to test and ship.
 
 A green run on Chromium base 140 says nothing about how much of Qt's patch
-stream is in the build: Qt ships 6.11.0 at 146 and 6.11.3 at 155, all on base
-140. This prints the number and fails when the *runtime* is below
-``engine_security.MIN_SECURITY_VERSION``, so the engine cannot get quieter over
-time.
+stream is in the build: Qt ships 6.11.0 at 146, 6.11.3 at 155 and 6.140.1 at
+158, all on base 140. This prints the number and fails when the *runtime* is
+below ``engine_security.MIN_SECURITY_VERSION``, so the engine cannot get quieter
+over time.
 
 The version is read from Qt, not from ``importlib.metadata``: the package label
 is a wheel version, while the security version follows the Qt runtime that wheel
-imports. This project's pinned wheel reports 6.11.0 — 146, the floor — in CI and
-in a local venv.
+imports. This project's pinned wheel reports 6.140.1 — 158, the floor — in CI
+and in a local venv.
 
     python tools/check_engine_security.py            # print + gate
     python tools/check_engine_security.py --report   # print only

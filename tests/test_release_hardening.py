@@ -195,25 +195,36 @@ class TestWebEngineSettingsPinned(unittest.TestCase):
 
 
 class TestEngineSecurityFloor(unittest.TestCase):
-    def test_the_whole_611_line_is_known_and_meets_the_current_floor(self):
+    def test_known_runtime_table_and_current_floor(self):
         # Keys are Qt runtime versions, read from Qt: the pinned wheel reports
-        # 6.11.0 (security version 146), not the 6.11.1 an earlier comment claimed.
-        expected = {"6.11.0": 146, "6.11.1": 148, "6.11.2": 151, "6.11.3": 155}
+        # 6.140.1 (security version 158, Chromium 140.0.7339.264). The older
+        # 6.11 line stays known for diagnostics but is below the current floor.
+        expected = {
+            "6.11.0": 146,
+            "6.11.1": 148,
+            "6.11.2": 151,
+            "6.11.3": 155,
+            "6.140.0": 157,
+            "6.140.1": 158,
+        }
         for version, security in expected.items():
             with self.subTest(version=version):
                 entry = engine_security.known_engine(version)
                 self.assertIsNotNone(entry)
                 self.assertEqual(entry[0], engine_security.CHROMIUM_BASE)
                 self.assertEqual(entry[1], security)
-                self.assertTrue(engine_security.meets_floor(security))
+                if version == "6.140.1":
+                    self.assertTrue(engine_security.meets_floor(security))
+                else:
+                    self.assertFalse(engine_security.meets_floor(security))
 
     def test_unknown_version_does_not_meet_the_floor(self):
         self.assertIsNone(engine_security.security_version_for("9.9.9"))
         self.assertFalse(engine_security.meets_floor(None))
 
     def test_floor_can_be_compared_directly(self):
-        self.assertTrue(engine_security.meets_floor(155, 155))
-        self.assertFalse(engine_security.meets_floor(146, 155))
+        self.assertTrue(engine_security.meets_floor(158, 158))
+        self.assertFalse(engine_security.meets_floor(155, 158))
 
 
 class TestAcceptLanguage(unittest.TestCase):

@@ -53,6 +53,32 @@ class TestEngineAwareNewTab(unittest.TestCase):
         self.assertIn('action="https://www.bing.com/search"', html)
 
 
+class TestSearchEngineSettingsPicker(unittest.TestCase):
+    def test_settings_page_loads_and_saves_the_address_bar_engine(self):
+        from litebrowser.qt import QtWidgets
+        from test_ui_wiring import _StubShell
+        from litebrowser.ui.shell.pages import SettingsPage
+
+        _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["mei-search-engine-tests"])
+        with tempfile.TemporaryDirectory() as tmp:
+            base = prefs.ensure_profile_layout(os.path.join(tmp, "profile"))
+            prefs.set_search_engine(base, "Bing")
+            shell = _StubShell(base)
+            page = SettingsPage(shell)
+            try:
+                self.assertEqual(
+                    [page.cmb_search_engine.itemText(i) for i in range(page.cmb_search_engine.count())],
+                    list(prefs.SEARCH_ENGINE_NAMES),
+                )
+                self.assertEqual(page.cmb_search_engine.currentText(), "Bing")
+                page.cmb_search_engine.setCurrentText("DuckDuckGo")
+                page.save_ui()
+                self.assertEqual(prefs.get_search_engine(base), "DuckDuckGo")
+                _app.processEvents()
+            finally:
+                page.deleteLater()
+
+
 class TestNewTabSingleTileAndShelf(unittest.TestCase):
     def test_bookmark_tile_present(self):
         with tempfile.TemporaryDirectory() as tmp:

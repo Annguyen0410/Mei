@@ -467,10 +467,11 @@ def parse_capture_action(target: str) -> dict:
     if parsed.scheme.lower() != "mei-capture":
         return {}
     action = (parsed.netloc or parsed.path.lstrip("/")).strip().lower()
-    if action not in ("highlight", "note", "card", "task", "desk", "copy"):
+    if action not in ("highlight", "note", "card", "task", "desk", "copy", "drm"):
         return {}
     query = parse_qs(parsed.query, keep_blank_values=False)
     text = unquote((query.get("text") or [""])[0]).strip()[:MAX_TEXT]
     title = unquote((query.get("title") or [""])[0]).strip()[:300]
     url = unquote((query.get("url") or [""])[0]).strip()[:MAX_URL]
-    return {"action": action, "text": text, "title": title, "url": _clean_url(url) or url}
+    reason = unquote((query.get("reason") or [""])[0]).strip()[:80]
+    return {"action": action, "text": text, "title": title, "url": _clean_url(url) or url, "reason": reason}

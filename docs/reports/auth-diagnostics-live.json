@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-30T09:18:23",
+  "config": {
+    "auth_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "device_endpoint": "https://oauth2.googleapis.com/device/code",
+    "redirect_uri": "http://127.0.0.1:47923/oauth2/callback",
+    "redirect_is_loopback": true,
+    "scopes": "openid email profile",
+    "pkce_url_builds": true,
+    "pkce_url_has_code_challenge": true,
+    "pkce_url_has_method_s256": true,
+    "pkce_build_error": "",
+    "compat_hosts": [
+      "accounts.google.com",
+      "accounts.youtube.com",
+      "gemini.google.com",
+      "chatgpt.com",
+      "auth.openai.com",
+      "claude.ai",
+      "login.microsoftonline.com",
+      "copilot.microsoft.com",
+      "perplexity.ai"
+    ]
+  },
+  "webauthn_probe": {
+    "loaded": true,
+    "facts": {
+      "secureContext": true,
+      "publicKeyCredential": true,
+      "credentialsApi": true,
+      "platformAuthenticator": true,
+      "conditionalMediation": true,
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.140.1 Chrome/140.0.0.0 Safari/537.36",
+      "chromeCompat": true
+    }
+  },
+  "manual_checks": [
+    "Complete a real Google sign-in inside Mei with a test account (or OAuth Desktop client ID) and record the result.",
+    "Register and use a passkey with Windows Hello on a site you control; a positive API probe does not prove a completed ceremony.",
+    "Install a Chrome extension from the Chrome Web Store in Mei; that store install path is not implemented.",
+    "Play a Widevine title in Mei; Widevine is not bundled, so the honest result is handoff to Chrome/Edge."
+  ],
+  "live_signin": {
+    "requested_url": "https://accounts.google.com/ServiceLogin?hl=en",
+    "loaded": true,
+    "timeout": false,
+    "final_url": "https://accounts.google.com/v3/signin/identifier?hl=en&flowName=GlifWebSignIn&flowEntry=ServiceLogin&dsh=S1228745542:1798651107447689",
+    "title": "Sign in - Google Accounts",
+    "classification": "sign_in_page",
+    "has_email_input": true,
+    "excerpt": "Loading\nSign in\nUse your Google Account\nEmail or phone\nForgot email?\nNot your computer? Use Guest mode to sign in privately. Learn more about using Guest mode\nNext\nCreate account\nEnglish (United States)\nHelp\nPrivacy\nTerms"
+  }
+}

@@ -224,5 +224,12 @@ class QuickCaptureDialog(QtWidgets.QDialog):
         if not valid:
             self.lbl_error.setText(message)
             return
+        if not bool(self.context.get("private")):
+            source_title = str(self.context.get("title") or "").strip()
+            source_url = str(self.context.get("url") or "").strip()
+            if source_title:
+                payload["source_title"] = source_title
+            if source_url:
+                payload["source_url"] = source_url
         self.capture_payload = payload
         self.accept()

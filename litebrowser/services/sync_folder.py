@@ -32,9 +32,10 @@ How it stays safe — a three-way merge against a *baseline*:
   allowed to do it.
 
 Scope is deliberate: personal and study stores travel (tasks, calendar, boards,
-saved pages, the planner, the deck, entity links, notes). Browser history,
-bookmarks, cookies, passwords and the pour timer do not — they are per-machine
-by nature, and saying so is better than pretending.
+saved pages, the planner, the deck, entity links, highlights, research
+workspaces/tab sets, notes). Browser history, bookmarks, cookies, passwords,
+reading-memory captures, offline snapshots and the pour timer do not — they are
+per-machine by nature, and saying so is better than pretending.
 """
 from __future__ import annotations
 
@@ -55,10 +56,12 @@ from litebrowser.core.log import get_logger
 from litebrowser.core.profile_lock import profile_transaction
 from litebrowser.services import (
     flashcard_service,
+    highlight_service,
     life_service,
     link_service,
     personal_plan,
     personal_service,
+    tab_sets,
 )
 
 _log = get_logger("sync_folder")
@@ -295,6 +298,19 @@ ADAPTERS: tuple[StoreAdapter, ...] = (
         life_service.load_saved_pages,
         life_service.save_saved_pages,
         frozenset({"created_at"}),
+    ),
+    _list_store(
+        "highlights",
+        "Highlights",
+        highlight_service.load_highlights,
+        highlight_service.save_highlights,
+    ),
+    _list_store(
+        "tab_sets",
+        "Research workspaces & tab sets",
+        lambda base_dir: tab_sets.load_tab_sets(base_dir).get("sets", []),
+        lambda base_dir, rows: tab_sets.save_tab_sets(base_dir, {"sets": rows}),
+        frozenset({"created_at", "updated_at"}),
     ),
     StoreAdapter(
         key="planner",

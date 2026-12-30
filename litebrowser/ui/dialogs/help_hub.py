@@ -470,7 +470,7 @@ HUB_SECTIONS: tuple[HubSection, ...] = (
             HubAction(
                 "extension-import",
                 "Extension import center",
-                "Convert or install extension packages and userscripts.",
+                "Import tabs exported by Mei's Chrome / Opera GX companion extension.",
                 method="show_extension_import_center",
             ),
             HubAction(

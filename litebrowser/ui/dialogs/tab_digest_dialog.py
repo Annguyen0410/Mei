@@ -266,6 +266,14 @@ class TabDigestDialog(QDialog):
             self.lbl_status.setText(f"Could not save the digest note: {exc}")
             return
         self.lbl_status.setText(f"Saved to Notes as “{note.get('title', title)}” (Research).")
+        try:
+            from litebrowser.services import tab_sets
+
+            workspace = tab_sets.get_active_research_workspace(self.base_dir)
+            if workspace and note.get("id"):
+                tab_sets.add_research_reference(self.base_dir, workspace["id"], "note", str(note["id"]))
+        except (OSError, ValueError, RuntimeError):
+            pass
         if callable(self.on_saved):
             self.on_saved(note)
 
@@ -273,7 +281,11 @@ class TabDigestDialog(QDialog):
         if not self.markdown:
             return
         title = self.ed_title.text().strip() or "Tab digest"
-        source = {"page_title": title, "page_text": self.markdown, "page_url": ""}
+        first_url = next(
+            (str(tab.get("url") or "") for tab in getattr(self, "_collected", []) if tab.get("url")),
+            "",
+        )
+        source = {"page_title": title, "page_text": self.markdown, "page_url": first_url}
         dialog = StudyBuilderDialog(self.base_dir, source=source, parent=self, on_applied=self._after_study_apply)
         dialog.exec()
 

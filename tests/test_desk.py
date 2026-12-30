@@ -159,6 +159,9 @@ class TestUniversalSearch(_DeskTmp):
             "planner-course",
             "flashcard",
             "research_workspace",
+            "memory",
+            "highlight",
+            "snapshot",
         }
         for row in shell_palette.content_entries(self.base, "krebs"):
             self.assertIn(row["payload"]["kind"], routed, "a row the shell cannot route is a lie")

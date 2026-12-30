@@ -12,6 +12,7 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
+from litebrowser.core.page_url import canonical_page_url, page_url_key
 from litebrowser.core.profile_lock import profile_transaction
 from litebrowser.core.storage_utils import read_json, write_json
 
@@ -38,7 +39,7 @@ def _clean_url(value) -> str:
     try:
         parsed = urlsplit(url)
         if parsed.scheme in ("http", "https") and parsed.hostname:
-            return url
+            return canonical_page_url(url)[:MAX_URL]
         if parsed.scheme == "file" and parsed.path:
             return url
     except ValueError:
@@ -94,6 +95,7 @@ def normalize_highlight(raw: dict) -> dict | None:
             "tags": _normalize_tags(raw.get("tags")),
             "kind": kind,
             "desk": _clean_text(raw.get("desk"), 160),
+            "desk_id": _clean_text(raw.get("desk_id"), 80),
             "note_id": _clean_text(raw.get("note_id"), 80),
             "card_id": _clean_text(raw.get("card_id"), 80),
             "created_at": int(raw.get("created_at") or now),
@@ -144,6 +146,7 @@ def add_highlight(
     kind: str = "web",
     page=None,
     desk: str = "",
+    desk_id: str = "",
 ) -> dict:
     """Add one highlight; raises ``ValueError`` when the excerpt is empty."""
     now = int(time.time())
@@ -159,6 +162,7 @@ def add_highlight(
             "kind": kind,
             "page": page,
             "desk": desk,
+            "desk_id": desk_id,
             "created_at": now,
             "updated_at": now,
         }
@@ -182,7 +186,7 @@ def update_highlight(base_dir: str, highlight_id: str, **changes) -> dict | None
         if item.get("id") != target:
             continue
         candidate = dict(item)
-        for key in ("url", "title", "text", "note", "color", "tags", "kind", "page", "desk", "note_id", "card_id"):
+        for key in ("url", "title", "text", "note", "color", "tags", "kind", "page", "desk", "desk_id", "note_id", "card_id"):
             if key in changes:
                 candidate[key] = changes[key]
         if "url" in candidate:
@@ -206,6 +210,9 @@ def delete_highlight(base_dir: str, highlight_id: str) -> bool:
     if len(kept) == len(items):
         return False
     save_highlights(base_dir, kept)
+    from litebrowser.services import link_service
+
+    link_service.delete_links_for(base_dir, "highlight", target)
     return True
 
 
@@ -252,10 +259,10 @@ def list_highlights(
 
 
 def highlights_for_url(base_dir: str, url: str) -> list[dict]:
-    target = str(url or "").strip()
+    target = page_url_key(url)
     if not target:
         return []
-    return [item for item in load_highlights(base_dir) if item.get("url") == target]
+    return [item for item in load_highlights(base_dir) if page_url_key(item.get("url", "")) == target]
 
 
 def highlight_pages(base_dir: str) -> list[dict]:
@@ -303,6 +310,10 @@ def highlight_to_note(base_dir: str, highlight_id: str) -> dict | None:
         lines.append("Tags: " + ", ".join(item["tags"]))
     note = personal_service.create_note(base_dir, title, "\n".join(lines).strip(), category="Highlights")
     updated = update_highlight(base_dir, highlight_id, note_id=str(note.get("id") or ""))
+    from litebrowser.services import link_service
+
+    if note.get("id"):
+        link_service.add_link(base_dir, "highlight", highlight_id, "note", str(note["id"]), label="quote")
     return note if updated is not None else note
 
 
@@ -324,9 +335,14 @@ def highlight_to_card(base_dir: str, highlight_id: str, back: str = "") -> dict 
     card["source_url"] = item.get("url", "")
     card["source_title"] = item.get("title", "")
     card["source_highlight_id"] = item.get("id", "")
-    flashcard_service.add_cards(base_dir, [card])
-    update_highlight(base_dir, highlight_id, card_id=str(card.get("id") or ""))
-    return card
+    added = flashcard_service.add_cards(base_dir, [card])
+    stored = added[0] if added else card
+    update_highlight(base_dir, highlight_id, card_id=str(stored.get("id") or card.get("id") or ""))
+    from litebrowser.services import link_service
+
+    if stored.get("id"):
+        link_service.add_link(base_dir, "highlight", highlight_id, "flashcard", str(stored["id"]), label="quote")
+    return stored
 
 
 def build_page_highlights_js(highlights: list[dict]) -> str:
@@ -467,11 +483,19 @@ def parse_capture_action(target: str) -> dict:
     if parsed.scheme.lower() != "mei-capture":
         return {}
     action = (parsed.netloc or parsed.path.lstrip("/")).strip().lower()
-    if action not in ("highlight", "note", "card", "task", "desk", "copy", "drm"):
+    if action not in ("highlight", "note", "card", "task", "desk", "copy", "drm", "translate"):
         return {}
     query = parse_qs(parsed.query, keep_blank_values=False)
     text = unquote((query.get("text") or [""])[0]).strip()[:MAX_TEXT]
+    translated = unquote((query.get("translated") or [""])[0]).strip()[:12000]
     title = unquote((query.get("title") or [""])[0]).strip()[:300]
     url = unquote((query.get("url") or [""])[0]).strip()[:MAX_URL]
     reason = unquote((query.get("reason") or [""])[0]).strip()[:80]
-    return {"action": action, "text": text, "title": title, "url": _clean_url(url) or url, "reason": reason}
+    return {
+        "action": action,
+        "text": text,
+        "translated": translated,
+        "title": title,
+        "url": _clean_url(url) or url,
+        "reason": reason,
+    }

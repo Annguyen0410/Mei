@@ -343,6 +343,25 @@ do not treat this snapshot as evidence that unfinished Registry items are comple
   `engine_exe_smoke.ps1` passed (`passed=True`, engine-procs=2, windows
   `Mei - Workspace 2`); Desktop `Mei.exe` copied with matching hash, launched and
   verified (`Mei - Workspace 2`, 2 engine processes).
+- Release 1.3.5.0 (P0 integration hardening, 2026-12-30): catalogued reading
+  stores + sidecars for backup/restore/integrity; unified palette/AI search
+  (highlights, memory, snapshots, workspaces, entity links, fresh signatures);
+  canonical URL keys + highlight/snapshot/study-builder/digest/quick-capture/
+  translation/media provenance and entity links; expanded Related-panel links;
+  Study Pack `entity_links`; folder sync highlights/workspaces; self-hosted sync
+  `tab_sets`; bridge event queue refreshes the shell timer; clearer Extensions vs
+  Companion Extension Import wording (ADR-0026). Regression suite
+  `tests/test_integration_hardening.py` (13 tests). Full local verification:
+  **21,270 passed, 61 skipped, 2,028 subtests passed in 262.54 s**; Ruff F-rules
+  clean; version gate 58 passed + 23 subtests. Rebuilt `tools/build_release.py`:
+  `dist/Mei.exe` 1.3.5.0, 213,021,893 bytes, sha256
+  `4312fcda4d24af7f551fbca848d53771f3f55984bb2f3538bcc5bc6b676781ac`, 2,913
+  archive entries, 87 public `web_support` files, frozen smoke `ok 1.3.5.0`.
+  Desktop `Mei.exe` copied with matching hash; `engine_exe_smoke.ps1` passed
+  (`passed=True`, engine-procs=2, window `Mei - Workspace 2`). Local build
+  remains unsigned Authenticode (`NotSigned`), CI signing secrets unavailable
+  locally; real desktop/disk-full/power-loss/live two-device sync/8–72 h soak
+  still NOT TESTED.
 - Pass-only exception inventory is measured with AST: **166 handlers in 40 files**. The older
   150/36 estimate missed valid same-line or otherwise differently shaped handlers.
 - `QT5_ALLOWLIST`: **25 entries**. Target UI sizes remain pages 3392, app_shell 2178,

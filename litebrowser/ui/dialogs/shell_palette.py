@@ -172,6 +172,9 @@ CONTENT_GLYPHS = {
     "planner-block": "◷",
     "flashcard": "⇄",
     "research_workspace": "⌘",
+    "memory": "◎",
+    "highlight": "✎",
+    "snapshot": "▤",
 }
 
 CONTENT_CATEGORIES = {
@@ -186,6 +189,9 @@ CONTENT_CATEGORIES = {
     "planner-block": "Focus block",
     "flashcard": "Your card",
     "research_workspace": "Research workspace",
+    "memory": "Remembered page",
+    "highlight": "Your highlight",
+    "snapshot": "Offline snapshot",
 }
 
 #: Two characters minimum: one letter matches half the profile, which is noise.
@@ -236,8 +242,54 @@ def content_entries(base_dir: str, query: str, limit: int = 8) -> list[dict]:
         ]
     except Exception:  # a broken optional collection store must not break search
         research_hits = []
+    # Browser reading artifacts live in their own stores, not in
+    # life_service.search_everything; include them so the palette matches
+    # Library search and the AI index instead of silently missing them.
+    reading_hits = []
+    try:
+        from litebrowser.services import highlight_service, offline_snapshot_service, reading_memory_service
+
+        for remembered in reading_memory_service.search_memory(base_dir, q, limit=5):
+            reading_hits.append(
+                {
+                    "kind": "memory",
+                    "title": remembered.get("title") or remembered.get("url") or "Remembered page",
+                    "id": remembered.get("id", ""),
+                    "subtitle": remembered.get("snippet") or remembered.get("url", ""),
+                }
+            )
+        for highlight in highlight_service.list_highlights(base_dir, query=q)[:5]:
+            reading_hits.append(
+                {
+                    "kind": "highlight",
+                    "title": highlight.get("title") or highlight.get("url") or "Highlight",
+                    "id": highlight.get("id", ""),
+                    "subtitle": (highlight.get("note") or highlight.get("text") or "")[:240],
+                }
+            )
+        for snapshot in offline_snapshot_service.search_snapshots(base_dir, q, limit=5):
+            reading_hits.append(
+                {
+                    "kind": "snapshot",
+                    "title": snapshot.get("title") or snapshot.get("url") or "Offline snapshot",
+                    "id": snapshot.get("id", ""),
+                    "subtitle": snapshot.get("snippet") or snapshot.get("url", ""),
+                }
+            )
+    except Exception as exc:  # noqa: BLE001 - browser stores may be unavailable
+        get_logger("shell_palette").warning("reading search failed; palette keeps other results: %s", exc)
+    # Round-robin the three buckets so a long note/life result list cannot hide
+    # the only matching highlight, snapshot or research workspace.
+    buckets = [hits, reading_hits, research_hits]
+    combined_hits: list[dict] = []
+    index = 0
+    while len(combined_hits) < limit and any(index < len(bucket) for bucket in buckets):
+        for bucket in buckets:
+            if index < len(bucket) and len(combined_hits) < limit:
+                combined_hits.append(bucket[index])
+        index += 1
     entries: list[dict] = []
-    for hit in hits[: max(0, limit - min(limit, len(research_hits))) ] + research_hits[:limit]:
+    for hit in combined_hits:
         kind = str(hit.get("kind", ""))
         title = str(hit.get("title", "") or "").strip() or "(untitled)"
         subtitle = str(hit.get("subtitle", "") or "").strip()

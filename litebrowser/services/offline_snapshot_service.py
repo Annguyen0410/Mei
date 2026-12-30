@@ -14,6 +14,7 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
+from litebrowser.core.page_url import canonical_page_url, page_url_key
 from litebrowser.core.profile_lock import profile_locked
 from litebrowser.core.storage_utils import read_json, write_json, write_text_atomic
 
@@ -28,8 +29,12 @@ def snapshots_dir(base_dir: str) -> str:
     return path
 
 
-def _index_path(base_dir: str) -> str:
+def index_path(base_dir: str) -> str:
     return os.path.join(base_dir, "snapshots.json")
+
+
+def _index_path(base_dir: str) -> str:
+    return index_path(base_dir)
 
 
 def _valid_url(url: str) -> bool:
@@ -75,11 +80,11 @@ def get_snapshot(base_dir: str, snapshot_id: str) -> dict | None:
 
 
 def find_snapshot_for_url(base_dir: str, url: str) -> dict | None:
-    target = str(url or "").strip()
+    target = page_url_key(url)
     if not target:
         return None
     for item in list_snapshots(base_dir):
-        if item.get("url") == target:
+        if page_url_key(item.get("url", "")) == target:
             return item
     return None
 
@@ -100,7 +105,7 @@ def _inject_base(html: str, url: str) -> str:
 
 def save_html_snapshot(base_dir: str, url: str, title: str, html: str, text: str = "") -> dict:
     """Persist one HTML snapshot atomically and return its index record."""
-    clean_url = str(url or "").strip()
+    clean_url = canonical_page_url(url)
     if not _valid_url(clean_url):
         raise ValueError("Only http:// and https:// pages can be saved offline.")
     raw_html = str(html or "")
@@ -139,22 +144,26 @@ def save_html_snapshot(base_dir: str, url: str, title: str, html: str, text: str
 
 def attach_snapshot(base_dir: str, url: str, title: str, html: str, text: str = "") -> dict:
     """Save an offline copy and link it to its Library/Read Later record."""
-    from litebrowser.services import life_service
+    from litebrowser.services import life_service, link_service
 
     record = save_html_snapshot(base_dir, url, title, html, text)
     clean_url = record["url"]
-    life_service.add_saved_page(base_dir, record["title"], clean_url)
+    saved = life_service.add_saved_page(base_dir, record["title"], clean_url)
     pages = life_service.load_saved_pages(base_dir)
     changed = False
+    target_page_id = str((saved or {}).get("id") or "")
     for page in pages:
-        if page.get("url") == clean_url:
+        if page_url_key(page.get("url", "")) == page_url_key(clean_url):
             page["snapshot_id"] = record["id"]
             page["offline_available"] = True
             page["updated_at"] = int(time.time())
+            target_page_id = str(page.get("id") or target_page_id)
             changed = True
             break
     if changed:
         life_service.save_saved_pages(base_dir, pages)
+    if target_page_id:
+        link_service.add_link(base_dir, "snapshot", record["id"], "saved_page", target_page_id, label="offline")
     return record
 
 
@@ -172,6 +181,21 @@ def read_snapshot_html(base_dir: str, snapshot_id: str) -> str:
     except OSError:
         return ""
 
+
+def read_snapshot_text(base_dir: str, snapshot_id: str) -> str:
+    """Return the plain-text copy of an offline snapshot (for search/index)."""
+    item = get_snapshot(base_dir, snapshot_id)
+    if item is None:
+        return ""
+    name = os.path.basename(str(item.get("text_file") or ""))
+    if not name:
+        return ""
+    path = os.path.join(snapshots_dir(base_dir), name)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read(MAX_TEXT_CHARS)
+    except OSError:
+        return ""
 
 def search_snapshots(base_dir: str, query: str, limit: int = 20) -> list[dict]:
     """Case-insensitive full-text search across saved offline pages."""
@@ -226,4 +250,7 @@ def delete_snapshot(base_dir: str, snapshot_id: str) -> bool:
                 except OSError:
                     pass
     _write_index(base_dir, kept)
+    from litebrowser.services import link_service
+
+    link_service.delete_links_for(base_dir, "snapshot", target)
     return True

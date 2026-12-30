@@ -27,6 +27,7 @@ from urllib.parse import unquote
 
 _log = get_logger("android_bridge")
 from litebrowser.services import (
+    bridge_events,
     desk_service,
     extension_bridge,
     flashcard_service,
@@ -1094,6 +1095,20 @@ def dispatch_ingest(profile_dir: str, envelope: dict[str, Any]) -> dict[str, Any
         }
 
 
+def _notify_bridge_ingest(profile_dir: str, out: dict[str, Any]) -> None:
+    """Tell the GUI thread that an HTTP ingest changed local stores."""
+    if not isinstance(out, dict) or not out.get("ok"):
+        return
+    try:
+        details = {"action": str(out.get("action") or "")}
+        result = out.get("result")
+        if isinstance(result, dict) and isinstance(result.get("tab_count"), int):
+            details["tab_count"] = result["tab_count"]
+        bridge_events.push_event(profile_dir, "ingest", **details)
+    except Exception:  # noqa: BLE001 - notification must not undo a successful write
+        pass
+
+
 #: A ``day`` query parameter must look like a date before it is handed to the
 #: desk, otherwise a junk value would reach datetime.strptime and become a 500.
 DAY_PARAM_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1150,6 +1165,10 @@ def sync_apply(profile_dir: str, bundle: Any) -> dict:
             "applied": result.applied,
             "error": _json_error("sync_failed", result.error or "The sync snapshot could not be applied")["error"],
         }
+    try:
+        bridge_events.push_event(profile_dir, "sync", status=str(result.status))
+    except Exception:  # noqa: BLE001 - notification must not undo a successful merge
+        pass
     return {
         "ok": True,
         "received_at": received,
@@ -1639,6 +1658,7 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
             out = dispatch_ingest(profile_dir, data)
             if out.get("ok"):
                 history_service.log_event(profile_dir, "mobile-ingest", str(out.get("action") or ""), "Android bridge action accepted", {"client": self.client_address[0]})
+                _notify_bridge_ingest(profile_dir, out)
         self._send_json(200, out)
 
 

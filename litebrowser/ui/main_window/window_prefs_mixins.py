@@ -248,11 +248,12 @@ class PerfPrefsMixin:
         self.tab_manager.optimize_memory(notify=False)
 
     def _drain_open_requests(self):
-        """Open URLs requested by the Android bridge (MeiRemote "open app")."""
+        """Open URLs requested by the Android bridge and refresh after ingests."""
         try:
-            from litebrowser.services import open_request
+            from litebrowser.services import bridge_events, open_request
 
             requests = open_request.drain_open_requests(self.base_dir)
+            events = bridge_events.drain_events(self.base_dir)
         except Exception:
             return
         for req in requests:
@@ -264,6 +265,23 @@ class PerfPrefsMixin:
                 self.add_new_tab(QUrl(url), label, is_active=True)
             except Exception as exc:
                 _log.warning("could not open the queued external request in a tab: %s", exc)
+        if events:
+            refresh = getattr(self, "refresh_shell", None)
+            if callable(refresh):
+                try:
+                    refresh()
+                except Exception as exc:  # noqa: BLE001 - a bridge refresh must not crash the timer
+                    _log.debug("could not refresh shell after bridge change: %s", exc)
+            flash = getattr(self, "_flash_status", None)
+            if callable(flash):
+                imported = sum(int(event.get("tab_count") or 0) for event in events)
+                message = f"Bridge updated · {len(events)} change(s)"
+                if imported:
+                    message += f" · {imported} tab(s) imported"
+                try:
+                    flash(message)
+                except Exception:
+                    pass
 
     def _live_sleeping_counts(self):
         live = 0

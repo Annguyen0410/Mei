@@ -7,7 +7,7 @@
 ; never wipes someone's notes.
 
 #define MyAppName "Mei Tea Room Edition"
-#define MyAppVersion "1.3.4.0"
+#define MyAppVersion "1.3.5.0"
 #define MyAppExeName "Mei.exe"
 
 [Setup]

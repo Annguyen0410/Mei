@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from litebrowser.core import app_paths, storage_health
 from litebrowser.core.log import get_logger
 from litebrowser.core.profile_lock import profile_locked
-from litebrowser.core.storage_catalog import RESTORE_GROUPS, STORES_BY_NAME
+from litebrowser.core.storage_catalog import RESTORE_GROUPS, STORES_BY_NAME, sidecar_for_path
 from litebrowser.core.storage_utils import safe_child_path, tempfile_mkstemp_same_dir, write_json
 from litebrowser.services import backup_service, conflict_service
 
@@ -188,6 +188,9 @@ def _write_bytes_atomic(path: str, data: bytes) -> None:
 def _row_group(path: str, category: str) -> str:
     if path.startswith(NOTES_PREFIX) or category == "notes":
         return "notes"
+    sidecar = sidecar_for_path(path)
+    if sidecar is not None:
+        return sidecar.restore_group
     descriptor = STORES_BY_NAME.get(path)
     return descriptor.restore_group if descriptor else ""
 
@@ -417,8 +420,12 @@ def _extract_selected(backup_path: str, staging: str, files: list[dict]) -> dict
 def _validate_payload(path: str, data: bytes) -> None:
     descriptor = STORES_BY_NAME.get(path)
     if descriptor is None:
-        if path.startswith(NOTES_PREFIX):
-            data.decode("utf-8")
+        sidecar = sidecar_for_path(path)
+        if sidecar is not None or path.startswith(NOTES_PREFIX):
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise RestoreError(f"{path} is not valid UTF-8 text: {exc}") from exc
         return
     try:
         payload = json.loads(data.decode("utf-8"))

@@ -38,6 +38,7 @@ from litebrowser.services import (
     link_service,
     personal_plan,
     personal_service,
+    tab_sets,
 )
 
 SYNC_API_VERSION = 1
@@ -554,6 +555,12 @@ SYNC_ENTITIES: tuple[SyncEntity, ...] = (
         "flashcards", "flashcards", flashcard_service.load_cards, flashcard_service.save_cards
     ),
     _rows_entity("entity_links", "links", link_service.load_links, link_service.save_links),
+    _rows_entity(
+        "tab_sets",
+        "tab_sets",
+        lambda b: tab_sets.load_tab_sets(b).get("sets", []),
+        lambda b, rows: tab_sets.save_tab_sets(b, {"sets": rows}),
+    ),
 )
 
 

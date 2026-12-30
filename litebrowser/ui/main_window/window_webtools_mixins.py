@@ -16,7 +16,7 @@ QFileDialog = QtWidgets.QFileDialog
 QMainWindow = QtWidgets.QMainWindow
 QMessageBox = QtWidgets.QMessageBox
 
-from litebrowser.services import (life_service, translation_service)
+from litebrowser.services import life_service, link_service, translation_service
 from litebrowser.core import prefs
 from litebrowser.ui import dialogs, theme, vault_ui
 from litebrowser.ui.personal_support import (_log)
@@ -298,6 +298,8 @@ class WebToolsMixin:
 
         lookup = dict(zip(cores, translations))
         mapping = {}
+        pairs = []
+        seen_pairs = set()
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -308,6 +310,13 @@ class WebToolsMixin:
             if not core or core not in lookup:
                 continue
             mapping[node_id] = lead + str(lookup[core]) + trail
+            if core not in seen_pairs:
+                seen_pairs.add(core)
+                pairs.append([core, str(lookup[core])])
+        try:
+            browser.setProperty("translate_pairs", json.dumps(pairs, ensure_ascii=False))
+        except Exception:
+            pass
         if not mapping:
             try:
                 self._flash_status("Nothing to translate on this page")
@@ -392,6 +401,7 @@ class WebToolsMixin:
         def _done(changed):
             try:
                 browser.setProperty("translate_active", False)
+                browser.setProperty("translate_pairs", "")
             except Exception:
                 pass
             self._flash_status(
@@ -399,6 +409,102 @@ class WebToolsMixin:
             )
 
         browser.page().runJavaScript(build_inline_translate_restore_js(), _done)
+
+    def _save_translation_note(self, title: str, url: str, original: str, translated: str, body_html: str = "") -> bool:
+        """Create one provenance-bearing note from a translation result."""
+        from litebrowser.core.page_url import page_url_key
+        from litebrowser.services import life_service, personal_service, tab_sets
+
+        clean_title = (title or "Page").strip()[:160]
+        url = str(url or "").strip()
+        if not translated.strip():
+            return False
+        note_title = f"Translation — {clean_title}"[:200]
+        lines = ["# " + clean_title, ""]
+        if original.strip():
+            lines += ["> " + original.strip().replace("\n", "\n> "), ""]
+        lines += ["## Translated", "", translated.strip(), ""]
+        if url:
+            lines += [f"Source: {clean_title}  ", url, ""]
+        if body_html:
+            lines += [body_html, ""]
+        try:
+            note = personal_service.create_note(
+                self.base_dir, note_title, "\n".join(lines).rstrip() + "\n", category="Translations"
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._flash_status(f"Could not save translation note: {exc}")
+            return False
+        if url:
+            try:
+                for page in life_service.load_saved_pages(self.base_dir):
+                    if page_url_key(page.get("url", "")) == page_url_key(url):
+                        link_service.add_link(
+                            self.base_dir, "note", str(note.get("id") or ""),
+                            "saved_page", str(page.get("id") or ""), label="translated_from",
+                        )
+                        break
+            except Exception as exc:  # noqa: BLE001 - link is best-effort provenance
+                _log.debug("could not link translation note to saved page: %s", exc)
+        try:
+            research = tab_sets.get_active_research_workspace(self.base_dir) or {}
+            if research.get("id"):
+                tab_sets.add_research_reference(self.base_dir, str(research["id"]), "note", str(note.get("id") or ""))
+        except Exception:
+            pass
+        shell = self._host_shell()
+        if shell is not None:
+            page = getattr(shell, "personal_page", None)
+            if page is not None and hasattr(page, "refresh_all"):
+                try:
+                    page.refresh_all()
+                except Exception:
+                    pass
+            if hasattr(shell, "refresh_shell"):
+                try:
+                    shell.refresh_shell()
+                except Exception:
+                    pass
+        self._flash_status("Translation saved to Notes")
+        return True
+
+    def save_page_translation_to_note(self):
+        """Save the active inline page translation as a linked note."""
+        browser = self.current_browser()
+        if browser is None:
+            self._flash_status("No page to save")
+            return
+        if self._browser_is_private(browser):
+            self._flash_status("Private tab — translations are not saved")
+            return
+        raw = ""
+        try:
+            raw = str(browser.property("translate_pairs") or "")
+        except Exception:
+            raw = ""
+        try:
+            pairs = json.loads(raw) if raw else []
+        except Exception:
+            pairs = []
+        if not isinstance(pairs, list) or not pairs:
+            self._flash_status("Translate the page first, then save it to a note")
+            return
+        try:
+            url = browser.url().toString()
+            title = browser.title() or url
+        except Exception:
+            url, title = "", ""
+        original_lines = []
+        translated_lines = []
+        for pair in pairs[:200]:
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                original_lines.append(str(pair[0]))
+                translated_lines.append(str(pair[1]))
+        self._save_translation_note(
+            title, url,
+            " ".join(original_lines)[:4000],
+            "\n\n".join(translated_lines)[:20000],
+        )
 
     def translate_selection_inline(self, target=None):
         """Translate the current selection and show a dismissible bubble."""
@@ -946,19 +1052,31 @@ class WebToolsMixin:
                 pass
         action = parsed.get("action", "")
         text = parsed.get("text", "")
+        if action == "translate":
+            translated = parsed.get("translated", "")
+            if not translated:
+                self._flash_status("Nothing to save from this translation")
+                return
+            self._save_translation_note(title, url, text, translated)
+            return
         if action in ("highlight", "desk"):
             research = tab_sets.get_active_research_workspace(self.base_dir) or {}
             active_desk = str(research.get("title") or "").strip()
             desk_name = active_desk or ("Desk" if action == "desk" else "")
             try:
-                highlight_service.add_highlight(
+                saved_highlight = highlight_service.add_highlight(
                     self.base_dir,
                     url,
                     title or url or "Highlight",
                     text,
                     desk=desk_name,
+                    desk_id=str(research.get("id") or ""),
                     tags=["desk"] if action == "desk" else None,
                 )
+                if research.get("id") and saved_highlight.get("id"):
+                    tab_sets.add_research_reference(
+                        self.base_dir, str(research["id"]), "highlight", str(saved_highlight["id"])
+                    )
             except (OSError, ValueError, RuntimeError) as exc:
                 self._flash_status(f"Could not save highlight: {exc}")
                 return

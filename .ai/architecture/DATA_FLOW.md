@@ -48,6 +48,24 @@ sensitive URLs are skipped before any write.
 
 Secrets are **excluded** from backups, sync, and AI indexing (see `storage_catalog.py`).
 
+Backup/restore follows `storage_catalog.STORES` **and** `SIDECAR_STORES`:
+`reading_memory.json` + `reading_memory/*.txt`, `snapshots.json` +
+`snapshots/*.html|*.txt`, `highlights.json`, and `review_history.json` are copied
+with SHA-256 manifest entries and restored under their respective restore groups.
+`review_history.json` is explicitly id-less (append-only analytics rows) so the
+integrity scanner does not flag normal rows. Private profiles still write none
+of these stores.
+
+Integration hardening (ADR-0026): canonical page keys come from
+`core/page_url.canonical_page_url` / `page_url_key` (lowercase scheme/host,
+default ports removed, fragment dropped, tracking query keys stripped; credential
+URLs untouched). Writes from the HTTP bridge append content-free events to
+`pending_ui_events.json` (`services/bridge_events.py`), drained by the window's
+existing open-request timer to call `refresh_shell()`. `entity_links.json` is the
+single edge store for note/highlight/snapshot/saved-page/task/planner/flashcard/
+board-node relations and is included in Study Packs and folder/self-hosted sync
+where documented.
+
 ## Flow: navigation → history
 
 ```text

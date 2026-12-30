@@ -1,5 +1,15 @@
 # Feature integration map
 
+> **1.3.5 additions (ADR-0026):** reading stores (`highlights.json`,
+> `reading_memory.json` + `reading_memory/`, `snapshots.json` + `snapshots/`,
+> `review_history.json`) are fully catalogued for backup/restore/integrity;
+> `shell_palette` and `ai_service.collect_docs` index them with round-robin
+> content; `entity_links.json` gains highlight/snapshot/task/board-node edges and
+> provenance links from highlights, snapshots, Study Builder, digests, Quick
+> Capture, translation and media notes; `bridge_events.py` wakes the window timer
+> after Android/extension HTTP writes; folder sync covers highlights + research
+> workspaces; Study Pack adds `entity_links`; self-hosted sync adds `tab_sets`.
+
 > **1.3 additions (ADR-0013):** global command palette
 > (`ui/dialogs/command_palette.py` → `shell_palette.search_entries` +
 > `quick_action_entries`) dispatches through `AppShell._execute_shell_palette` /

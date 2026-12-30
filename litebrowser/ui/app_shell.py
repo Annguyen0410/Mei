@@ -525,7 +525,11 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
             self.profile_dir, app_dir=self.app_dir, embedded=True, inherit_shell_qss=True
         )
         self.personal_page = PersonalWindow(
-            self.profile_dir, app_dir=self.app_dir, embedded=True, inherit_shell_qss=True
+            self.profile_dir,
+            app_dir=self.app_dir,
+            embedded=True,
+            inherit_shell_qss=True,
+            on_open_url=self._open_url_in_browser,
         )
         self.library_page = LibraryPage(self)
         self.settings_page = SettingsPage(self)
@@ -1561,20 +1565,38 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
         research = tab_sets.get_active_research_workspace(self.profile_dir)
         reference_type = {"note": "note", "task": "task", "link": "saved_page", "flashcard": "flashcard"}.get(kind)
         reference_id = ""
+        source_url = str(payload.get("source_url") or "").strip()
+        source_title = str(payload.get("source_title") or "").strip()
+        source_line = f"\n\nSource: {source_title or source_url}" + (f" - {source_url}" if source_title and source_url else "")
         try:
             if kind == "note":
+                content = payload["content"] or f"# {payload['title']}\n\n"
+                if source_url and source_url not in content:
+                    content = content.rstrip() + source_line
                 item = personal_service.create_note(
                     self.profile_dir,
                     payload["title"],
-                    payload["content"] or f"# {payload['title']}\n\n",
+                    content,
                     category=payload.get("category") or "General",
                 )
                 reference_id = str(item.get("id") or "")
+                if source_url:
+                    from litebrowser.core.page_url import page_url_key
+                    from litebrowser.services import link_service
+
+                    key = page_url_key(source_url)
+                    for page in life_service.load_saved_pages(self.profile_dir):
+                        if page_url_key(page.get("url", "")) == key:
+                            link_service.add_link(self.profile_dir, "note", reference_id, "saved_page", str(page.get("id") or ""), label="captured_from")
+                            break
                 self.refresh_shell()
                 if self.switch_workspace("personal"):
                     self.personal_page.select_note(item["id"])
             elif kind == "task":
-                item = life_service.add_task(self.profile_dir, payload["title"], notes=payload.get("notes") or None)
+                notes = payload.get("notes") or ""
+                if source_url and source_url not in notes:
+                    notes = (notes.rstrip() + source_line).strip()
+                item = life_service.add_task(self.profile_dir, payload["title"], notes=notes or None)
                 reference_id = str(item.get("id") or "")
                 self.refresh_shell()
                 if self.switch_workspace("personal"):
@@ -1585,7 +1607,12 @@ class AppShell(UpdateHandlingMixin, PageMonitorMixin, WindowStateMixin, AiAskMix
                 self.refresh_shell()
                 self.switch_workspace("library")
             else:
-                item = flashcard_service.add_card(self.profile_dir, payload["front"], payload["back"])
+                card = flashcard_service.new_card(payload["front"], payload["back"])
+                card["source_url"] = source_url
+                card["source_title"] = source_title
+                card["source_kind"] = "quick_capture"
+                added = flashcard_service.add_cards(self.profile_dir, [card])
+                item = added[0] if added else card
                 reference_id = str(item.get("id") or "")
                 self.refresh_shell()
                 if self.switch_workspace("personal"):

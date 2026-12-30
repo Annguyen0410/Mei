@@ -845,20 +845,55 @@ class NotesPageMixin:
             for note in personal_service.list_notes(self.base_dir):
                 if note.get("id") == entity_id:
                     return note.get("title", "")
+        elif entity_type == "task":
+            from litebrowser.services import life_service
+
+            for task in life_service.load_tasks(self.base_dir):
+                if task.get("id") == entity_id:
+                    return task.get("title", "")
         elif entity_type == "planner_item":
             for item in personal_plan.load_plan(self.base_dir)["items"]:
                 if item.get("id") == entity_id:
                     return item.get("title", "")
+        elif entity_type == "planner_course":
+            for course in personal_plan.load_plan(self.base_dir)["courses"]:
+                if course.get("id") == entity_id:
+                    return course.get("name", "")
         elif entity_type == "planner_block":
             for block in personal_plan.load_plan(self.base_dir)["time_blocks"]:
                 if block.get("id") == entity_id:
                     return block.get("title", "")
+        elif entity_type == "saved_page":
+            from litebrowser.services import life_service
+
+            for page in life_service.load_saved_pages(self.base_dir):
+                if page.get("id") == entity_id:
+                    return page.get("title") or page.get("url", "")
+        elif entity_type == "highlight":
+            from litebrowser.services import highlight_service
+
+            for item in highlight_service.load_highlights(self.base_dir):
+                if item.get("id") == entity_id:
+                    return item.get("quote") or item.get("note") or item.get("title", "")
+        elif entity_type == "snapshot":
+            from litebrowser.services import offline_snapshot_service
+
+            for item in offline_snapshot_service.list_snapshots(self.base_dir):
+                if item.get("id") == entity_id:
+                    return item.get("title") or item.get("url", "")
         elif entity_type == "flashcard":
             from litebrowser.services import flashcard_service
 
             for card in flashcard_service.load_cards(self.base_dir):
                 if card.get("id") == entity_id:
                     return card.get("front", "")
+        elif entity_type == "board_node":
+            from litebrowser.services import life_service
+
+            for board in life_service.load_boards(self.base_dir):
+                for node in board.get("nodes", []) or []:
+                    if isinstance(node, dict) and node.get("id") == entity_id:
+                        return str(node.get("text") or node.get("title") or "Board note")[:80]
         return f"{entity_type} · {entity_id[:8]}"
 
     def _refresh_entity_links(self):
@@ -881,34 +916,103 @@ class NotesPageMixin:
             self.links_list.addItem(row)
         self.links_list.setVisible(self.links_list.count() > 0)
 
+    def _link_candidates(self, entity_type: str):
+        """Return [(id, label)] for one linkable entity type."""
+        candidates = []
+        if entity_type == "note":
+            for note in personal_service.list_notes(self.base_dir):
+                if note.get("id") != self.current_note_id:
+                    candidates.append((note.get("id", ""), note.get("title", "")))
+        elif entity_type == "task":
+            from litebrowser.services import life_service
+
+            for task in life_service.load_tasks(self.base_dir):
+                candidates.append((task.get("id", ""), task.get("title", "")))
+        elif entity_type == "planner_item":
+            plan = personal_plan.load_plan(self.base_dir)
+            course_names = {course.get("id", ""): course.get("name", "") for course in plan["courses"]}
+            for item in plan["items"]:
+                course = course_names.get(item.get("course_id", ""), "")
+                candidates.append((item.get("id", ""), item.get("title", "") + (f" · {course}" if course else "")))
+        elif entity_type == "planner_course":
+            for course in personal_plan.load_plan(self.base_dir)["courses"]:
+                candidates.append((course.get("id", ""), course.get("name", "")))
+        elif entity_type == "planner_block":
+            for block in personal_plan.load_plan(self.base_dir)["time_blocks"]:
+                candidates.append((block.get("id", ""), block.get("title", "")))
+        elif entity_type == "saved_page":
+            from litebrowser.services import life_service
+
+            for page in life_service.load_saved_pages(self.base_dir):
+                candidates.append((page.get("id", ""), page.get("title") or page.get("url", "")))
+        elif entity_type == "highlight":
+            from litebrowser.services import highlight_service
+
+            for item in highlight_service.load_highlights(self.base_dir):
+                candidates.append((item.get("id", ""), (item.get("quote") or item.get("note") or "Highlight")[:90]))
+        elif entity_type == "snapshot":
+            from litebrowser.services import offline_snapshot_service
+
+            for item in offline_snapshot_service.list_snapshots(self.base_dir):
+                candidates.append((item.get("id", ""), item.get("title") or item.get("url", "")))
+        elif entity_type == "flashcard":
+            from litebrowser.services import flashcard_service
+
+            for card in flashcard_service.load_cards(self.base_dir):
+                candidates.append((card.get("id", ""), card.get("front", "")))
+        elif entity_type == "board_node":
+            from litebrowser.services import life_service
+
+            for board in life_service.load_boards(self.base_dir):
+                for node in board.get("nodes", []) or []:
+                    if isinstance(node, dict):
+                        candidates.append((node.get("id", ""), str(node.get("text") or node.get("title") or "Board note")[:90]))
+        seen = set()
+        result = []
+        for entity_id, label in candidates:
+            if entity_id and entity_id not in seen:
+                seen.add(entity_id)
+                result.append((entity_id, label or entity_id[:8]))
+        return result
+
     def _add_note_link(self):
-        """Link the open note to a planner item (the study side of the graph)."""
+        """Link the open note to any other Mei entity (the study graph)."""
         if not self.current_note_id:
             QMessageBox.information(self, "Links", "Open a note first.")
             return
-        plan = personal_plan.load_plan(self.base_dir)
-        items = plan["items"]
-        if not items:
-            QMessageBox.information(
-                self, "Links", "No planner items yet — add one on the Weekly Plan page."
-            )
-            return
-        course_names = {
-            course.get("id", ""): course.get("name", "") for course in plan["courses"]
-        }
-        labels = []
-        for item in items:
-            course = course_names.get(item.get("course_id", ""), "")
-            labels.append(item.get("title", "") + (f" · {course}" if course else ""))
-        choice, ok = QInputDialog.getItem(
-            self, "Link note", "Link this note to a planner item", labels, 0, False
+        kinds = [
+            ("planner_item", "Planner item"),
+            ("note", "Note"),
+            ("task", "Task"),
+            ("flashcard", "Flashcard"),
+            ("highlight", "Highlight"),
+            ("saved_page", "Saved page"),
+            ("snapshot", "Offline snapshot"),
+            ("planner_course", "Course"),
+            ("planner_block", "Time block"),
+            ("board_node", "Board note"),
+        ]
+        kind_labels = [label for _kind, label in kinds]
+        choice_kind, ok = QInputDialog.getItem(
+            self, "Link note", "What should this note link to?", kind_labels, 0, False
         )
         if not ok:
             return
-        target = items[labels.index(choice)]
-        link_service.add_link(
-            self.base_dir, "note", self.current_note_id, "planner_item", target.get("id", "")
+        entity_type = kinds[kind_labels.index(choice_kind)][0]
+        candidates = self._link_candidates(entity_type)
+        if not candidates:
+            QMessageBox.information(
+                self, "Links", f"No {choice_kind.lower()} entries yet — create one first."
+            )
+            return
+        target_labels = [label for _id, label in candidates]
+        choice_target, ok = QInputDialog.getItem(
+            self, "Link note", "Link this note to", target_labels, 0, False
         )
+        if not ok:
+            return
+        target_id = candidates[target_labels.index(choice_target)][0]
+        link_service.add_link(self.base_dir, "note", self.current_note_id, entity_type, target_id)
         self._refresh_entity_links()
 
     def _remove_note_link(self):
@@ -928,8 +1032,54 @@ class NotesPageMixin:
             self.select_note(entity_id)
         elif kind == "planner_item":
             self.open_plan_item(entity_id)
+        elif kind == "planner_block":
+            self.open_plan_block(entity_id)
+        elif kind == "planner_course":
+            self.open_plan_course(entity_id)
         elif kind == "flashcard":
             self.open_flashcard(entity_id)
+        elif kind == "task":
+            self.open_life_item("task", entity_id)
+        elif kind == "board_node":
+            self.open_life_item("board-node", entity_id)
+        elif kind in ("highlight", "snapshot"):
+            self._open_reading_artifact(kind, entity_id)
+        elif kind == "saved_page":
+            from litebrowser.services import life_service
+
+            for page in life_service.load_saved_pages(self.base_dir):
+                if page.get("id") == entity_id:
+                    self._open_external_url(page.get("url", ""))
+                    break
+
+    def _open_reading_artifact(self, kind: str, entity_id: str):
+        url = ""
+        if kind == "highlight":
+            from litebrowser.services import highlight_service
+
+            for item in highlight_service.load_highlights(self.base_dir):
+                if item.get("id") == entity_id:
+                    url = item.get("url", "")
+                    break
+        elif kind == "snapshot":
+            from litebrowser.services import offline_snapshot_service
+
+            item = offline_snapshot_service.get_snapshot(self.base_dir, entity_id)
+            url = (item or {}).get("url", "")
+        if url:
+            self._open_external_url(url)
+
+    def _open_external_url(self, url: str):
+        url = str(url or "").strip()
+        if not url:
+            return
+        callback = getattr(self, "_open_url_callback", None)
+        if callable(callback):
+            callback(url)
+            return
+        from litebrowser.qt import QtGui
+
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl(url))
 
     def _note_mouse_press(self, event):
         """Ctrl+click on a [[wiki-link]] opens that note (creates it if missing)."""

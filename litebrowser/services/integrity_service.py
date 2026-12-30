@@ -180,20 +180,21 @@ def _check_rows(report: ScanReport, descriptor: StoreDescriptor, payload) -> lis
         if not isinstance(row, dict):
             report.add("row_not_object", MEDIUM, descriptor.name, "a collection row is not an object")
             continue
-        raw_id = row.get(descriptor.id_key)
-        if raw_id in (None, ""):
-            report.add("row_without_id", LOW, descriptor.name, "a record has no stable identifier", f"#{index}")
-        else:
-            identifier = str(raw_id)[:512]
-            if identifier in seen:
-                report.add(
-                    "duplicate_id",
-                    MEDIUM,
-                    descriptor.name,
-                    "more than one record uses the same identifier",
-                    identifier,
-                )
-            seen.add(identifier)
+        raw_id = row.get(descriptor.id_key) if descriptor.id_key else None
+        if descriptor.id_key:
+            if raw_id in (None, ""):
+                report.add("row_without_id", LOW, descriptor.name, "a record has no stable identifier", f"#{index}")
+            else:
+                identifier = str(raw_id)[:512]
+                if identifier in seen:
+                    report.add(
+                        "duplicate_id",
+                        MEDIUM,
+                        descriptor.name,
+                        "more than one record uses the same identifier",
+                        identifier,
+                    )
+                seen.add(identifier)
         for key in TIMESTAMP_KEYS:
             if key in row and not _valid_timestamp(row.get(key)):
                 report.add(

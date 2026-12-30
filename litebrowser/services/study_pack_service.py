@@ -5,7 +5,7 @@ supplied, an authenticated AES-256-GCM container wrapping that ZIP) holding
 only the study/personal categories the user selected:
 
 ``notes``, ``tasks``, ``flashcards``, ``events``, ``saved_pages``,
-``tab_sets``, ``boards``, ``planner`` and ``highlights``.
+``tab_sets``, ``boards``, ``planner``, ``highlights`` and ``entity_links``.
 
 The archive carries a versioned ``manifest.json`` with item counts and the
 SHA-256 digest of every category payload.  Nothing outside those categories is
@@ -37,6 +37,7 @@ from litebrowser.core.storage_utils import (
 from litebrowser.services import (
     flashcard_service,
     life_service,
+    link_service,
     personal_plan,
     personal_service,
     tab_sets,
@@ -61,6 +62,7 @@ CATEGORIES = (
     "boards",
     "planner",
     "highlights",
+    "entity_links",
 )
 CATEGORY_LABELS = {
     "notes": "Notes",
@@ -72,6 +74,7 @@ CATEGORY_LABELS = {
     "boards": "Boards",
     "planner": "Weekly planner",
     "highlights": "Highlights",
+    "entity_links": "Entity links",
 }
 
 MAX_PACK_BYTES = 64 * 1024 * 1024
@@ -98,9 +101,10 @@ STORE_FILES = {
     "tab_sets": "tab_sets.json",
     "planner": "personal_plan.json",
     "highlights": "highlights.json",
+    "entity_links": "entity_links.json",
 }
 
-LIST_CATEGORIES = ("notes", "tasks", "flashcards", "events", "saved_pages", "tab_sets", "boards")
+LIST_CATEGORIES = ("notes", "tasks", "flashcards", "events", "saved_pages", "tab_sets", "boards", "entity_links")
 
 
 class StudyPackError(ValueError):
@@ -307,6 +311,8 @@ def _preview_row(category: str, row: dict) -> dict:
         title = str(row.get("front") or "")
     elif category == "saved_pages":
         title = str(row.get("title") or row.get("url") or "")
+    elif category == "entity_links":
+        title = str(row.get("label") or f"{row.get('from_type', '')}:{row.get('from_id', '')} → {row.get('to_type', '')}:{row.get('to_id', '')}")
     elif category == "notes":
         title = str(row.get("title") or item_id)
     else:
@@ -411,6 +417,12 @@ def _existing_ids(base_dir: str, category: str) -> set[str]:
         )
         _container, _key, rows = _highlight_container(data)
         return {str(row.get("id")) for row in rows if isinstance(row, dict) and row.get("id")}
+    if category == "entity_links":
+        data = _load_existing_json(
+            os.path.join(base_dir, STORE_FILES["entity_links"]), {"links": []}, dict, "entity links"
+        )
+        rows = data.get("links") if isinstance(data.get("links"), list) else []
+        return {str(row.get("id")) for row in rows if isinstance(row, dict) and row.get("id")}
     path = os.path.join(base_dir, STORE_FILES[category])
     if category == "flashcards":
         data = _load_existing_json(path, {"cards": []}, dict, "flashcards")
@@ -462,6 +474,10 @@ def _check_existing_stores(base_dir: str, categories: list[str]) -> None:
                 and not any(isinstance(data.get(key), list) for key in ("highlights", "items"))
             ):
                 raise StudyPackError(f"The existing highlights store has an unexpected shape ({path}); nothing was changed.")
+        elif category == "entity_links":
+            data = _load_existing_json(path, {"links": []}, dict, "entity links")
+            if "links" in data and not isinstance(data.get("links"), list):
+                raise StudyPackError(f"The existing entity links store has an unexpected shape ({path}); nothing was changed.")
         else:
             _load_existing_json(path, [], list, category.replace("_", " "))
 
@@ -508,6 +524,8 @@ def _collect_category(base_dir: str, category: str, selected_ids: set[str] | Non
             return []
         data = _load_existing_json(path, [], (list, dict), "highlights")
         return data
+    if category == "entity_links":
+        return link_service.load_links(base_dir)
     raise StudyPackError(f"Unknown study pack category: {category}")
 
 
@@ -1286,6 +1304,15 @@ def _import_list_category(base_dir: str, category: str, rows: list, merge: str) 
                 tab_sets.save_tab_sets(base_dir, {"sets": merged})
             except (OSError, ValueError) as exc:
                 raise StudyPackError(f"Could not write the tab sets store: {exc}") from exc
+        return imported, skipped
+    if category == "entity_links":
+        existing = link_service.load_links(base_dir)
+        merged, imported, skipped = _merge_row_list(existing, rows, merge)
+        if imported:
+            try:
+                link_service.save_links(base_dir, merged)
+            except (OSError, ValueError) as exc:
+                raise StudyPackError(f"Could not write the entity links store: {exc}") from exc
         return imported, skipped
     raise StudyPackError(f"Unknown study pack category: {category}")
 

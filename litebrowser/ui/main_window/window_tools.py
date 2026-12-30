@@ -200,13 +200,16 @@ class MediaMiniPlayer(QWidget):
         self.btn_play = QPushButton("▶")
         self.btn_fwd = QPushButton("+10s")
         self.btn_mute = QPushButton("🔇")
+        self.btn_note = QPushButton("Note")
+        self.btn_note.setToolTip("Save this media page to Notes with its source link")
         self.btn_close = QPushButton("✕")
         self.btn_back.setAccessibleName("Back 10 seconds")
         self.btn_play.setAccessibleName("Play or pause media")
         self.btn_fwd.setAccessibleName("Forward 10 seconds")
         self.btn_mute.setAccessibleName("Mute or unmute media")
+        self.btn_note.setAccessibleName("Save media page to notes")
         self.btn_close.setAccessibleName("Close media mini-player")
-        for button in (self.btn_back, self.btn_play, self.btn_fwd, self.btn_mute, self.btn_close):
+        for button in (self.btn_back, self.btn_play, self.btn_fwd, self.btn_mute, self.btn_note, self.btn_close):
             button.setAutoDefault(False)
             row.addWidget(button)
         layout.addLayout(row)
@@ -224,6 +227,7 @@ class MediaMiniPlayer(QWidget):
         self.btn_play.clicked.connect(lambda: self._host._media_action("toggle"))
         self.btn_fwd.clicked.connect(lambda: self._host._media_action("fwd"))
         self.btn_mute.clicked.connect(lambda: self._host._media_action("mute"))
+        self.btn_note.clicked.connect(self._save_note)
         self.btn_close.clicked.connect(self.close)
         self.slider.sliderPressed.connect(self._on_slider_pressed)
         self.slider.sliderReleased.connect(self._on_slider_released)
@@ -231,6 +235,11 @@ class MediaMiniPlayer(QWidget):
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self.refresh)
         self._timer.start()
+
+    def _save_note(self):
+        callback = getattr(self._host, "_save_media_note", None)
+        if callable(callback):
+            callback(self.lbl_title.toolTip() or self.lbl_title.text())
 
     def _on_slider_pressed(self):
         self._dragging = True
@@ -350,6 +359,67 @@ class WindowToolsMixin:
         player.raise_()
         player.activateWindow()
         player.refresh()
+
+    def _save_media_note(self, media_title: str = ""):
+        """Save the current media page as a study note with provenance."""
+        browser = self._media_target_browser()
+        url = ""
+        title = str(media_title or "").strip()
+        if browser is not None:
+            try:
+                url = browser.url().toString()
+                if not title or title == "Media":
+                    title = browser.title() or url
+            except Exception:
+                pass
+        if not title:
+            self._flash_status("No media page to save")
+            return
+        if browser is not None:
+            try:
+                profile = browser.page().profile()
+                if profile is not None and profile.isOffTheRecord():
+                    self._flash_status("Private tab — media notes are not saved")
+                    return
+            except Exception:
+                pass
+        from litebrowser.core.page_url import page_url_key
+        from litebrowser.services import life_service, link_service, personal_service, tab_sets
+
+        lines = [f"# {title}", ""]
+        if url:
+            lines += [f"Source: {url}", ""]
+        try:
+            note = personal_service.create_note(
+                self.base_dir, f"Media — {title}"[:200], "\n".join(lines), category="Media"
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._flash_status(f"Could not save media note: {exc}")
+            return
+        if url:
+            try:
+                for page in life_service.load_saved_pages(self.base_dir):
+                    if page_url_key(page.get("url", "")) == page_url_key(url):
+                        link_service.add_link(
+                            self.base_dir, "note", str(note.get("id") or ""),
+                            "saved_page", str(page.get("id") or ""), label="media_from",
+                        )
+                        break
+            except Exception:
+                pass
+        try:
+            research = tab_sets.get_active_research_workspace(self.base_dir) or {}
+            if research.get("id"):
+                tab_sets.add_research_reference(self.base_dir, str(research["id"]), "note", str(note.get("id") or ""))
+        except Exception:
+            pass
+        shell = self._host_shell() if hasattr(self, "_host_shell") else None
+        if shell is not None and hasattr(shell, "refresh_shell"):
+            try:
+                shell.refresh_shell()
+            except Exception:
+                pass
+        self._flash_status("Media saved to Notes")
 
     def on_audible_changed(self, audible: bool, browser=None):
         """Show/hide the mini-player; the flag also drives the row chip."""

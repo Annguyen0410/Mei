@@ -113,7 +113,10 @@ class ResearchWorkspaceStoreTests(unittest.TestCase):
         self.assertTrue(tab_sets.add_research_reference(self.base, workspace["id"], "flashcard", card["id"]))
         context = tab_sets.build_research_context(self.base)
         self.assertEqual(context["title"], "Cell biology research")
-        self.assertEqual(context["counts"], {"tabs": 1, "notes": 1, "tasks": 1, "saved_pages": 1, "flashcards": 1})
+        self.assertEqual(
+            context["counts"],
+            {"tabs": 1, "notes": 1, "tasks": 1, "saved_pages": 1, "flashcards": 1, "highlights": 0, "planner_items": 0},
+        )
         self.assertIn("Mitochondria produce ATP", context["text"])
         self.assertIn("Check methods and sample sizes", context["text"])
         self.assertIn("What produces ATP?", context["text"])

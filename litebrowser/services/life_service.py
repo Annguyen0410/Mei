@@ -323,12 +323,16 @@ def save_saved_pages(base_dir: str, items):
 
 
 def add_saved_page(base_dir: str, title: str, url: str, summary: str = ""):
+    from litebrowser.core.page_url import canonical_page_url, page_url_key
+
+    url = canonical_page_url(url)
     with profile_locked(base_dir):
         items = _read_list(saved_pages_path(base_dir))
         now = _now()
         existing = None
+        target_key = page_url_key(url)
         for item in items:
-            if item.get("url") == url:
+            if page_url_key(item.get("url", "")) == target_key:
                 existing = item
                 break
         if existing:
@@ -360,8 +364,10 @@ def add_saved_page(base_dir: str, title: str, url: str, summary: str = ""):
 def set_reading_progress(base_dir: str, url: str, percent: int) -> dict | None:
     """Store reading progress (0-100) for a saved page; 'Continue reading'
     surfaces the furthest-along unfinished entry."""
-    url = (url or "").strip()
-    if not url:
+    from litebrowser.core.page_url import page_url_key
+
+    target_key = page_url_key(url)
+    if not target_key:
         return None
     try:
         percent = max(0, min(100, int(percent or 0)))
@@ -370,7 +376,7 @@ def set_reading_progress(base_dir: str, url: str, percent: int) -> dict | None:
     with profile_locked(base_dir):
         items = _read_list(saved_pages_path(base_dir))
         for item in items:
-            if item.get("url") == url:
+            if page_url_key(item.get("url", "")) == target_key:
                 item["read_percent"] = percent
                 item["updated_at"] = _now()
                 _write_list(saved_pages_path(base_dir), items)

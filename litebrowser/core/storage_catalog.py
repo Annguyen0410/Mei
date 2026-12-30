@@ -26,6 +26,21 @@ class StoreDescriptor:
     optional: bool = True
 
 
+@dataclass(frozen=True)
+class SidecarStore:
+    """A bounded directory of user-data files owned by a catalogued store.
+
+    Reading Memory keeps one text file per page and offline snapshots keep an
+    HTML and a text file per page.  They are user data and belong in backups,
+    but they are not JSON stores so they cannot live in ``STORES``.
+    """
+
+    directory: str
+    category: str
+    restore_group: str
+    suffixes: tuple[str, ...]
+
+
 #: The files a backup/restore is allowed to touch.  This is an allowlist, not a
 #: directory walk: secrets.dat, BrowserData, proxy_config.json, caches and temp
 #: files are deliberately absent.
@@ -57,6 +72,11 @@ STORES: tuple[StoreDescriptor, ...] = (
     StoreDescriptor("feeds.json", "feeds", "dict", collection="feeds", restore_group="feeds"),
     StoreDescriptor("monitors.json", "monitors", "dict", collection="monitors", restore_group="monitors"),
     StoreDescriptor("focus_sessions.json", "focus", "dict", restore_group="focus"),
+    StoreDescriptor("highlights.json", "highlights", "dict", collection="items", restore_group="highlights"),
+    StoreDescriptor("reading_memory.json", "reading_memory", "dict", collection="pages", restore_group="reading_memory"),
+    StoreDescriptor("snapshots.json", "snapshots", "dict", collection="items", restore_group="snapshots"),
+    # Append-only analytics rows carry card_id/reviewed_at but no row id.
+    StoreDescriptor("review_history.json", "review_history", "dict", collection="events", id_key="", restore_group="review_history"),
     StoreDescriptor("ai_settings.json", "ai_settings", "dict", restore_group="preferences"),
     StoreDescriptor("ai_index.json", "ai_index", "dict", restore_group="ai_index"),
     StoreDescriptor("extensions.json", "extensions", "dict", restore_group="extensions"),
@@ -75,7 +95,37 @@ STORES: tuple[StoreDescriptor, ...] = (
 )
 
 STORES_BY_NAME = {descriptor.name: descriptor for descriptor in STORES}
-RESTORE_GROUPS = tuple(sorted({descriptor.restore_group for descriptor in STORES if descriptor.restore_group}))
+
+#: Additional user-data files stored in per-feature subdirectories.  The parent
+#: JSON index is in ``STORES`` above; these files are copied under the same
+#: profile backup and restored by the same restore-group selection.
+SIDECAR_STORES: tuple[SidecarStore, ...] = (
+    SidecarStore("reading_memory", "reading_memory", "reading_memory", (".txt",)),
+    SidecarStore("snapshots", "snapshots", "snapshots", (".html", ".txt")),
+)
+
+
+def sidecar_for_path(path: str) -> SidecarStore | None:
+    """Return the sidecar owner for a safe one-level archive path."""
+    normalized = str(path or "").replace("\\", "/")
+    for sidecar in SIDECAR_STORES:
+        prefix = sidecar.directory + "/"
+        if not normalized.startswith(prefix):
+            continue
+        name = normalized[len(prefix) :]
+        if not name or "/" in name or name.startswith("."):
+            return None
+        if name.lower().endswith(sidecar.suffixes):
+            return sidecar
+        return None
+    return None
+
+RESTORE_GROUPS = tuple(
+    sorted(
+        {descriptor.restore_group for descriptor in STORES if descriptor.restore_group}
+        | {sidecar.restore_group for sidecar in SIDECAR_STORES}
+    )
+)
 
 #: Never copied recursively into a backup.  ``Recovery`` contains quarantine
 #: copies, restore staging and journals; only the explicit conflict allowlist
@@ -158,9 +208,12 @@ __all__ = [
     "EXCLUDED_NAMES",
     "JOURNALED_STORES",
     "RESTORE_GROUPS",
+    "SIDECAR_STORES",
     "STORES",
     "STORES_BY_NAME",
+    "SidecarStore",
     "StoreDescriptor",
     "descriptor_for",
     "migration_coverage",
+    "sidecar_for_path",
 ]

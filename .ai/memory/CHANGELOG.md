@@ -1,5 +1,28 @@
 # Knowledge-base and code changelog
 
+## 2026-12-30 — 1.3.5.0 P0 integration hardening
+
+- **Backup/restore/integrity coverage:** catalogued `highlights.json`,
+  `reading_memory.json` + `reading_memory/*.txt`, `snapshots.json` +
+  `snapshots/*.html|.txt`, and `review_history.json`; added `SIDECAR_STORES`,
+  sidecar inclusion/validation/restore groups, and id-less integrity handling
+  for review events.
+- **Unified search/AI:** palette and AI index include highlights, reading
+  memory, snapshots, research workspaces and entity links; round-robin palette
+  buckets; always-fresh index signature (no stale TTL cache).
+- **Links/provenance:** canonical URL keys (`core/page_url.py`), highlight/
+  snapshot/Study Builder/digest/Quick Capture/translation/media provenance and
+  entity links, expanded Related-panel linking/opening, workspace references
+  for highlights and planner items.
+- **Sync/refresh:** Study Pack `entity_links`; folder sync highlights +
+  workspaces; self-hosted sync `tab_sets`; bridge event queue wakes the window
+  timer to refresh UI.
+- **UX:** selection-translation bubble Save to note; Page → Translate Save page
+  translation to note; media mini-player Note button; clearer Extensions vs
+  Companion Extension Import wording.
+- **Docs/ADR:** ADR-0026, capabilities, data flow, feature integration map.
+  Regression suite: `tests/test_integration_hardening.py`.
+
 ## 2026-12-29 — 1.0.5.1 automatic, loop-free updates
 
 - **Update loop fixed:** the PyInstaller onefile parent process keeps `Mei.exe`

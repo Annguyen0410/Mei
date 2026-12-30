@@ -22,8 +22,9 @@ import os
 import re
 import time
 import uuid
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit
 
+from litebrowser.core.page_url import canonical_page_url
 from litebrowser.core.profile_lock import profile_locked
 from litebrowser.core.storage_utils import read_json, write_json, write_text_atomic
 
@@ -174,20 +175,7 @@ def _canonical_url(url: str) -> str:
         return ""
     if _is_sensitive_url(parsed):
         return ""
-    query = [
-        (key, value)
-        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-        if key.lower() not in _TRACKING_QUERY_KEYS
-    ]
-    host = (parsed.hostname or "").lower()
-    netloc = host
-    if parsed.port and not (
-        (parsed.scheme == "http" and parsed.port == 80)
-        or (parsed.scheme == "https" and parsed.port == 443)
-    ):
-        netloc = f"{host}:{parsed.port}"
-    path = parsed.path or "/"
-    return urlunsplit((parsed.scheme.lower(), netloc, path, urlencode(query), ""))[:MAX_URL_CHARS]
+    return canonical_page_url(url)
 
 
 def _domain_of(url: str) -> str:

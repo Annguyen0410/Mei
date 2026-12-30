@@ -739,6 +739,31 @@ def build_selection_translate_bubble_js(original: str, translated: str) -> str:
             close.style.cssText = 'float:right;margin:-4px -4px 4px 8px;border:0;background:transparent;' +
                 'font-size:18px;line-height:1;cursor:pointer;color:#6b5d4d;';
             close.onclick = function() { if (bubble.parentNode) bubble.parentNode.removeChild(bubble); };
+            var save = document.createElement('button');
+            save.type = 'button';
+            save.textContent = 'Save to note';
+            save.setAttribute('aria-label', 'Save translation to a Mei note');
+            save.style.cssText = 'margin:-2px 0 6px 0;padding:3px 8px;border:1px solid #d6c7ae;' +
+                'border-radius:6px;background:#fff4dc;color:#5a4426;font:600 11px/1.4 inherit;cursor:pointer;';
+            save.onclick = function(ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                try {
+                    var base = 'mei-capture://translate' +
+                        '?text=' + encodeURIComponent((data.original || '').slice(0, 4000)) +
+                        '&translated=' + encodeURIComponent((data.translated || '').slice(0, 8000)) +
+                        '&title=' + encodeURIComponent(document.title || '') +
+                        '&url=' + encodeURIComponent(location.href || '');
+                    var link = document.createElement('a');
+                    link.href = base;
+                    link.style.display = 'none';
+                    document.documentElement.appendChild(link);
+                    link.click();
+                    link.remove();
+                    save.textContent = 'Saved to notes';
+                    save.disabled = true;
+                } catch (e) {}
+            };
             var translatedEl = document.createElement('div');
             translatedEl.textContent = data.translated;
             var originalEl = document.createElement('div');
@@ -746,6 +771,7 @@ def build_selection_translate_bubble_js(original: str, translated: str) -> str:
             originalEl.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid #eadfcd;' +
                 'font-size:11px;color:#7d6f5f;max-height:70px;overflow:auto;';
             bubble.appendChild(close);
+            bubble.appendChild(save);
             bubble.appendChild(translatedEl);
             bubble.appendChild(originalEl);
             document.documentElement.appendChild(bubble);

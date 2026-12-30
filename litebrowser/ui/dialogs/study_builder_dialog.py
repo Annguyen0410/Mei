@@ -27,6 +27,7 @@ class StudyBuilderDialog(QDialog):
         self.base_dir = base_dir
         self.source = dict(source or {})
         self.on_applied = on_applied
+        self._selected_note_id = str(self.source.get("source_note_id") or "")
         self.material = None
         self.last_apply_result = None
         self.setWindowTitle("AI Study Builder")
@@ -198,6 +199,7 @@ class StudyBuilderDialog(QDialog):
             self.txt_source.setPlainText("")
             self.lbl_source_info.setText("That note could not be read.")
             return
+        self._selected_note_id = note_id
         self.txt_source.setPlainText(str(record.get("content") or ""))
         self.ed_title.setText(str(record.get("title") or "Note study set"))
         self.lbl_source_info.setText(f"Note: {record.get('title', '')} ({record.get('category', '')})")
@@ -210,7 +212,9 @@ class StudyBuilderDialog(QDialog):
             return
         mode = self.cmb_mode.currentData() or "flashcards"
         title = self.ed_title.text().strip() or "Study set"
-        url = str(self.source.get("page_url") or "") if self.cmb_source.currentData() in ("page", "selection") else ""
+        source_mode = self.cmb_source.currentData()
+        url = str(self.source.get("page_url") or "") if source_mode in ("page", "selection") else ""
+        note_id = str(self.cmb_note.currentData() or self._selected_note_id) if source_mode == "note" else str(self.source.get("source_note_id") or "")
         self.btn_generate.setEnabled(False)
         self.lbl_status.setText("Generating preview...")
         QtWidgets.QApplication.processEvents()
@@ -221,6 +225,7 @@ class StudyBuilderDialog(QDialog):
                 title=title,
                 source_url=url,
                 mode=mode,
+                source_note_id=note_id,
             )
         except Exception as exc:  # noqa: BLE001 - display error clearly
             self.material = None

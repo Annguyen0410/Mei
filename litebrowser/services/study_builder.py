@@ -297,6 +297,7 @@ def generate_study_material(
     title: str = "",
     source_url: str = "",
     mode: str = "flashcards",
+    source_note_id: str = "",
 ) -> dict:
     """Generate preview candidates for a source text without writing anything."""
     clean_text = str(source_text or "").strip()
@@ -338,6 +339,7 @@ def generate_study_material(
     return {
         "title": clean_title,
         "source_url": str(source_url or "").strip()[:2048],
+        "source_note_id": str(source_note_id or "").strip()[:120],
         "mode": clean_mode,
         "cards": cards[:MAX_CARDS],
         "quiz": quiz[:MAX_QUIZ],
@@ -395,6 +397,7 @@ def apply_selected_study_items(
 
     title = str(material.get("title") or "Study set")[:160]
     source_url = str(material.get("source_url") or "")[:2048]
+    source_note_id = str(material.get("source_note_id") or "").strip()[:120]
     cards = material.get("cards") if isinstance(material.get("cards"), list) else []
     quiz = material.get("quiz") if isinstance(material.get("quiz"), list) else []
     outline = material.get("outline") if isinstance(material.get("outline"), list) else []
@@ -409,7 +412,7 @@ def apply_selected_study_items(
         back = str(card.get("back") or "").strip()
         if not front or not back:
             continue
-        fresh = flashcard_service.new_card(front, back)
+        fresh = flashcard_service.new_card(front, back, source_note_id=source_note_id)
         fresh["source_url"] = source_url
         fresh["source_title"] = title
         fresh["source_kind"] = "study_builder"
@@ -427,7 +430,7 @@ def apply_selected_study_items(
             front = question + "\n\n" + "\n".join(f"{chr(65 + i)}. {str(opt)[:200]}" for i, opt in enumerate(options[:4]))
         else:
             front = question
-        fresh = flashcard_service.new_card(front, answer)
+        fresh = flashcard_service.new_card(front, answer, source_note_id=source_note_id)
         fresh["source_url"] = source_url
         fresh["source_title"] = title
         fresh["source_kind"] = "study_quiz"
@@ -466,6 +469,31 @@ def apply_selected_study_items(
                 notes=notes[:2000],
             )
             created_plan_items.append(item)
+
+    # Keep the derived material connected to its source and to each other in
+    # the shared entity graph; source_url/source_note_id fields alone are not
+    # visible in backlinks or the study-flow link count.
+    from litebrowser.services import link_service
+
+    outline_id = str((outline_note or {}).get("id") or "")
+    for card in added_cards:
+        card_id = str(card.get("id") or "")
+        if not card_id:
+            continue
+        if source_note_id and source_note_id != card_id:
+            link_service.add_link(base_dir, "flashcard", card_id, "note", source_note_id, label="study_builder")
+        if outline_id:
+            link_service.add_link(base_dir, "flashcard", card_id, "note", outline_id, label="outline")
+    if outline_id and source_note_id and outline_id != source_note_id:
+        link_service.add_link(base_dir, "note", outline_id, "note", source_note_id, label="derived_from")
+    for item in created_plan_items:
+        item_id = str(item.get("id") or "")
+        if not item_id:
+            continue
+        if outline_id:
+            link_service.add_link(base_dir, "planner_item", item_id, "note", outline_id, label="outline")
+        if source_note_id:
+            link_service.add_link(base_dir, "planner_item", item_id, "note", source_note_id, label="study_builder")
 
     return {
         "cards": len(added_cards),

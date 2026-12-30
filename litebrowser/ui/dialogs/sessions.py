@@ -499,8 +499,10 @@ def show_extensions_dialog(parent):
     title.setObjectName("DialogTitle")
     layout.addWidget(title)
     subtitle = QLabel(
-        "Add local extensions without the Chrome Web Store. Toggle an extension on or off "
-        "and it applies right away — there is no separate save step."
+        "Local extensions and userscripts, without the Chrome Web Store. Toggle an extension "
+        "on or off and it applies right away — there is no separate save step. To import tabs "
+        "from Mei's Chrome / Opera GX companion extension, use the separate Companion "
+        "Extension Import (Options menu → Data, sync & extensions)."
     )
     subtitle.setObjectName("MutedLabel")
     subtitle.setWordWrap(True)

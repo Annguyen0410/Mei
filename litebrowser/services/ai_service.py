@@ -25,7 +25,7 @@ from litebrowser.services import (
 
 _log = get_logger("ai_service")
 
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 
 
 @dataclass
@@ -81,20 +81,23 @@ def reset_index_signature_cache():
 def _index_signature(base_dir: str) -> str:
     """Cheap, content-relevant invalidation; never scans the bundled web archive.
 
-    Result is cached briefly per profile *within one epoch*: the library search
-    path stats 7 files + walks the notes tree on every refresh. Any mutation
-    entry point (rebuild_index, note/task/event/board writes) resets the
-    epoch, so callers immediately after a change always recompute."""
+    Computes a signature from every catalogued content store plus sidecar page
+    files on each refresh.  Earlier versions kept a short TTL cache, which let
+    a write in one store leave /ask reading a stale index for several seconds;
+    for a local profile the stat pass is cheap enough to always be exact.
+    :func:`reset_index_signature_cache` is kept as the explicit invalidation
+    hook for rebuild callers and tests."""
     now = time.time()
-    with _index_signature_lock:
-        cached = _index_signature_cache.get(base_dir)
-        if cached and cached[0] == _index_signature_epoch and now - cached[1] < 3.0:
-            return cached[2]
+    from litebrowser.services import highlight_service, link_service, reading_memory_service, tab_sets
+
     paths = (
         prefs.bookmarks_path(base_dir), prefs.history_path(base_dir), prefs.downloads_list_path(base_dir),
         life_service.tasks_path(base_dir), life_service.calendar_path(base_dir), life_service.boards_path(base_dir),
         life_service.saved_pages_path(base_dir), personal_plan.plan_path(base_dir),
         flashcard_service.cards_path(base_dir), focus_service.sessions_path(base_dir),
+        highlight_service.highlights_path(base_dir), reading_memory_service.memory_path(base_dir),
+        os.path.join(base_dir, "snapshots.json"), os.path.join(base_dir, "review_history.json"),
+        os.path.join(base_dir, tab_sets.TAB_SETS_FILENAME), os.path.join(base_dir, link_service.LINK_FILENAME),
     )
     rows = []
     for path in paths:
@@ -103,19 +106,31 @@ def _index_signature(base_dir: str) -> str:
             rows.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
         except OSError:
             rows.append(path)
-    root = personal_service.notes_dir(base_dir)
-    for folder, _dirs, files in os.walk(root):
-        for name in sorted(files):
-            if not name.lower().endswith((".md", ".txt")):
+    roots = [personal_service.notes_dir(base_dir), os.path.join(base_dir, "reading_memory")]
+    for root in roots:
+        for folder, _dirs, files in os.walk(root):
+            for name in sorted(files):
+                if not name.lower().endswith((".md", ".txt")):
+                    continue
+                path = os.path.join(folder, name)
+                try:
+                    stat = os.stat(path)
+                    rows.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
+                except OSError as exc:
+                    # The file may vanish between listdir and stat; its absence
+                    # changes the signature, which is the conservative direction.
+                    _log.debug("index signature skipped %s: %s", name, exc)
+    snapshot_root = os.path.join(base_dir, "snapshots")
+    if os.path.isdir(snapshot_root):
+        for name in sorted(os.listdir(snapshot_root)):
+            path = os.path.join(snapshot_root, name)
+            if not name.lower().endswith((".html", ".txt")) or not os.path.isfile(path):
                 continue
-            path = os.path.join(folder, name)
             try:
                 stat = os.stat(path)
                 rows.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
-            except OSError as exc:
-                # The file may vanish between listdir and stat; its absence
-                # changes the signature, which is the conservative direction.
-                _log.debug("index signature skipped %s: %s", name, exc)
+            except OSError:
+                pass
     signature = hashlib.blake2s("\0".join(rows).encode("utf-8", "surrogatepass"), digest_size=16).hexdigest()
     with _index_signature_lock:
         _index_signature_cache[base_dir] = (_index_signature_epoch, now, signature)
@@ -278,6 +293,108 @@ def collect_docs(base_dir: str) -> list[AIDoc]:
                 "",
                 (card.get("back", "") or "")[:400],
                 {"card_id": card.get("id", ""), "source_note_id": card.get("source_note_id", "")},
+            )
+        )
+
+    # Browser reading artifacts are part of the same knowledge base.  They are
+    # bounded so a large reading history cannot explode the local index.
+    from litebrowser.services import (
+        highlight_service,
+        link_service,
+        offline_snapshot_service,
+        reading_memory_service,
+        tab_sets,
+    )
+
+    for highlight in highlight_service.load_highlights(base_dir)[:2000]:
+        snippet = " ".join(
+            part
+            for part in (
+                str(highlight.get("text") or ""),
+                str(highlight.get("note") or ""),
+                ("tags=" + ",".join(highlight.get("tags") or [])) if highlight.get("tags") else "",
+                ("desk=" + str(highlight.get("desk") or "")) if highlight.get("desk") else "",
+            )
+            if part
+        )[:1400]
+        docs.append(
+            AIDoc(
+                "highlight",
+                highlight.get("title") or highlight.get("url") or "Highlight",
+                highlight.get("url", ""),
+                snippet,
+                {"highlight_id": highlight.get("id", ""), "url": highlight.get("url", "")},
+            )
+        )
+
+    for page in reading_memory_service.list_memory_pages(base_dir)[:500]:
+        page_id = str(page.get("id") or "")
+        body = reading_memory_service.read_memory_text(base_dir, page_id)
+        chunks = _chunks(body)[:3] or [""]
+        for chunk_no, snippet in enumerate(chunks, 1):
+            docs.append(
+                AIDoc(
+                    "reading_memory",
+                    page.get("title") or page.get("url") or "Remembered page",
+                    page.get("url", ""),
+                    snippet,
+                    {"memory_id": page_id, "chunk": chunk_no, "url": page.get("url", "")},
+                )
+            )
+
+    for snapshot in offline_snapshot_service.list_snapshots(base_dir)[:300]:
+        snapshot_id = str(snapshot.get("id") or "")
+        body = offline_snapshot_service.read_snapshot_text(base_dir, snapshot_id)
+        chunks = _chunks(body)[:3] or [""]
+        for chunk_no, snippet in enumerate(chunks, 1):
+            docs.append(
+                AIDoc(
+                    "snapshot",
+                    snapshot.get("title") or snapshot.get("url") or "Offline snapshot",
+                    snapshot.get("url", ""),
+                    snippet,
+                    {"snapshot_id": snapshot_id, "chunk": chunk_no, "url": snapshot.get("url", "")},
+                )
+            )
+
+    for workspace in tab_sets.list_tab_sets(base_dir):
+        if not isinstance(workspace, dict):
+            continue
+        set_id = str(workspace.get("id") or "")
+        if not set_id:
+            continue
+        tabs = workspace.get("tabs") or []
+        tab_lines = " · ".join(
+            f"{tab.get('title') or tab.get('url') or 'Page'} ({tab.get('url') or ''})"
+            for tab in tabs[:20]
+            if isinstance(tab, dict)
+        )
+        refs = " ".join(
+            f"{field}={len(workspace.get(field) or [])}"
+            for field in ("notes", "tasks", "saved_pages", "flashcards", "highlights", "planner_items")
+            if workspace.get(field)
+        )
+        docs.append(
+            AIDoc(
+                "research_workspace",
+                workspace.get("title") or "Research workspace",
+                "",
+                " ".join(part for part in (str(workspace.get("note") or ""), tab_lines, refs) if part)[:1400],
+                {"workspace_id": set_id, "kind": workspace.get("kind", "")},
+            )
+        )
+
+    for link in link_service.load_links(base_dir)[:2000]:
+        docs.append(
+            AIDoc(
+                "entity_link",
+                link.get("label") or "Entity link",
+                "",
+                (
+                    f"{link.get('from_type')}:{link.get('from_id')} -> "
+                    f"{link.get('to_type')}:{link.get('to_id')}"
+                )[:400],
+                {"link_id": link.get("id", "")},
             )
         )
 

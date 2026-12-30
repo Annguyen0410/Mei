@@ -26,6 +26,8 @@ _REFERENCE_FIELDS = {
     "task": "tasks",
     "saved_page": "saved_pages",
     "flashcard": "flashcards",
+    "highlight": "highlights",
+    "planner_item": "planner_items",
 }
 
 
@@ -108,6 +110,8 @@ def _normalize_set(tab_set: Any) -> dict[str, Any] | None:
         "tasks": _normalize_ids(tab_set.get("tasks", [])),
         "saved_pages": _normalize_ids(tab_set.get("saved_pages", [])),
         "flashcards": _normalize_ids(tab_set.get("flashcards", [])),
+        "highlights": _normalize_ids(tab_set.get("highlights", [])),
+        "planner_items": _normalize_ids(tab_set.get("planner_items", [])),
         "auto": _is_auto_snapshot(tab_set),
         "tabs": normalize_tabs(tab_set.get("tabs", [])),
     }
@@ -253,6 +257,8 @@ def add_tab_set(
             "tasks": _normalize_ids(tasks or []),
             "saved_pages": [],
             "flashcards": [],
+            "highlights": [],
+            "planner_items": [],
             "auto": bool(auto) if auto is not None else normalized_title.lower().startswith("search auto "),
             "tabs": normalize_tabs(tabs),
         }
@@ -341,6 +347,8 @@ def build_research_context(base_dir: str, max_chars: int = 12000) -> dict[str, A
     tasks = 0
     pages = 0
     cards = 0
+    highlights = 0
+    plan_items = 0
 
     def append(label: str, body: str) -> bool:
         nonlocal budget
@@ -391,11 +399,40 @@ def build_research_context(base_dir: str, max_chars: int = 12000) -> dict[str, A
         card = card_map.get(card_id)
         if card and append("Linked flashcard", f"Front: {str(card.get('front') or '')[:500]}\nBack: {str(card.get('back') or '')[:800]}"):
             cards += 1
+    from litebrowser.services import highlight_service, personal_plan
+
+    highlight_map = load_map(highlight_service.load_highlights)
+    for highlight_id in workspace.get("highlights", [])[:12]:
+        highlight = highlight_map.get(highlight_id)
+        if highlight and append(
+            "Linked highlight",
+            f"{_context_label(highlight.get('title'), 200)} — {_context_label(highlight.get('url'), 500)}\n"
+            f"{str(highlight.get('text') or '')[:800]}\n{str(highlight.get('note') or '')[:400]}",
+        ):
+            highlights += 1
+    plan = personal_plan.load_plan(base_dir)
+    item_map = {str(item.get("id")): item for item in plan.get("items", []) if isinstance(item, dict) and item.get("id")}
+    for item_id in workspace.get("planner_items", [])[:12]:
+        item = item_map.get(item_id)
+        if item and append(
+            "Linked planner item",
+            f"{_context_label(item.get('title'), 200)} — due {_context_label(item.get('due_date'), 40)}\n"
+            f"{str(item.get('notes') or '')[:600]}",
+        ):
+            plan_items += 1
     return {
         "id": workspace["id"],
         "title": workspace["title"],
         "text": "".join(blocks)[:limit],
-        "counts": {"tabs": len(workspace.get("tabs", [])), "notes": notes, "tasks": tasks, "saved_pages": pages, "flashcards": cards},
+        "counts": {
+            "tabs": len(workspace.get("tabs", [])),
+            "notes": notes,
+            "tasks": tasks,
+            "saved_pages": pages,
+            "flashcards": cards,
+            "highlights": highlights,
+            "planner_items": plan_items,
+        },
     }
 
 

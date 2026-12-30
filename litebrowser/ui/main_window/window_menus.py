@@ -400,15 +400,17 @@ class MenusMixin:
 
     def show_extension_import_center(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Extension Import Center")
+        dialog.setWindowTitle("Companion Extension Import")
         dialog.resize(820, 620)
         dialog.setStyleSheet(self._dialog_stylesheet())
         layout = QVBoxLayout(dialog)
 
         help_label = QLabel(
-            "Paste a JSON payload from a Chrome/Opera GX extension (or open a .json/.zip export), "
-            "then import all tabs into the current workspace — or use Import All as Workspaces "
-            "to split a multi-screen export back into one Mei workspace per monitor."
+            "This is separate from the local extensions manager: here you import tabs from "
+            "Mei's Chrome / Opera GX companion extension. Paste its JSON payload (or open a "
+            ".json/.zip export), then import all tabs into the current workspace — or use "
+            "Import All as Workspaces to split a multi-screen export back into one Mei "
+            "workspace per monitor."
         )
         help_label.setWordWrap(True)
         layout.addWidget(help_label)

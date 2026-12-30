@@ -4,6 +4,39 @@ Mei (formerly Mei Cafe Edition) is a multi-workspace desktop shell built on PyQt
 
 > **Run & build the desktop app**: see the dedicated **`RUN_AND_BUILD.md`** — app testing checklist, how to use `.venv`, common run errors, the clean release builder (`python tools/build_release.py`) and the PyInstaller packaging details that produce `dist/Mei.exe`.
 
+> ## 1.3.5.0 — P0 integration hardening: backup, unified search, links and provenance
+>
+> - **P0 backup/restore coverage.** `highlights.json`, `reading_memory.json` +
+>   `reading_memory/*.txt`, `snapshots.json` + `snapshots/*.html|.txt`, and
+>   `review_history.json` are now registered in `core/storage_catalog.py`
+>   (including sidecar stores). Backup verification, Restore Center groups,
+>   integrity scan and restore validation include them; review history's id-less
+>   append-only events are accepted without false findings.
+> - **P0 unified search/AI index.** The shell palette (`shell_palette.content_entries`)
+>   and local AI index (`ai_service.collect_docs`) now include highlights,
+>   reading-memory pages, offline snapshots, research workspaces and entity links.
+>   Palette content buckets are interleaved so reading results cannot be hidden by
+>   long note lists, and index signatures always reflect current sidecar/store
+>   state (stale TTL cache removed).
+> - **P0 entity links + provenance.** Highlights link to notes/cards and delete
+>   their links on removal; snapshots link to their saved page; highlights carry
+>   `desk_id`; Quick Capture/Study Builder/digest/translation/media notes record
+>   source URL/title and link back to saved pages; Study Builder passes
+>   `source_note_id` and creates card/outline/plan edges; canonical URL keys unify
+>   tracking-parameter/fragment variants across services. Note Related panel can
+>   pick/link/open tasks, saved pages, highlights, snapshots, courses, blocks,
+>   board notes and other notes.
+> - **P1 sync/study pack + refresh.** Study Packs include `entity_links`;
+>   folder sync supports highlights and research workspaces; self-hosted sync
+>   includes `tab_sets`; HTTP bridge writes/syncs append content-free UI events
+>   drained by the window timer to refresh workspaces. Workspace context resolves
+>   highlight and planner-item references.
+> - **P1/P2 UX integration.** Selection-translation bubble can save a note
+>   directly; Page → Translate can save the translated page to a linked note;
+>   Media mini-player can save the playing page to Notes; Extensions vs Companion
+>   Extension Import wording is clarified. Tests:
+>   `tests/test_integration_hardening.py`.
+>
 > ## 1.3.4.0 — Mass QA pass, product fixes and release-readiness evidence
 >
 > - **21,307-test automated matrix.** Added five mass suites on top of the

@@ -162,8 +162,10 @@ class PersonalWindow(NotesWatcherMixin, OverviewPageMixin, NotesPageMixin, Revie
         app_dir: str = None,
         embedded: bool = False,
         inherit_shell_qss: bool = False,
+        on_open_url=None,
     ):
         super().__init__()
+        self._open_url_callback = on_open_url
         self.base_dir = prefs.ensure_profile_layout(base_dir)
         self.profile_dir = self.base_dir
         self.app_dir = app_dir or app_paths.project_root()

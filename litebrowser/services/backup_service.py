@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from litebrowser.core import prefs, storage_health
 from litebrowser.core.log import get_logger
 from litebrowser.core.profile_lock import profile_locked
-from litebrowser.core.storage_catalog import STORES, StoreDescriptor
+from litebrowser.core.storage_catalog import SIDECAR_STORES, STORES, StoreDescriptor
 from litebrowser.core.storage_utils import _atomic_replace, write_json
 
 _log = get_logger("backup_service")
@@ -314,6 +314,35 @@ def _note_items(base_dir: str, excluded: list[str]) -> list[_Item]:
     return items
 
 
+def _sidecar_items(base_dir: str, excluded: list[str]) -> list[_Item]:
+    items: list[_Item] = []
+    for sidecar in SIDECAR_STORES:
+        root = os.path.join(base_dir, sidecar.directory)
+        if not os.path.isdir(root):
+            continue
+        try:
+            names = sorted(os.listdir(root))
+        except OSError as exc:
+            raise BackupError(f"could not read {sidecar.directory}: {exc}") from exc
+        for name in names:
+            path = os.path.join(root, name)
+            if os.path.islink(path):
+                excluded.append(f"{sidecar.directory} symlink skipped: {name}")
+                continue
+            if not os.path.isfile(path) or not name.lower().endswith(sidecar.suffixes):
+                continue
+            try:
+                size = os.path.getsize(path)
+                if size > MAX_FILE_BYTES:
+                    raise BackupError(f"{sidecar.directory}/{name} is too large to back up")
+                with open(path, "rb") as handle:
+                    data = handle.read()
+            except OSError as exc:
+                raise BackupError(f"could not read {sidecar.directory}/{name}: {exc}") from exc
+            items.append(_Item(f"{sidecar.directory}/{name}", sidecar.category, data))
+    return items
+
+
 def _collect(base_dir: str) -> tuple[list[_Item], dict, list[str]]:
     items: list[_Item] = []
     excluded: list[str] = []
@@ -346,6 +375,9 @@ def _collect(base_dir: str) -> tuple[list[_Item], dict, list[str]]:
         notes = _note_items(base_dir, excluded)
         items.extend(notes)
         total += sum(len(item.data) for item in notes)
+        sidecars = _sidecar_items(base_dir, excluded)
+        items.extend(sidecars)
+        total += sum(len(item.data) for item in sidecars)
         if total > MAX_TOTAL_BYTES:
             raise BackupError("the profile is larger than the backup limit")
     if redacted:

@@ -24,7 +24,13 @@ def test_selected_text_is_prefilled_for_note_and_flashcard(tmp_path):
     assert card["front"].toPlainText() == "Key passage"
     card["back"].setPlainText("The answer")
     dialog._save()
-    assert dialog.capture_payload == {"kind": "flashcard", "front": "Key passage", "back": "The answer"}
+    assert dialog.capture_payload == {
+        "kind": "flashcard",
+        "front": "Key passage",
+        "back": "The answer",
+        "source_title": "Study page",
+        "source_url": "https://example.test/lesson",
+    }
     dialog.deleteLater()
     app.processEvents()
 

@@ -29,6 +29,8 @@ VALID_ENTITY_TYPES = (
     "saved_page",
     "flashcard",
     "board_node",
+    "highlight",
+    "snapshot",
 )
 
 

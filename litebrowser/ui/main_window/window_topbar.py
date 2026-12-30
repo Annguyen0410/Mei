@@ -502,6 +502,9 @@ class TopBarMixin:
         trans_menu.addAction("Translate this page inline").triggered.connect(lambda: self.toggle_inline_translate())
         trans_menu.addAction("Translate selection inline").triggered.connect(lambda: self.translate_selection_inline())
         trans_menu.addAction("Restore original page text").triggered.connect(self.restore_inline_translate)
+        trans_menu.addAction("Save page translation to note").triggered.connect(
+            lambda: getattr(self, "save_page_translation_to_note", lambda: None)()
+        )
         trans_menu.addSeparator()
         trans_menu.addAction("Open Google Translate tab").triggered.connect(lambda: self._translate_page("google"))
         trans_menu.addAction("Open Bing Translate tab").triggered.connect(lambda: self._translate_page("bing"))
